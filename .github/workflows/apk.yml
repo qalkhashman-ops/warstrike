@@ -48,3 +48,21 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: emulator-test, path: shots }
+  # Keep the latest APK on its own branch, so a phone can download it with one tap. One commit only, so the repo does not grow.
+  publish:
+    needs: [build, test]
+    if: always() && needs.build.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/dl }
+      - run: |
+          mkdir /tmp/new; git fetch -q origin apk && git show FETCH_HEAD:WARSTRIKE.apk > /tmp/new/WARSTRIKE.apk || rm -f /tmp/new/WARSTRIKE.apk
+          [ "${{ needs.test.result }}" = success ] && cp /tmp/dl/WARSTRIKE-apk/WARSTRIKE.apk /tmp/new/   # a build that fails its test never replaces a good one
+          cp -r /tmp/dl/emulator-test /tmp/new/emulator-test || true
+          git checkout -q --orphan apk && git rm -rfq . && git clean -fdxq && cp -r /tmp/new/. .
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A && git commit -qm "Build ${{ github.run_number }}: test ${{ needs.test.result }}" && git push -qf origin apk

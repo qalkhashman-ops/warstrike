@@ -6,7 +6,9 @@ A 3D air and missile combat game that runs in the browser. Plain HTML, CSS and J
 
 ## Android app
 
-Every push to `main` builds an APK. Open the **Actions** tab, pick the latest **Build APK** run and download **WARSTRIKE-apk** (a zip with the APK inside). It needs Android 8 or newer, asks for no permissions and works offline.
+**Download:** https://github.com/qalkhashman-ops/warstrike/raw/apk/WARSTRIKE.apk
+
+Every push to `main` builds the APK, starts it on an Android emulator and, if that works, puts it on the `apk` branch. It needs Android 8 or newer, asks for no permissions and works offline.
 
 The APK is signed with `android/sideload.keystore`, which is public because this repo is public. That is fine for installing it yourself. For the Play Store, create a private key first.
 
