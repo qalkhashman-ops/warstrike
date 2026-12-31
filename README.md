@@ -15,7 +15,7 @@ Missions: Cruise Missile Intercept, Factory Strike, Launcher Hunt (SEAD / TEL), 
 
 | | Touch | Keyboard and mouse |
 |---|---|---|
-| Steer | swipe anywhere to move the aim circle; the nose (crosshair) follows it. Keep holding to keep turning, let go to finish on that point | mouse, or W A S D for direct control |
+| Steer | swipe anywhere to move the aim circle; the nose (crosshair) follows it. Keep holding to keep turning, let go and the jet stops turning | mouse, or W A S D for direct control |
 | Throttle | slider on the left, top end is afterburner; BRAKE next to it | Up / Down, Shift burner, X brake |
 | Weapons | tap a weapon to select it. **Tap it again: smart lock** on the enemy jet, cruise missile or incoming missile closest to the crosshair | 1 to 4, same key again for the smart lock |
 | Fire | FIRE for missiles, bombs and rockets; GUN for the cannon | Space or right button; left button |
@@ -37,9 +37,9 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 **Stealth:** nobody can see, lock or fire at a jet their side has not detected. An F-22 or F-35 is picked up by radar at about a sixth of the normal distance nose-on, further away from the side or just after it opens its weapon bays. Infrared sensors and eyes still work up close. Mountains hide everyone. The HUD says UNSEEN or DETECTED.
 
-**F-35B hover:** slow below 900 km/h and press SPEC. Swipe up or down to move forward or back, sideways to turn; the throttle climbs above its middle and sinks below it. Land to repair. SPEC again returns to normal flight.
+**F-35B hover:** slow below 800 km/h and press SPEC. Swipe up or down to move forward or back, sideways to turn; the throttle climbs above its middle and sinks below it. Land to repair. SPEC again returns to normal flight.
 
-**Pace:** jets fly and turn much faster than real ones so that the large map feels right (`PACE` in `js/config.js`). A full-circle turn takes about seven seconds, and pulling hard has no penalty: no blackout, no damage.
+**Pace:** jets fly and turn much faster than real ones so that the large map feels right (`PACE` in `js/config.js`). A full-circle turn takes about seven seconds. Pulling hard for several seconds slowly blurs the view and drains it to black and white; it clears when you ease off and does no damage.
 
 **Warnings:** no voices, only F/A-18 style tones and a line of small text at the bottom of the screen.
 
@@ -59,7 +59,7 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 - `js/game`: missions and career
 - `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, towns, baked sunlight, atmosphere, clouds, trees, explosions, F-15SA conversion, every sound). The game never runs them.
 
-Quality: LOW and MED suit phones and tablets. The game lowers its internal resolution by itself to hold the screen's refresh rate. `?debug=1` logs the frame rate.
+Quality: LOW and MED suit phones and tablets. The game lowers its internal resolution by itself, but only where that really gains frames. The pause screen shows the resolution and frame rate in use. `?debug=1` logs the frame rate.
 
 Website: Settings > Pages > Deploy from a branch > `main`, root.
 Android: every push to `main` builds the app, starts it on an emulator, flies it, and only then replaces the download above.

@@ -44,7 +44,7 @@ export class Aircraft {
     const a = this.spec.ability, sp = this.ias; if (!this.alive || this.dying) return ''; if (this.abilityCd > 0) return `${a.name} RECHARGING`;
     if (a.id === 'cobra') { if (sp > 330) return 'TOO FAST FOR COBRA'; if (sp < 90) return 'TOO SLOW FOR COBRA'; this.special = { id: 'cobra', t: 3.2, phase: 0, pt: 0 }; }
     else if (a.id === 'snap') { if (sp < 85) return 'TOO SLOW'; this.special = { id: 'snap', t: 1.35 }; }
-    else if (a.id === 'vtol') { if (!this.hovering && sp > 150) return 'SLOW DOWN TO 900 KM/H TO HOVER'; this.hovering = !this.hovering; if (this.hovering) this.hoverHead = Math.atan2(-this.fwd.x, -this.fwd.z); }
+    else if (a.id === 'vtol') { if (!this.hovering && sp > 150) return 'SLOW DOWN TO 800 KM/H TO HOVER'; this.hovering = !this.hovering; if (this.hovering) this.hoverHead = Math.atan2(-this.fwd.x, -this.fwd.z); }
     else if (a.id === 'das') this.cueT = 9; else if (a.id === 'aesa') this.scanT = 12; else if (a.id === 'curtain') G.weapons.curtain(this);
     this.abilityCd = a.cd; return null;
   }
@@ -100,8 +100,8 @@ export class Aircraft {
   /** What G does to the crew and the airframe. */
   strain(dt) {
     const s = this.spec, g = this.g; if ((this.calm = (this.calm || 0) + dt) > 8) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * .02 * dt); // slow field repair
-    // A hard turn is free. Only holding the very limit for seconds on end dims the edges of the view a little and sounds the tone.
-    /* Hard turns cost nothing: no blackout, no warning, no damage. */
+    // Pulling hard for seconds on end slowly blurs the picture and drains its colour. It clears within a second or two of easing off, and does nothing else.
+    this.gStrain = clamp(this.gStrain + (g > 7 ? Math.min(.16, .05 + (g - 7) * .035) : -.6) * dt, 0, 1); this.tunnel = smooth(.30, 1, this.gStrain);
     const buffet = clamp((Math.abs(this.aoa) / s.aMax - .7) * .4, 0, .2) * clamp(this.ias / 200, .2, 1) + clamp((g - 7) * .015, 0, .06) + (this.ctl.boost ? .05 : 0) + (this.stall ? .25 : 0) + smooth(.94, 1, this.mach) * smooth(1.07, 1, this.mach) * .22; if (buffet > .02) G.shake = Math.max(G.shake, buffet);
   }
   /** Sonic boom: heard when the shock front of a supersonic jet sweeps over the camera, or when you go through Mach 1 yourself. */

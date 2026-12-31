@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { G } from './state.js';
+import { G, clamp } from './state.js';
 import { renderClouds, cutClouds } from '../world/clouds.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -68,27 +68,41 @@ class ScenePass extends Pass {
 }
 class FinalPass extends Pass {
   constructor() {
-    super(); this.u = { t: { value: null }, uT: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uG: { value: 0 } };
+    super(); this.u = { t: { value: null }, tS: { value: null }, uT: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uG: { value: 0 }, uSharp: { value: 0 } };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.u, vertexShader: VS, depthTest: false, depthWrite: false,
-      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float uT,uHurt,uG; uniform vec2 uPx;
+      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D t, tS; uniform float uT,uHurt,uG,uSharp; uniform vec2 uPx;
       float lu(vec2 p){ vec3 c = texture2D(t, p).rgb; float l = dot(c, vec3(.3,.59,.11)); return l / (1. + l); }
       void main(){ vec2 q = vUv - .5; float r = dot(q, q);
         vec3 c = vec3(texture2D(t, vUv + q * r * .003).r, texture2D(t, vUv).g, texture2D(t, vUv - q * r * .003).b);
         { // compact FXAA-style edge smoothing
           float nw = lu(vUv - uPx * .5), se = lu(vUv + uPx * .5), ne = lu(vUv + vec2(.5, -.5) * uPx), sw = lu(vUv + vec2(-.5, .5) * uPx), hi = max(max(nw, se), max(ne, sw)), lo = min(min(nw, se), min(ne, sw));
-          if (hi - lo > max(.02, hi * .1)) { vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se)); d = clamp(d / (min(abs(d.x), abs(d.y)) + .02), -4., 4.) * uPx; c = (texture2D(t, vUv - d * .17).rgb + texture2D(t, vUv + d * .17).rgb) * .3 + (texture2D(t, vUv - d * .5).rgb + texture2D(t, vUv + d * .5).rgb) * .2; } }
+          if (hi - lo > max(.02, hi * .1)) { vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se)); d = clamp(d / (min(abs(d.x), abs(d.y)) + .02), -4., 4.) * uPx; c = (texture2D(t, vUv - d * .17).rgb + texture2D(t, vUv + d * .17).rgb) * .3 + (texture2D(t, vUv - d * .5).rgb + texture2D(t, vUv + d * .5).rgb) * .2; }
+          else { float m = lu(vUv), s = clamp(m + (m - (nw + ne + sw + se) * .25) * uSharp, 0., .985); c *= clamp(s / (1. - s) * (1. - m) / max(m, 1e-3), .6, 1.6); } } // win back fine detail lost to a lower internal resolution
+        if (uG > .004) c = mix(c, texture2D(tS, vUv).rgb, smoothstep(0., .45, uG) * mix(.72, 1., smoothstep(0., .10, r))); // hard G: the view goes soft, a little less so in the middle
         c = toneMapping(c * .82); float l = dot(c, vec3(.2126,.7152,.0722));
-        c = mix(vec3(l), c, 1.0 - uG * .92); // film grade: rich colour, violet-blue shadows, golden highlights, firm contrast
+        c = mix(vec3(l), c, 1.0 - smoothstep(0., .85, uG)); // ...and loses its colour. Then the film grade: rich colour, violet-blue shadows, golden highlights, firm contrast
         c = mix(c * vec3(.93, .97, 1.12), c * vec3(1.055, 1.0, .925), smoothstep(.03, .55, l)); c = mix(c, c * c * (3. - 2. * c), .22); c += vec3(.0022, .0026, .0060) * (1. - smoothstep(0., .25, l));
-        c *= 1. - r * .46; c *= mix(1., .16 + .84 * smoothstep(.72, .18, sqrt(r) + uG * .26), min(uG * 1.5, 1.)); // greyout closes in from the edges
+        c *= 1. - r * .46;
         c = mix(c, vec3(.55,.03,.02), uHurt * smoothstep(.06, .5, r) * .8);
         c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1./2.4)) - .055, step(.0031308, c));
         c += (fract(sin(dot(vUv + fract(uT), vec2(12.9898,78.233))) * 43758.5453) - .5) * .014;
         gl_FragColor = vec4(c, 1.); }`,
     }));
   }
-  render(r, write, read) { this.u.t.value = read.texture; this.u.uPx.value.set(1 / read.width, 1 / read.height); r.setRenderTarget(this.renderToScreen ? null : write); this.quad.render(r); }
+  /** Quarter-size copy of the picture, blurred wider the harder the pilot has been pulling. Only runs while it shows. */
+  soften(r, src) {
+    const g = this.u.uG.value; if (g < .004) return; const w = Math.max(8, src.width >> 2), h = Math.max(8, src.height >> 2);
+    if (!this.a) {
+      const rt = () => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }); this.a = rt(); this.b = rt(); this.bu = { t: { value: null }, d: { value: new THREE.Vector2() } };
+      this.bq = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: this.bu, vertexShader: VS, depthTest: false, depthWrite: false, toneMapped: false, fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 d;
+        void main(){ vec3 c = min(texture2D(t, vUv).rgb, vec3(8.)) * .227; c += (min(texture2D(t, vUv + d * 1.385).rgb, vec3(8.)) + min(texture2D(t, vUv - d * 1.385).rgb, vec3(8.))) * .316; c += (min(texture2D(t, vUv + d * 3.231).rgb, vec3(8.)) + min(texture2D(t, vUv - d * 3.231).rgb, vec3(8.))) * .0705; gl_FragColor = vec4(c, 1.); }` }));
+    }
+    if (this.a.width !== w || this.a.height !== h) { this.a.setSize(w, h); this.b.setSize(w, h); }
+    const go = (from, to, x, y) => { this.bu.t.value = from.texture; this.bu.d.value.set(x, y); r.setRenderTarget(to); this.bq.render(r); }, k = .0010 + g * .0022, y = src.width / src.height; // radius in screen widths, so every resolution blurs alike
+    go(src, this.a, k * .5, 0); go(this.a, this.b, 0, k * .5 * y); go(this.b, this.a, k, 0); go(this.a, this.b, 0, k * y); this.u.tS.value = this.b.texture;
+  }
+  render(r, write, read) { this.soften(r, read); this.u.t.value = read.texture; this.u.uPx.value.set(1 / read.width, 1 / read.height); r.setRenderTarget(this.renderToScreen ? null : write); this.quad.render(r); }
 }
 export class Post {
   constructor(q) {
@@ -98,7 +112,8 @@ export class Post {
     // The scene is linear HDR. Sunlit surfaces stay under about 1.5 and flames, flares, tracers and plumes are 3 to 14, so only those bloom.
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .30, .45, 2.6); this.c.addPass(this.bloom);
     this.final = new FinalPass(); this.c.addPass(this.final);
-    this.hist = 0; this.n = 0; this.wait = 2; this.good = 0; this.cap = 1; this.capT = 0; this.tried = false; this.hz = G.hz || 60; this.resize();
+    this.ms = []; this.wait = 2; this.good = 0; this.cap = 1; this.capT = 0; this.tried = false; this.hz = G.hz || 60; this.held = 0; this.fps = 0; this.stuck = 0; this.restN = 15; this.capN = 30;
+    this.key = 'wsRes_' + G.qName; try { const s = +localStorage.getItem(this.key); if (s >= .5 && s <= 1) this.scale = s; } catch { /* no storage: start sharp */ } this.resize();
   }
   resize() {
     const w = innerWidth, h = innerHeight, d = this.maxDpr * this.scale;
@@ -106,24 +121,33 @@ export class Post {
     G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
   }
   /**
-   * Trades internal resolution for frame rate, once per 40 frames.
-   * Chasing a fast screen (90, 120, 144 Hz) may cost up to 35% sharpness; only falling under about 52 FPS may cost more.
-   * After a few clean stretches it tries more resolution again, and remembers the level that turned out to be too much.
+   * Trades internal resolution for frame rate, once per 40 frames, and only where that really buys frames.
+   * If two steps down change nothing, the screen, Android or the processor sets the pace: the picture goes back to where it was and that rate becomes the goal.
+   * Chasing a fast screen (90, 120, 144 Hz) may cost a quarter of the sharpness; only falling under about 52 FPS may cost more.
    */
   adapt(dt) {
     if (G.noAdapt) return;
     this.wait -= dt; if (this.wait > 0) return;
-    this.hist += dt; this.n++; if (this.n < 40) return;
-    const ms = this.hist / this.n * 1000; this.hist = this.n = 0; this.hz = Math.min(165, Math.max(this.hz, 1000 / ms)); // the app passes the screen's rate in; a browser has to find it out
-    const goal = 1000 / this.hz, slow = ms > goal * 1.12; let s = this.scale; if (this.capT > 0) this.capT--; else this.cap = 1;
-    if (ms > 19.2) s = Math.max(.45, s * (ms > 30 ? .75 : .87)); else if (slow) s = Math.max(Math.min(s, .65), s * .9);
-    if (s < this.scale) { if (this.tried) { this.cap = s; this.capT = 45; } this.good = 0; this.tried = false; }
-    else if (!slow) { this.tried = this.tried && this.good < 2; if (++this.good >= 4 && this.scale < this.cap - .02) { s = Math.min(this.cap, s * 1.1); this.good = 0; this.tried = true; } }
-    if (Math.abs(s - this.scale) > .015) { this.scale = s; this.resize(); this.wait = .5; }
+    this.ms.push(dt * 1000); if (this.ms.length < 40) return;
+    const a = this.ms.sort((x, y) => x - y), ms = a.slice(4, 34).reduce((x, y) => x + y) / 30; this.ms = []; this.fps = 1000 / ms; // single hitches do not count
+    if (this.fps > this.hz * 1.04) { this.hz = Math.min(165, this.fps); this.held = 0; } // a browser has to find the rate out, and a limit can be lifted
+    const slow = ms > 1120 / this.hz, bad = ms > 19.2, old = this.scale; let s = old; if (this.capT > 0) this.capT--; else this.cap = 1;
+    if (this.probe) { // did the last step down help?
+      const p = this.probe; if (ms < p.ms * .94 || !slow) this.probe = null;
+      else if (++p.n >= 2) { this.probe = null; s = p.scale; if (bad) this.rest = this.restN = Math.min(400, this.restN * 2); else { this.hz = Math.max(50, this.fps); this.held = Math.round(this.fps); } if (s > old) return this.set(s); }
+    }
+    if (this.up) { const u = this.up; this.up = null; if (ms > u.ms * 1.06) return this.set(u.scale); this.held = Math.round(this.fps); this.hz = Math.max(50, this.fps); return this.set(old); }
+    if (this.rest > 0) { this.rest--; return; }
+    if (slow && !bad && !this.held && old < .77 && ++this.stuck === 8) { this.up = { ms, scale: old }; return this.set(1); } // still short of the goal at the lowest allowed sharpness: is it the picture at all? Asked once per flight session
+    if (slow && (bad || !this.held)) {
+      const min = bad ? .5 : .75; if (old > min + .01) { s = Math.max(min, old * (ms > 30 ? .72 : .86)); this.probe ??= { ms, scale: old, n: 0 }; if (this.tried) { this.cap = s; this.capT = this.capN = Math.min(700, this.capN * 2); } this.good = 0; this.tried = false; }
+    } else if (!slow) { this.tried = this.tried && this.good < 2; if (++this.good >= 4 && old < this.cap - .02) { s = Math.min(this.cap, old * 1.1); this.good = 0; this.tried = true; } }
+    if (Math.abs(s - old) > .015) this.set(s);
   }
+  set(s) { this.scale = s; this.resize(); this.wait = .4; if (!this.probe && !this.up) try { localStorage.setItem(this.key, s.toFixed(2)); } catch { /* fine without */ } }
   render(p) {
     const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
-    this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g; this.c.render();
+    this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g; this.final.u.uSharp.value = clamp(1.5 - G.renderer.getPixelRatio() / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1; this.c.render();
   }
   cut() { this.scene.first = true; cutClouds(); }
 }

@@ -8,10 +8,16 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.graphics.Canvas;
+import android.graphics.PixelFormat;
 import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -24,6 +30,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -57,7 +64,9 @@ public class MainActivity extends Activity {
             if (m.getPhysicalWidth() == best.getPhysicalWidth() && m.getPhysicalHeight() == best.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
         WindowManager.LayoutParams p = getWindow().getAttributes();
         p.preferredDisplayModeId = best.getModeId();
+        p.preferredRefreshRate = best.getRefreshRate(); // some makers read only this one
         getWindow().setAttributes(p);
+        if (Build.VERSION.SDK_INT >= 35) getWindow().setFrameRatePowerSavingsBalanced(false); // Android 15 otherwise draws ordinary windows at 60
         hz = Math.round(best.getRefreshRate());
         Log.i("WARSTRIKE", "screen mode " + hz + " Hz");
     }
@@ -77,11 +86,33 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage m) { Log.i("WARSTRIKE", m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber()); return true; }
         });
-        setContentView(web);
+        FrameLayout box = new FrameLayout(this);
+        box.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (Build.VERSION.SDK_INT >= 30 && hz > 61) box.addView(rateVote(), new FrameLayout.LayoutParams(1, 1, Gravity.BOTTOM | Gravity.END));
+        setContentView(box);
         if (Build.VERSION.SDK_INT >= 35) web.setRequestedFrameRate(hz);
         web.requestFocus();
         web.loadUrl(url);
         hideBars();
+    }
+
+    /** A web page cannot ask for a frame rate, only a Surface can. This one is a single black pixel in the corner that votes for the fast mode on the game's behalf. */
+    private SurfaceView rateVote() {
+        SurfaceView v = new SurfaceView(this);
+        v.getHolder().setFormat(PixelFormat.OPAQUE);
+        v.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(SurfaceHolder h) { }
+            @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hgt) {
+                try {
+                    if (Build.VERSION.SDK_INT >= 31) h.getSurface().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS);
+                    else if (Build.VERSION.SDK_INT >= 30) h.getSurface().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                    Canvas c = h.lockCanvas();
+                    if (c != null) { c.drawColor(Color.BLACK); h.unlockCanvasAndPost(c); }
+                } catch (RuntimeException e) { Log.w("WARSTRIKE", "frame rate vote failed: " + e); }
+            }
+            @Override public void surfaceDestroyed(SurfaceHolder h) { }
+        });
+        return v;
     }
 
     private class Client extends WebViewClient {

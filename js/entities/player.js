@@ -6,10 +6,11 @@ import { surfaceAt, lineOfSight } from '../world/terrain.js';
 import { knows } from './sensors.js';
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), U2 = new THREE.Vector3(), T = [];
+const LET_GO = .10; // on a touch screen the circle springs back to this close to the nose when the finger lifts, so the jet stops turning
 const CIRCLE = .50; // how far from the crosshair the aim circle can go, in radians
 /** Turns input into flight commands, manages locks, warnings and the chase camera.
  *  The crosshair is the nose of the jet and never leaves the centre of the screen. A swipe moves the aim circle; the jet banks and pulls until the nose gets there.
- *  While a finger is down the circle keeps its place on the screen, so holding it off-centre keeps the turn going. After you let go it stays on that point of the sky. */
+ *  While a finger is down the circle keeps its place on the screen, so holding it off-centre keeps the turn going. After you let go it comes back to the nose: small corrections are finished, big turns stop. */
 export class Player {
   constructor() { this.aim = new THREE.Vector3(0, 0, -1); this.lag = new THREE.Vector3(0, 0, -1); this.camDir = new THREE.Vector3(0, 0, -1); this.camUp = new THREE.Vector3(0, 1, 0); this.off = { x: 0, y: 0 }; this.slot = 0; this.lock = 0; this.target = null; this.view = 0; this.fov = 60; this.lead = null; this.threats = []; this.deadT = 0; this.thr = .7; this.heat = { a: new THREE.Vector4(), b: new THREE.Vector4(), r: new THREE.Vector4() }; }
   deploy(id, loadout, pos, dir, speed) {
@@ -31,7 +32,7 @@ export class Player {
     if (stick) { this.off.x = a.stickX * CIRCLE; this.off.y = -a.stickY * CIRCLE * inv; place(); }
     else if (a.drag) { if (!this.dragging) read(); this.off.x += a.dx * k * 1.5; this.off.y -= a.dy * k * 1.5 * inv; place(); }
     else if (a.mx || a.my) { read(); this.off.x += a.mx * k * .9; this.off.y -= a.my * k * .9 * inv; place(); }
-    else { const an = this.aim.angleTo(p.fwd); if (an > .95) this.aim.lerp(p.fwd, 1 - .95 / an).normalize(); read(); }
+    else { const an = this.aim.angleTo(p.fwd), t = G.input?.touch, max = t ? LET_GO : .95; if (an > max) this.aim.lerp(p.fwd, (1 - max / an) * (t ? damp(11, dt) : 1)).normalize(); read(); }
     this.dragging = a.drag; const cobra = p.special?.id === 'cobra', manual = a.pitch || a.roll;
     if (manual) { c.pitch += (a.pitch - c.pitch) * damp(10, dt); c.roll += (a.roll - c.roll) * damp(10, dt); if (!cobra) this.aim.lerp(p.fwd, damp(9, dt)).normalize(); } else steer(p, this.aim, 1.12); if (a.yaw) c.yaw = a.yaw; else if (manual) c.yaw = 0;
   }

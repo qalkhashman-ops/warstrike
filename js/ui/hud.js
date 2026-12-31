@@ -26,7 +26,7 @@ export class Hud {
     if (pl.lead) { const q = this.proj(pl.lead, true); if (q.on) { const f = clamp(1 - pl.gunD / 2200, 0, 1), c = hot ? AM : pl.gunT ? RD : HU; this.line(c, 1.8, z => z.arc(q.x, q.y, 11 * k, 0, 7)); this.line(c, 1.8, z => { z.moveTo(q.x + 1.4, q.y); z.arc(q.x, q.y, 1.4, 0, 7); }); this.line(c, 2.6, z => z.arc(q.x, q.y, 15 * k, -1.571, -1.571 + 6.283 * f)); if (pl.gunT) this.txt(`GUN ${(pl.gunD / 1000).toFixed(1)}`, q.x, q.y + 30 * k, c, 'center', 10); } }
     if (G.hitMark > 0) { G.hitMark -= G.dt; this.line('#fff', 2, q => { for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { q.moveTo(cx + i * 9, cy + j * 9); q.lineTo(cx + i * 16, cy + j * 16); } }); }
     this.tapes(p, pl); this.rwr(pl); this.mission(pl);
-    if (pl.pull) this.low('PULL UP', RD); if (pl.rwr === 2) this.low(pl.tti < 12 ? `MISSILE ${pl.tti.toFixed(1)} S` : 'MISSILE', RD); if (p.stall) this.low('STALL', AM); if (p.hp / p.maxHp < .3) this.low('DAMAGE', RD); if (pl.oob > 0) this.low('LEAVING THE AREA, TURN BACK', AM);
+    if (pl.pull) this.low('PULL UP', RD); if (pl.rwr === 2) this.low(pl.tti < 12 ? `MISSILE ${pl.tti.toFixed(1)} S` : 'MISSILE', RD); if (p.stall) this.low('STALL', AM); if (p.hp / p.maxHp < .3) this.low('DAMAGE', RD); if (pl.oob > 0) this.low(pl.oob > 8 ? 'AUTOPILOT: TURNING YOU BACK TO THE AREA' : 'LEAVING THE AREA, TURN BACK', AM);
     if (pl.noLock > 0) this.low(pl.why, AM); if (p.cueT > 0) this.low(`DAS CUEING ${p.cueT.toFixed(0)}`, HU); if (p.scanT > 0) this.low(`WIDE SCAN ${p.scanT.toFixed(0)}`, HU); this.flares(pl); if (p.spec.das) this.das(pl); this.weapons(pl); this.feed();
   }
   /** Cautions: one small line each, stacked up from the bottom edge. The tones do the shouting. */

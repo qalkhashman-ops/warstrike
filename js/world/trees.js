@@ -39,7 +39,7 @@ function material(listed, q) {
       }`,
     fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D tT; varying vec2 vU; varying vec3 vT, vS, vA, vR, vUp, vF; varying float vSun;
       void main(){ vec4 t = texture2D(tT, vU); float a = (t.a - .42) / max(fwidth(t.a), .06) + .5; if (a < .5) discard; vec2 q = t.rg * 2. - 1.; vec3 n = normalize(vR * q.x + vUp * q.y - vF * sqrt(max(1. - dot(q, q), .04))); float ao = .50 + t.b * .95, sun = vSun * smoothstep(.12, .7, t.b);
-        vec3 c = wsLight(vA, n, sun, ao) * 1.15 + vA * WS_SUNC * sun * .30 * pow(max(dot(vF, WS_SUN), 0.), 3.) * t.b * vec3(1.3, 1.15, .5); gl_FragColor = vec4(c * vT + vS, clamp(a, 0., 1.)); }`,
+        vec3 c = wsLight(vA, n, sun, ao) * 1.15 + vA * WS_AMB * ao * (1. - vSun) * 1.5 /* sky light keeps a shaded wood green, not black */ + vA * WS_SUNC * sun * .30 * pow(max(dot(vF, WS_SUN), 0.), 3.) * t.b * vec3(1.3, 1.15, .5); gl_FragColor = vec4(c * vT + vS, clamp(a, 0., 1.)); }`,
   });
 }
 export function buildTrees(q) {

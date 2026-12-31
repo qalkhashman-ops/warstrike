@@ -41,3 +41,4 @@ header { display: flex; align-items: center; gap: 12px 28px; flex-wrap: wrap; } 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 .wx { display: flex; gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .wx button { min-height: 36px; padding: 0 11px; font-size: 12px; font-weight: 700; letter-spacing: .05em; background: rgba(8, 13, 11, .62); color: #cfd8d0; border: 1px solid rgba(190, 220, 200, .22); white-space: nowrap; } .wx button.on { background: var(--hu, #b4ffc4); color: #06100a; } #career .note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } #career .fc { margin-left: auto; opacity: .92; white-space: nowrap; } #career .fc + .cr { margin-left: 6px; }
+#pinfo { display: block; margin-top: 12px; font-size: 10.5px; letter-spacing: .04em; white-space: pre-wrap; opacity: .6; }

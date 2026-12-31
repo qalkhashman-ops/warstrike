@@ -39,20 +39,20 @@ const P = new THREE.Vector3(), D = new THREE.Vector3(), W = new THREE.Vector3();
 export class Vapor {
   constructor(plane) {
     this.p = plane; const m = plane.model, w = m.wing; this.k = 0; this.c = 0; this.tr = m.tips.map(() => null); this.lx = m.lex.map(() => null); this.sheets = [];
-    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(wingSheet(w), mat({ ALPHA: ['.5', '.4', '.3'][i] }, i * .37, .25 + i * .55)); s.renderOrder = 6; s.visible = false; m.near.add(s); this.sheets.push(s); }
+    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(wingSheet(w), mat({ ALPHA: ['.40', '.28', '.18'][i] }, i * .37, .25 + i * .55)); s.renderOrder = 6; s.visible = false; m.near.add(s); this.sheets.push(s); }
     const cg = cache['c' + w.tip] ??= coneGeo(w.tip * .52); this.cone = new THREE.Mesh(cg, mat({ ALPHA: '.42', CONE: 1 }, .6, 0)); this.cone.position.z = w.le[0] + 2.4; this.cone.renderOrder = 6; this.cone.visible = false; m.near.add(this.cone);
   }
   update(dt, near) {
     const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.ias / 170, 0, 1.2), humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * (p.spec.noAB ? .5 : 1), abil = p.special?.t > 0 ? .55 : 0;
     // Lift on the wing sets how much cloud there is. High alpha at low speed also counts, which is what makes a Cobra smoke.
-    const load = clamp((g - 4.2) / 5, 0, 1) * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.ias - 60) / 90, 0, 1); const want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
+    const load = clamp((g - 5.5) / 5.5, 0, 1) * .72 * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.ias - 60) / 90, 0, 1); const want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
     this.k += (want - this.k) * damp(want > this.k ? 9 : 5, dt); const mach = p.speed / MACH, tr = p.alive ? Math.exp(-(((mach - 1.0) / .055) ** 2)) * humid : 0; this.c += (tr - this.c) * damp(5, dt);
     this.sheets.forEach((s, i) => { s.visible = this.k > .03; s.material.uniforms.uK.value = clamp(this.k * 1.1 - i * .1, 0, 1); }); this.cone.visible = this.c > .04; this.cone.material.uniforms.uK.value = this.c * .85;
     const rope = p.alive && near < 6000 ? clamp((g - 3.2) / 3.4 + abil, 0, 1) * humid * clamp((p.ias - 80) / 80, 0, 1) : 0;
     const run = (arr, pts, style, on, sc) => arr.forEach((t, i) => { if (on > .06) { P.copy(pts[i]).applyQuaternion(p.quat).add(p.pos); if (!t) arr[i] = T.open(style, P, sc); else T.move(t, P, on); } else if (t) { T.close(t); arr[i] = null; } });
     run(this.tr, m.tips, 'vortex', rope, 1); if (m.lex.length && near < 2500) run(this.lx, m.lex, 'strake', clamp((this.k - .25) * 1.5, 0, 1), 1); else if (this.lx[0]) this.lx.forEach((t, i) => { T.close(t); this.lx[i] = null; });
     // Shreds torn off the trailing edge, so the sheet dissolves into the wake instead of ending at an edge.
-    if (this.k > .25 && near < 900) { this.e = (this.e || 0) + dt * 70 * this.k; const w = m.wing, s = p.root.scale.x; while (this.e > 1) { this.e--; const x = rand(-1, 1) * w.tip * .85 * s, f = Math.abs(x) / (w.tip * s); P.set(x, (w.y + rand(.2, 1)) * s, (w.te[0] + rand(-1.5, 1.5) * (1 - f)) * s).applyQuaternion(p.quat).add(p.pos); D.copy(p.vel).multiplyScalar(rand(.72, .9)).addScaledVector(p.up, rand(0, 10)); G.fx.smoke(P, D, rand(.16, .34), rand(1.6, 2.6), rand(4, 6.5), 1, 1.02, 1.06, .3 * this.k, 1.5); } }
+    if (this.k > .25 && near < 900) { this.e = (this.e || 0) + dt * 46 * this.k; const w = m.wing, s = p.root.scale.x; while (this.e > 1) { this.e--; const x = rand(-1, 1) * w.tip * .85 * s, f = Math.abs(x) / (w.tip * s); P.set(x, (w.y + rand(.2, 1)) * s, (w.te[0] + rand(-1.5, 1.5) * (1 - f)) * s).applyQuaternion(p.quat).add(p.pos); D.copy(p.vel).multiplyScalar(rand(.30, .62)).addScaledVector(p.up, rand(0, 10)); G.fx.smoke(P, D, rand(.10, .22), rand(1.0, 1.8), rand(2.6, 4.6), 1, 1.02, 1.06, .07 * this.k, 1.5); } }
   }
   stop() { for (const a of [this.tr, this.lx]) a.forEach((t, i) => { G.trails.close(t); a[i] = null; }); this.k = this.c = 0; this.sheets.forEach(s => { s.visible = false; }); this.cone.visible = false; }
 }
