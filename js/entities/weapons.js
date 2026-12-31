@@ -41,13 +41,13 @@ class Missile {
     this.prev.copy(this.pos); this.pos.addScaledVector(this.vel, dt); this.mesh.position.copy(this.pos);
     if (this.vel.lengthSq() > 1) { Q.setFromUnitVectors(F, D.copy(this.vel).normalize()); if (this.t < .05) this.mesh.quaternion.copy(Q); else this.mesh.quaternion.slerp(Q, free ? .06 : .35); }
     // proximity fuse along the whole step, so fast missiles cannot tunnel through a target
-    if (this.t > .3) { for (const e of enemiesOf(this.team, w.kind, T)) if (segDist(this.prev, this.pos, e.pos) < e.radius + (w.kind === 'air' ? 9 : 0)) return this.detonate(e); const t = this.target; if (t?.kind === 'msl' && !t.strategic && t.alive && segDist(this.prev, this.pos, t.pos) < 26) return this.detonate(t); }
+    if (this.t > .3) { for (const e of enemiesOf(this.team, w.kind, T)) if (!(e.slip > 0) && e !== this.past && segDist(this.prev, this.pos, e.pos) < e.radius + (w.kind === 'air' ? 9 : 0)) return this.detonate(e); const t = this.target; if (t?.kind === 'msl' && !t.strategic && t.alive && segDist(this.prev, this.pos, t.pos) < 26) return this.detonate(t); }
     if (this.target?.isPlayer && !this.whoosh) { const d = this.pos.distanceTo(this.target.pos); if (d < 130) { this.whoosh = true; G.audio?.whooshBy(this.pos); } }
     const g = surfaceAt(this.pos.x, this.pos.z); if (this.pos.y < g + 1) { this.pos.y = g + 2; return this.detonate(null, true); }
     if (this.pos.y < 700 || w.kind === 'ground') { const b = hitsBuilding(this.pos); if (b) return this.detonate(null); }
   }
   guide(dt) {
-    const w = this.w, t = this.target; if (!w.g) return; let tg = this.decoy ? (this.decoy.t > 0 ? this.decoy.p : null) : t?.alive ? t.pos : null; if (t && !t.alive && t.kind === 'ground') tg = this.last; if (!tg) return;
+    const w = this.w, t = this.target; if (this.slip > 0 && (this.slip -= dt) <= 0) { this.lose('MISSILE OVERSHOT', 'TARGET STALLED, MISSILE OVERSHOT'); return; } if (!w.g) return; let tg = this.decoy ? (this.decoy.t > 0 ? this.decoy.p : null) : t?.alive ? t.pos : null; if (t && !t.alive && t.kind === 'ground') tg = this.last; if (!tg) return;
     if (tg !== this.last) this.last.copy(tg); const d = this.pos.distanceTo(tg), cs = Math.max(this.vel.length(), 100);
     if (w.kind === 'air' && !this.decoy && t.fwd) { // radar missiles can be notched, shaken off behind terrain, or lured with chaff
       if (w.cls === 'radar') { V.copy(this.pos).sub(t.pos).divideScalar(d); const across = smooth(.30, .10, Math.abs(V.dot(t.vel) / Math.max(t.speed, 1))), low = this.pos.y > t.pos.y + 60 || t.pos.y - surfaceAt(t.pos.x, t.pos.z) < 700 ? 1.25 : .55; this.notch = Math.max(0, this.notch + (across > .4 ? across * low * w.ccm : -.5) * dt); if (this.notch > 2.6 && d > 900) { if (Math.random() < dt * .9) { this.lose(t.isPlayer ? 'MISSILE NOTCHED' : null, 'TARGET NOTCHED YOUR MISSILE'); return; } } }
@@ -78,7 +78,7 @@ class Missile {
   detonate(direct, ground = false) {
     const w = this.w, r = w.blast; G.fx.explode(this.pos, w.kind === 'air' ? 13 : clamp(r * .5, 15, 74), { ground, debris: r > 70 ? 16 : 4, ring: r > 70 }); if (ground && r > 40) G.fx.column(this.pos, clamp(r * .1, 4, 12), 18);
     if (direct?.fwd) strike(direct, this); else if (direct) hurt(direct, w.dmg, this.owner);
-    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct) { const d = e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * .7 * (1 - Math.max(d, 0) / r), this.owner); }
+    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct && !(e.slip > 0) && e !== this.past) { const d = e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * .7 * (1 - Math.max(d, 0) / r), this.owner); }
     this.end();
   }
   /** Missiles are targets too: a gun burst or another missile can stop one. */

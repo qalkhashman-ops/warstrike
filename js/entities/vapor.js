@@ -43,7 +43,7 @@ export class Vapor {
     const cg = cache['c' + w.tip] ??= coneGeo(w.tip * .52); this.cone = new THREE.Mesh(cg, mat({ ALPHA: '.42', CONE: 1 }, .6, 0)); this.cone.position.z = w.le[0] + 2.4; this.cone.renderOrder = 6; this.cone.visible = false; m.near.add(this.cone);
   }
   update(dt, near) {
-    const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.ias / 170, 0, 1.2), humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * (p.spec.noAB ? .5 : 1), abil = p.special?.t > 0 ? .55 : 0;
+    const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.ias / 170, 0, 1.2), humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * (p.spec.noAB ? .5 : 1), abil = p.special?.dir ? .30 : p.special?.t > 0 ? .55 : 0;
     // Lift on the wing sets how much cloud there is. High alpha at low speed also counts, which is what makes a Cobra smoke.
     const load = clamp((g - 5.5) / 5.5, 0, 1) * .72 * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.ias - 60) / 90, 0, 1); const want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
     this.k += (want - this.k) * damp(want > this.k ? 9 : 5, dt); const mach = p.speed / MACH, tr = p.alive ? Math.exp(-(((mach - 1.0) / .055) ** 2)) * humid : 0; this.c += (tr - this.c) * damp(5, dt);

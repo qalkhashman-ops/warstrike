@@ -46,7 +46,7 @@ class Intercept extends Mission { // cruise missiles hug the terrain towards the
   think(dt) {
     this.live = G.missiles.filter(m => m.alive && m.strategic && m.team === 1); if ((this.next -= dt) < 0 && this.wave < this.waves) {
       const n = this.size(this.wave), z0 = rand(-9000, 15000), city = [siteById('marsa'), siteById('marsa'), siteById('saqr')]; for (let i = 0; i < n; i++) { const x = rand(9500, 13500), z = clamp(z0 + (i - n / 2) * 900 + rand(-300, 300), -16000, 22000), p = above(x, z, 90); cruiseMissile(p, aimAt(pick(city), .5), 215 + this.tier * 9 + rand(-8, 8)); }
-      if (this.tier > 1) this.jets(Math.min(4, 1 + (this.tier >> 1)), i => [rand(9000, 14000), z0 + i * 700, 1500], { home: v3(-2000, 0, z0 * .5), range: 7000 }); if (this.wave) { say(`WAVE ${this.wave + 1} OF ${this.waves}`, 'warn'); } this.wave++; this.next = 62 - this.tier * 3;
+      if (this.tier > 1) this.jets(Math.min(4, (this.tier > 2 ? 1 : 0) + (this.tier >> 1)), i => [rand(9000, 14000), z0 + i * 700, 1500], { home: v3(-2000, 0, z0 * .5), range: 7000 }); if (this.wave) { say(`WAVE ${this.wave + 1} OF ${this.waves}`, 'warn'); } this.wave++; this.next = 62 - this.tier * 3;
     }
     if (this.wave >= this.waves && !this.live.length && this.t > 10) this.end(true); else if (!this.live.length && this.wave < this.waves) this.next = Math.min(this.next, 5);
   }

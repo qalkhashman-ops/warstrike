@@ -19,7 +19,7 @@ Missions: Cruise Missile Intercept, Factory Strike, Launcher Hunt (SEAD / TEL), 
 | Throttle | slider on the left, top end is afterburner; BRAKE next to it | Up / Down, Shift burner, X brake |
 | Weapons | tap a weapon to select it. **Tap it again: smart lock** on the enemy jet, cruise missile or incoming missile closest to the crosshair | 1 to 4, same key again for the smart lock |
 | Fire | FIRE for missiles, bombs and rockets; GUN for the cannon | Space or right button; left button |
-| Defend | FLARE (as often as you like), SPEC for the jet's special | F, Q |
+| Defend | FLARE (as often as you like), DODGE on the F-22 and Su-57, SPEC for the jet's special | F, G, Q |
 | Other | VIEW, II | V view, C look back, Esc pause |
 
 **Gun:** inside cannon range a pipper shows where the nose has to point. Put the crosshair on it.
@@ -40,6 +40,10 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 **F-35B hover:** slow below 800 km/h and press SPEC. Swipe up or down to move forward or back, sideways to turn; the throttle climbs above its middle and sinks below it. Land to repair. SPEC again returns to normal flight.
 
 **Pace:** jets fly and turn much faster than real ones so that the large map feels right (`PACE` in `js/config.js`). A full-circle turn takes about seven seconds. Pulling hard for several seconds slowly blurs the view and drains it to black and white; it clears when you ease off and does no damage.
+
+**Energy:** speed is what you fight with. A hard turn or a climb spends it, thrust and a dive buy it back. Holding a full pull until the jet is slow stalls it: lift goes, a wing drops and the nose falls until there is speed again. Ease off to recover.
+
+**Stall dodge (F-22, Su-57):** the thrust-vectoring jets stand on their tail in mid-air and all but stop. Missiles and jets about to hit you fly past. Afterwards you are slow, so use it late and get your speed back.
 
 **Warnings:** no voices, only F/A-18 style tones and a line of small text at the bottom of the screen.
 

@@ -78,8 +78,9 @@ export function sim(dt, a) {
   G.weapons.update(dt); updateCities(dt); G.fx.update(dt); G.trails.update(); G.hurt = Math.max(0, (G.hurt || 0) - dt * .9);
   if (G.mode === 'play') { const m = G.mission; if (downT > 0 && (downT -= dt) <= 0) return debrief(m?.over ? 'MISSION COMPLETE' : 'AIRCRAFT LOST', !!m?.over); if (m && m.over !== null && !(downT > 0) && (m.overT -= dt) <= 0) debrief(m.over ? 'MISSION COMPLETE' : 'MISSION FAILED', m.over); }
 }
+let warp = 1;
 function loop(now) {
-  requestAnimationFrame(loop); const real = (now - last) / 1000; last = now; if (real <= 0) return; const dt = Math.min(real, .05), a = G.input.read();
+  requestAnimationFrame(loop); const real = (now - last) / 1000; last = now; if (real <= 0) return; const slow = G.mode === 'play' && G.slowT > 0; if (slow) G.slowT -= real; warp += ((slow ? .32 : 1) - warp) * Math.min(1, real * (slow ? 14 : 4)); const dt = Math.min(real, .05) * warp, /* a stall dodge plays in slow motion while it saves you */ a = G.input.read();
   if (a.mute) say(G.audio.toggle() ? 'SOUND ON' : 'SOUND OFF'); if (G.mode === 'pause') { if (a.pause || a.ok) pause(false); } else if (a.pause && G.mode === 'play') return pause(true); if ((G.mode === 'down' || G.mode === 'menu') && a.ok) return deploy();
   if (G.mode !== 'pause') sim(dt, a); frame(G.mode === 'pause' ? 0 : dt); if (real < .2 || G.debug) post.adapt(Math.min(real, .2)); fps(real);
 }
