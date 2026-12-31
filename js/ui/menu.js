@@ -38,7 +38,7 @@ export class Menu {
   }
   page(tab) { if (this.tab === tab) return; G.audio?.click(); G.audio?.swish(); this.tab = tab; this.build(); }
   /** Runway or sky: a flash of light, and the jet is there. */
-  place(where) { if (this.start === where) return; G.audio?.click(); G.audio?.swish(.8, .4); this.start = where; keep('wsStart', where); this.sync(); flash(); setTimeout(() => { this.stand(); if (this.old) { G.scene.remove(this.old.m.root); this.old = null; } this.in = 9; this.cam.az = -.6; G.post?.cut(); }, 230); }
+  place(where) { if (this.start === where) return; G.audio?.click(); G.audio?.swish(.8, .4); this.start = where; keep('wsStart', where); if (G.debug) console.info('START', where); this.sync(); flash(); setTimeout(() => { this.stand(); if (this.old) { G.scene.remove(this.old.m.root); this.old = null; } this.in = 9; this.cam.az = -.6; G.post?.cut(); }, 230); }
   stand() { this.spot = this.start; if (this.low) { this.rw ??= runway(); this.pos.copy(this.rw.pos); this.head = Math.atan2(-this.rw.dir.x, -this.rw.dir.z); } else { this.pos.copy(this.air); this.head = .9; } }
   click(b) {
     if (!b || b.disabled) return; const { act, id, n } = b.dataset; G.audio?.click(); let again = false;

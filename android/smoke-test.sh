@@ -24,7 +24,8 @@ sleep 20; shot runway
 $A shell input keyevent KEYCODE_BACK; wait_for "MODE pause" 14 || fail "Back did not pause"; sleep 4; shot pause
 $A shell input keyevent KEYCODE_BACK; sleep 12; n=$(count "MODE menu"); [ "$n" -ge 2 ] || { sleep 20; n=$(count "MODE menu"); }; [ "$n" -ge 2 ] || fail "Back did not return to the hangar"
 # then in the air
-sleep 6; unblock; $A shell input tap 686 398; sleep 10; $A shell input tap 841 388; for _ in $(seq 1 24); do [ "$(count 'MODE play')" -ge 2 ] && break; sleep 5; done; [ "$(count 'MODE play')" -ge 2 ] || fail "second start failed"
+sleep 10; tap_until 696 398 "START air" || fail "could not pick a start in the air"; sleep 10
+for _ in 1 2 3 4; do unblock; $A shell input tap 841 388; for _ in $(seq 1 8); do [ "$(count 'MODE play')" -ge 2 ] && break 2; sleep 5; done; done; [ "$(count 'MODE play')" -ge 2 ] || fail "second start failed"
 wait_for "FRAME play .*light=([4-9]|[1-9][0-9]|1[0-9][0-9]|2[0-3][0-9]) gl=0 speed=[1-9][0-9]+ .*alive=true" 40 || fail "not flying"
 sleep 25; shot flying
 $A shell pidof com.warstrike.game || fail "the app died"; grep -E "ERROR|FATAL|ANR in" shots/log.txt | grep -v chromium && fail "errors in the log"
