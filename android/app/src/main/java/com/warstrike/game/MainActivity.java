@@ -41,7 +41,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-        open(START);
+        // adb shell am start -n com.warstrike.game/.MainActivity --ez debug true   writes frame rate and state to the log
+        open(getIntent().getBooleanExtra("debug", false) ? START + "?debug=1" : START);
     }
 
     private void open(String url) {

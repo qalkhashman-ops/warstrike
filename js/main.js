@@ -27,7 +27,7 @@ let post, player, hud, radar, menu, last = 0, downT = 0, hadLock = false;
 
 async function boot() {
   const params = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
-  G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = QUALITY[G.qName]; G.invert = store.get('wsInvert') === '1';
+  G.debug = params.has('debug'); G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = QUALITY[G.qName]; G.invert = store.get('wsInvert') === '1';
   const step = async (t, p, f) => { $('loadt').textContent = t; $('loadb').style.transform = `scaleX(${p})`; await tick(); await f(); };
   await step('STARTING RENDERER', .05, () => {
     G.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', stencil: false }); G.renderer.toneMapping = THREE.ACESFilmicToneMapping; G.renderer.toneMappingExposure = 1.0; // applied once, in the final pass
@@ -44,7 +44,7 @@ async function boot() {
   $('loadb').style.transform = 'scaleX(1)'; document.body.classList.remove('loading'); G.post = post; G.pl = player; console.info('READY', G.qName); last = performance.now(); requestAnimationFrame(loop);
 }
 function resize() { post.resize(); hud.resize(); radar.resize(); }
-function setMode(m) { G.mode = m; document.body.dataset.mode = m; }
+function setMode(m) { G.mode = m; if (G.debug) console.info('MODE', m); document.body.dataset.mode = m; }
 function toMenu() { setMode('menu'); hadLock = false; $('pause').hidden = $('down').hidden = true; menu.show(true); G.audio?.quiet(); if (document.pointerLockElement) document.exitPointerLock(); if (G.player) { G.player.alive = false; G.player.root.visible = false; } hud.clear(); }
 function deploy(id) {
   G.audio.start(); if (G.over || !G.player) { G.over = false; G.score = G.kills = 0; G.city = G.enemy = 100; }
@@ -68,7 +68,14 @@ export function sim(dt, a) {
 function loop(now) {
   requestAnimationFrame(loop); const real = (now - last) / 1000; last = now; if (real <= 0) return; const dt = Math.min(real, .05), a = G.input.read();
   if (a.mute) say(G.audio.toggle() ? 'SOUND ON' : 'SOUND OFF'); if (G.mode === 'pause') { if (a.pause || a.ok) pause(false); } else if (a.pause && G.mode === 'play') return pause(true); if (G.mode === 'down' && a.ok) return deploy(menu.id); if (G.mode === 'menu' && a.ok) return deploy(menu.id);
-  if (G.mode !== 'pause') sim(dt, a); frame(G.mode === 'pause' ? 0 : dt); if (real < .2) post.adapt(real);
+  if (G.mode !== 'pause') sim(dt, a); frame(G.mode === 'pause' ? 0 : dt); if (real < .2 || G.debug) post.adapt(Math.min(real, .2)); fps(real);
+}
+/** Frame rate in the status panel. With ?debug it also goes to the log, plus the average brightness of the 3D picture. */
+let fN = 0, fT = 0;
+function fps(real) {
+  fN++; fT += real; if (fT < 1) return; const r = Math.round(fN / fT); $('fps').textContent = r + ' FPS';
+  if (G.debug) { const gl = G.renderer.getContext(), px = new Uint8Array(4), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let sum = 0; for (let i = 0; i < 25; i++) { gl.readPixels((i % 5 + .5) * w / 5 | 0, ((i / 5 | 0) + .5) * h / 5 | 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; } const p = G.player; console.info('FRAME', G.mode, `fps=${(fN / fT).toFixed(1)}`, `size=${w}x${h}`, `light=${(sum / 75).toFixed(0)}`, `gl=${gl.getError()}`, p ? `speed=${p.speed | 0} alt=${p.pos.y | 0} alive=${p.alive}` : ''); }
+  fN = fT = 0;
 }
 let blur = 0;
 export function frame(dt) {
