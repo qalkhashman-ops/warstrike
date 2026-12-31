@@ -7,7 +7,7 @@ $A shell settings put system accelerometer_rotation 0; $A shell wm size 432x960;
 (adb logcat -s WARSTRIKE:V AndroidRuntime:E ActivityManager:E chromium:V libc:F DEBUG:F lowmemorykiller:V > shots/log.txt 2>&1) & # streamed, so the log survives if the emulator dies
 shot() { $A exec-out screencap -p > "shots/$1.png"; }
 alive() { [ "$($A get-state 2>/dev/null)" = device ]; }
-fail() { shot failed; echo "FAIL: $1"; grep -vE "chromium.*(Skipping|variations)" shots/log.txt | tail -70 | cut -c1-300; free -m; exit 1; }
+fail() { shot failed; echo "FAIL: $1"; grep -vE "chromium.*(Skipping|variations)" shots/log.txt | grep -E "WARSTRIKE|chromium" | tail -60 | cut -c1-260; free -m; exit 1; }
 wait_for() { for _ in $(seq 1 "$2"); do grep -qE "$1" shots/log.txt && return 0; alive || fail "the emulator died while waiting for: $1"; sleep 5; done; return 1; }
 $A shell am start -W -n com.warstrike.game/.MainActivity --ez debug true
 wait_for "READY" 60 || fail "never finished loading"
