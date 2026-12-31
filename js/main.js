@@ -41,7 +41,7 @@ async function boot() {
     G.renderer.compile(G.scene, G.camera); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') pause(true); });
     document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = G.mode === 'play'; else if (hadLock) { hadLock = false; if (G.mode === 'play' && !G.input.touch) pause(true); } }); $('resume').onclick = () => pause(false); $('quit').onclick = toMenu; $('again').onclick = () => deploy(menu.id); $('change').onclick = toMenu;
   });
-  $('loadb').style.transform = 'scaleX(1)'; document.body.classList.remove('loading'); G.post = post; G.pl = player; last = performance.now(); requestAnimationFrame(loop);
+  $('loadb').style.transform = 'scaleX(1)'; document.body.classList.remove('loading'); G.post = post; G.pl = player; console.info('READY', G.qName); last = performance.now(); requestAnimationFrame(loop);
 }
 function resize() { post.resize(); hud.resize(); radar.resize(); }
 function setMode(m) { G.mode = m; document.body.dataset.mode = m; }
@@ -79,5 +79,10 @@ export function frame(dt) {
   G.renderer.info.reset(); post.render({ mb: playing ? .28 + blur * .4 + kick * .7 : .25, radial: playing && p.alive ? blur * .026 + smooth(1.05, 1.8, p.speed / MACH) * .018 + kick * .05 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp((p.g - 9.5) / 9, 0, .42) : 0 });
   if (G.mode === 'play' && p.alive) { hud.draw(player); radar.draw(p, player); } else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
 }
-window.WARSTRIKE = { G, sim, frame };
+/** Android back button. Returns false when there is nothing left to close, and the app may exit. */
+function back() {
+  if (!$('creditbox').hidden) { $('creditbox').hidden = true; return true; }
+  if (G.mode === 'play') { pause(true); return true; } if (G.mode === 'pause' || G.mode === 'down') { toMenu(); return true; } return false;
+}
+window.WARSTRIKE = { G, sim, frame, back };
 boot().catch(e => { console.error(e); $('loadt').textContent = /webgl/i.test(e.message) ? 'THIS BROWSER HAS WEBGL TURNED OFF OR UNSUPPORTED' : 'START-UP FAILED: ' + e.message; });

@@ -2,7 +2,13 @@
 
 **Play:** https://qalkhashman-ops.github.io/warstrike/ (once GitHub Pages is on)
 
-A 3D air and missile combat game that runs in the browser. Plain HTML, CSS and JavaScript modules with Three.js r170 from a CDN. There is no build step. The aircraft are real models; terrain, cities, textures and sound are generated in code.
+A 3D air and missile combat game that runs in the browser. Plain HTML, CSS and JavaScript modules with Three.js r170 (included in `lib/`). There is no build step for the web version. The aircraft are real models; terrain, cities, textures and sound are generated in code.
+
+## Android app
+
+Every push to `main` builds an APK. Open the **Actions** tab, pick the latest **Build APK** run and download **WARSTRIKE-apk** (a zip with the APK inside). It needs Android 8 or newer, asks for no permissions and works offline.
+
+The APK is signed with `android/sideload.keystore`, which is public because this repo is public. That is fine for installing it yourself. For the Play Store, create a private key first.
 
 ## Put it on GitHub Pages
 
@@ -65,6 +71,7 @@ Tap the radar to change its range. Hollow red arrows are jets outside your own r
 | `js/core/` | Textures, sky, shadows, post-processing, input, audio, shared state |
 | `js/world/` | Terrain, cities, airbases |
 | `js/entities/` | Model loader, flight physics, AI, weapons, launchers, smoke trails, wing vapor, effects, player control |
+| `android/` | The Android app: a full-screen shell that runs the same files from inside the APK |
 | `models/` | Aircraft. `*.lite.glb` is used on LOW and MED, the full files on HIGH |
 | `js/ui/` | Aircraft selector, HUD, radar |
 

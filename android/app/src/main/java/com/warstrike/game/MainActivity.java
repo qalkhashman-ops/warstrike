@@ -1,0 +1,138 @@
+package com.warstrike.game;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.res.AssetFileDescriptor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Full-screen shell around the game. Every file is served from the APK, so it runs offline. */
+public class MainActivity extends Activity {
+    // A name reserved for app assets. A real https origin is needed for JavaScript modules and saved settings.
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String START = "https://" + HOST + "/index.html";
+    private WebView web;
+    private int crashes = 0;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 28) getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        open(START);
+    }
+
+    private void open(String url) {
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(5, 11, 18));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setTextZoom(100); // the HUD must not grow with the system font size
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage m) { Log.i("WARSTRIKE", m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber()); return true; }
+        });
+        setContentView(web);
+        web.requestFocus();
+        web.loadUrl(url);
+        hideBars();
+    }
+
+    private class Client extends WebViewClient {
+        @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            if (!HOST.equals(u.getHost())) return null;
+            String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "no-cache");
+            try {
+                String type = mime(path);
+                if (path.endsWith(".glb")) { // stored uncompressed, so its size is known and the loading bar works
+                    AssetFileDescriptor f = getAssets().openFd("www" + path);
+                    h.put("Content-Length", Long.toString(f.getLength()));
+                    return new WebResourceResponse(type, null, 200, "OK", h, f.createInputStream());
+                }
+                return new WebResourceResponse(type, "utf-8", 200, "OK", h, getAssets().open("www" + path));
+            } catch (IOException e) {
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
+            }
+        }
+
+        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            if (HOST.equals(r.getUrl().getHost())) return false;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (ActivityNotFoundException ignored) { }
+            return true;
+        }
+
+        /** Android can kill the graphics process when memory runs out. Restart on LOW instead of closing the app. */
+        @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            Log.w("WARSTRIKE", "renderer gone, crashed=" + d.didCrash());
+            v.destroy();
+            if (crashes++ < 2) open(START + "?q=low"); else finish();
+            return true;
+        }
+    }
+
+    private static String mime(String p) {
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js")) return "text/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".glb")) return "model/gltf-binary";
+        return "application/octet-stream";
+    }
+
+    private void hideBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController c = getWindow().getDecorView().getWindowInsetsController();
+            if (c != null) { c.hide(WindowInsets.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) hideBars(); }
+    @Override protected void onPause() { web.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); hideBars(); }
+    @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+
+    /** Some controllers turn Circle into Back. In the game Circle is flares, so drop that event. */
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        boolean pad = (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || (e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && pad) return true;
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** Back pauses the fight, then returns to the hangar, then leaves the app. */
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("window.WARSTRIKE ? WARSTRIKE.back() : false", r -> { if (!"true".equals(r)) finish(); });
+    }
+}
