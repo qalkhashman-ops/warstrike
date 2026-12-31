@@ -27,7 +27,7 @@ let post, player, hud, radar, menu, last = 0, downT = 0, hadLock = false;
 
 async function boot() {
   const params = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
-  G.debug = params.has('debug'); G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = QUALITY[G.qName]; G.invert = store.get('wsInvert') === '1';
+  G.debug = params.has('debug'); G.hz = +params.get('hz') || 60; G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = QUALITY[G.qName]; G.invert = store.get('wsInvert') === '1';
   const step = async (t, p, f) => { $('loadt').textContent = t; $('loadb').style.transform = `scaleX(${p})`; await tick(); await f(); };
   await step('STARTING RENDERER', .05, () => {
     G.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', stencil: false }); G.renderer.toneMapping = THREE.ACESFilmicToneMapping; G.renderer.toneMappingExposure = 1.0; // applied once, in the final pass
@@ -74,7 +74,7 @@ function loop(now) {
 let fN = 0, fT = 0;
 function fps(real) {
   fN++; fT += real; if (fT < 1) return; const r = Math.round(fN / fT); $('fps').textContent = r + ' FPS';
-  if (G.debug) { const gl = G.renderer.getContext(), px = new Uint8Array(4), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let sum = 0; for (let i = 0; i < 25; i++) { gl.readPixels((i % 5 + .5) * w / 5 | 0, ((i / 5 | 0) + .5) * h / 5 | 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; } const p = G.player; console.info('FRAME', G.mode, `fps=${(fN / fT).toFixed(1)}`, `size=${w}x${h}`, `light=${(sum / 75).toFixed(0)}`, `gl=${gl.getError()}`, p ? `speed=${p.speed | 0} alt=${p.pos.y | 0} alive=${p.alive}` : ''); }
+  if (G.debug) { const gl = G.renderer.getContext(), px = new Uint8Array(4), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let sum = 0; for (let i = 0; i < 25; i++) { gl.readPixels((i % 5 + .5) * w / 5 | 0, ((i / 5 | 0) + .5) * h / 5 | 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; } const p = G.player; console.info('FRAME', G.mode, `fps=${(fN / fT).toFixed(1)}`, `hz=${Math.round(post.hz)}`, `size=${w}x${h}`, `light=${(sum / 75).toFixed(0)}`, `gl=${gl.getError()}`, p ? `speed=${p.speed | 0} alt=${p.pos.y | 0} alive=${p.alive}` : ''); }
   fN = fT = 0;
 }
 let blur = 0;

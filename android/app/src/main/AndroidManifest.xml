@@ -4,7 +4,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <!-- No permissions: the whole game is inside the APK and it never goes online. -->
-    <application android:label="WARSTRIKE" android:icon="@mipmap/ic_launcher" android:theme="@style/Game" android:hardwareAccelerated="true" android:appCategory="game" android:allowBackup="true">
+    <!-- Not marked as a game on purpose: Android 15 can hold apps in that category to 60 FPS. -->
+    <application android:label="WARSTRIKE" android:icon="@mipmap/ic_launcher" android:theme="@style/Game" android:hardwareAccelerated="true" android:allowBackup="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="sensorLandscape" android:resizeableActivity="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>

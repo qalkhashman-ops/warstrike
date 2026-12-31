@@ -92,21 +92,28 @@ export class Post {
     // The scene is linear HDR. Sunlit surfaces stay under about 1.5 and flames, flares, tracers and plumes are 3 to 14, so only those bloom.
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .34, .5, 1.9); this.c.addPass(this.bloom);
     this.final = new FinalPass(); this.c.addPass(this.final);
-    this.hist = 0; this.n = 0; this.wait = 2; this.resize();
+    this.hist = 0; this.n = 0; this.wait = 2; this.good = 0; this.cap = 1; this.capT = 0; this.tried = false; this.hz = G.hz || 60; this.resize();
   }
   resize() {
     const w = innerWidth, h = innerHeight, d = this.maxDpr * this.scale;
     G.renderer.setPixelRatio(d); G.renderer.setSize(w, h); this.c.setPixelRatio(d); this.c.setSize(w, h);
     G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
   }
-  /** Drops internal resolution when frames run long, and raises it again when there is headroom. */
+  /**
+   * Trades internal resolution for frame rate, once per 40 frames.
+   * Chasing a fast screen (90, 120, 144 Hz) may cost up to 35% sharpness; only falling under about 52 FPS may cost more.
+   * After a few clean stretches it tries more resolution again, and remembers the level that turned out to be too much.
+   */
   adapt(dt) {
     if (G.noAdapt) return;
     this.wait -= dt; if (this.wait > 0) return;
-    this.hist += dt; this.n++; if (this.n < 50) return;
-    const ms = this.hist / this.n * 1000; this.hist = this.n = 0; let s = this.scale;
-    if (ms > 19.5) s = Math.max(.45, s * (ms > 30 ? .75 : .87)); else if (ms < 14 && !this.dropped) s = Math.min(1, s * 1.12);
-    if (Math.abs(s - this.scale) > .02) { if (s < this.scale) this.dropped = this.scale < .7; this.scale = s; this.resize(); this.wait = 1.5; }
+    this.hist += dt; this.n++; if (this.n < 40) return;
+    const ms = this.hist / this.n * 1000; this.hist = this.n = 0; this.hz = Math.min(165, Math.max(this.hz, 1000 / ms)); // the app passes the screen's rate in; a browser has to find it out
+    const goal = 1000 / this.hz, slow = ms > goal * 1.12; let s = this.scale; if (this.capT > 0) this.capT--; else this.cap = 1;
+    if (ms > 19.2) s = Math.max(.45, s * (ms > 30 ? .75 : .87)); else if (slow) s = Math.max(Math.min(s, .65), s * .9);
+    if (s < this.scale) { if (this.tried) { this.cap = s; this.capT = 45; } this.good = 0; this.tried = false; }
+    else if (!slow) { this.tried = this.tried && this.good < 2; if (++this.good >= 4 && this.scale < this.cap - .02) { s = Math.min(this.cap, s * 1.1); this.good = 0; this.tried = true; } }
+    if (Math.abs(s - this.scale) > .015) { this.scale = s; this.resize(); this.wait = .5; }
   }
   render(p) {
     const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;

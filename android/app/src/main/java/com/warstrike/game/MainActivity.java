@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.Display;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
@@ -36,13 +37,29 @@ public class MainActivity extends Activity {
     private static final String START = "https://" + HOST + "/index.html";
     private WebView web;
     private int crashes = 0;
+    private int hz = 60;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        fastestScreenMode();
         // adb shell am start -n com.warstrike.game/.MainActivity --ez debug true   writes frame rate and state to the log
-        open(getIntent().getBooleanExtra("debug", false) ? START + "?debug=1" : START);
+        open(START + "?hz=" + hz + (getIntent().getBooleanExtra("debug", false) ? "&debug=1" : ""));
+    }
+
+    /** Ask for the highest refresh rate at the current resolution (90, 120, 144 Hz...). The system may still say no, for example in battery saver. */
+    private void fastestScreenMode() {
+        Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        if (d == null) return;
+        Display.Mode best = d.getMode();
+        for (Display.Mode m : d.getSupportedModes())
+            if (m.getPhysicalWidth() == best.getPhysicalWidth() && m.getPhysicalHeight() == best.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
+        WindowManager.LayoutParams p = getWindow().getAttributes();
+        p.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(p);
+        hz = Math.round(best.getRefreshRate());
+        Log.i("WARSTRIKE", "screen mode " + hz + " Hz");
     }
 
     private void open(String url) {
@@ -61,6 +78,7 @@ public class MainActivity extends Activity {
             @Override public boolean onConsoleMessage(ConsoleMessage m) { Log.i("WARSTRIKE", m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber()); return true; }
         });
         setContentView(web);
+        if (Build.VERSION.SDK_INT >= 35) web.setRequestedFrameRate(hz);
         web.requestFocus();
         web.loadUrl(url);
         hideBars();
@@ -96,7 +114,7 @@ public class MainActivity extends Activity {
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             Log.w("WARSTRIKE", "renderer gone, crashed=" + d.didCrash());
             v.destroy();
-            if (crashes++ < 2) open(START + "?q=low"); else finish();
+            if (crashes++ < 2) open(START + "?q=low&hz=" + hz); else finish();
             return true;
         }
     }

@@ -79,7 +79,7 @@ Tap the radar to change its range. Hollow red arrows are jets outside your own r
 
 ## Graphics
 
-Choose LOW, MED or HIGH in the menu, or add `?q=low` to the address. Phones start on LOW. The game also lowers its internal resolution when the frame rate drops.
+Choose LOW, MED or HIGH in the menu, or add `?q=low` to the address. Phones start on LOW. The status panel shows the frame rate. The game lowers its internal resolution to keep up, and on 90 to 144 Hz screens it gives up some sharpness to go past 60 FPS. The Android app asks for the screen's fastest mode; battery saver can overrule it.
 
 ## Using your own aircraft model
 
