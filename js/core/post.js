@@ -52,7 +52,10 @@ class ScenePass extends Pass {
       }`,
     }));
   }
-  setSize(w, h) { this.rt.setSize(w, h); this.u.uAsp.value = w / h; }
+  setSize(w, h) {
+    w = Math.max(1, w | 0); h = Math.max(1, h | 0); this.rt.setSize(w, h); this.u.uAsp.value = w / h;
+    const d = this.rt.depthTexture; if (d.image.width !== w || d.image.height !== h) { d.image.width = w; d.image.height = h; d.needsUpdate = true; } // the clouds read this depth before the target is drawn again; at the old size the framebuffer is incomplete and the screen stays black
+  }
   render(r, write) {
     const c = G.camera; renderClouds(r, this.rt.depthTexture, this.rt.width, this.rt.height);
     r.setRenderTarget(this.rt); r.clear(); r.render(G.scene, c);
