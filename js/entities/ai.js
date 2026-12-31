@@ -36,7 +36,7 @@ class Pilot {
     if (this.over > 0) { this.over -= dt; this.lock = 0; dir.copy(p.fwd); dir.y += .02; dir.normalize(); c.boost = true; } // he stopped in front of us and we shot past
     else if (m?.alive && m.target === p) this.defend(m, dt, c, dir);
     else if (this.tgt?.alive) {
-      const t = this.tgt, d = t.pos.distanceTo(p.pos); V.copy(t.pos).sub(p.pos).divideScalar(d); const nose = p.fwd.dot(V), lead = clamp(d / (d < 1300 ? p.spec.gun.speed : 900), 0, 4); dir.copy(t.pos).addScaledVector(t.vel, lead).sub(p.pos).normalize();
+      const t = this.tgt, d = t.pos.distanceTo(p.pos); V.copy(t.pos).sub(p.pos).divideScalar(d); const nose = p.fwd.dot(V), lead = clamp(d / (d < 1300 ? p.spec.gun?.speed || 1100 : 900), 0, 4); dir.copy(t.pos).addScaledVector(t.vel, lead).sub(p.pos).normalize();
       if (this.crank > 0) { this.crank -= dt; W.crossVectors(V, W.set(0, 1, 0)).multiplyScalar(this.side); dir.multiplyScalar(.62).addScaledVector(W, .7).normalize(); } // turn away from the return shot while the missile flies
       else if (d < 230 && nose > .2 || this.evade > 0) { if (this.evade <= 0) { this.evade = rand(1.2, 2.2); this.br = new THREE.Vector3(rand(-1, 1), rand(-.1, .6), rand(-1, 1)).normalize(); } dir.copy(p.fwd).addScaledVector(this.br, .9).normalize(); } // break off before a collision
       else if (p.ias < (this.dive ? 185 : 140) && !p.spec.noAB && alt > 700) { this.dive = true; dir.copy(p.fwd); dir.y = -.35; dir.normalize(); } // out of energy: unload and dive for speed
@@ -51,8 +51,8 @@ class Pilot {
           }
         } else this.lock = Math.max(0, this.lock - dt);
       }
-      if (p.abilityCd <= 0 && (this.abT = (this.abT || 0) - dt) < 0) { this.abT = .5; const id = p.spec.ability.id; if (id === 'snap' && d < 1800 && nose < .6 && Math.random() < .4 * this.skill) p.useAbility(); else if (id === 'aesa' && d > 6000) p.useAbility(); }
-      if (d < 450 + this.skill * 600 && p.fwd.dot(dir) > .9935 && !p.gun.jam) this.burst = .3; if ((this.burst -= dt) > 0) { W.copy(p.fwd); const e = .031 * (1.2 - this.skill); W.x += rand(-1, 1) * e; W.y += rand(-1, 1) * e; G.weapons.gun(p, dt, W); }
+      if (p.abilityCd <= 0 && (this.abT = (this.abT || 0) - dt) < 0) { this.abT = .5; const id = p.spec.ability.id; if (id === 'snap' && d < 1800 && nose < .6 && Math.random() < .4 * this.skill) p.useAbility(); else if (id === 'aesa' && d > 6000) p.useAbility(); else if (id === 'ambush' && d > 3500 && d < 15000 && this.lock > .4) p.useAbility(); else if (id === 'surge' && p.pos.y < t.pos.y - 1200 && alt > 600) p.useAbility(); }
+      if (d < 450 + this.skill * 600 && p.fwd.dot(dir) > .9935 && p.spec.gun && !p.gun.jam) this.burst = .3; if ((this.burst -= dt) > 0) { W.copy(p.fwd); const e = .031 * (1.2 - this.skill); W.x += rand(-1, 1) * e; W.y += rand(-1, 1) * e; G.weapons.gun(p, dt, W); }
     } else { this.lock = 0; this.wayT -= dt; if (this.wayT < 0 || p.pos.distanceTo(this.way) < 900) this.pickWay(); dir.copy(this.way).sub(p.pos).normalize(); c.boost = false; }
     if (Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > WORLD.limit) dir.set(-p.pos.x, 0, -p.pos.z).normalize(); if (p.pos.y > 9000) dir.y = Math.min(dir.y, -.15);
     let need = -1e9; for (const k of [1, 2.4, 4.4, 7]) { W.copy(p.pos).addScaledVector(p.vel, k); need = Math.max(need, Math.max(surfaceAt(W.x, W.z), roofAt(W.x, W.z, 40)) + 150 + k * 14 - W.y); } // the ground always gets the last word

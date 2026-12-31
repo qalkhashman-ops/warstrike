@@ -7,12 +7,13 @@ import { WORLD } from '../config.js';
 import { AIRCRAFT } from '../aircraft/index.js';
 import { TEX } from '../core/textures.js';
 import { lit } from '../core/shadows.js';
+import { packed } from '../world/data.js';
 
 /* Real aircraft models. Each .glb is measured on load and normalised: scaled to `length` metres, centred, nose turned to -Z.
  * Mesh material names pick the surface treatment: skin, metal, dark, store, glass.
  * Node names pick the moving parts: elevL/R, flapL/R, ailL/R, rudL/R (hinged), finL/R (all-moving), pitL/R, nozL/R or noz.
  * Measurements for each jet are in js/aircraft/. `forward` may be '-z', '+z', '+x' or '-x'. Unknown names still render, they just stay fixed.
- * Every jet loads in its small version; the one you fly is upgraded to the full model when it is picked. */
+ * Every jet loads in its small version, with textures the graphics chip can read as they are (tools/jettex.py); the one you fly is upgraded to the full model when it is picked. */
 const MODEL = Object.fromEntries(Object.values(AIRCRAFT).map(a => [a.id, a.model]));
 const lib = {}, mats = {}, V = new THREE.Vector3();
 const YAW = { '-z': 0, '+z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
@@ -20,7 +21,7 @@ const YAW = { '-z': 0, '+z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
 const loader = new GLTFLoader(), full = {}; let wantFull = false;
 export async function loadAircraft(q, onProgress) {
   wantFull = !q.lite; const ids = Object.keys(MODEL); let done = 0;
-  await Promise.all(ids.map(async id => { const url = `models/${MODEL[id].file}.lite.glb`; let g; try { g = await loader.loadAsync(url); } catch { throw new Error(`could not load ${url}. Check that the models folder was uploaded.`); } lib[id] = normalise(id, g.scene); onProgress?.(++done / ids.length); }));
+  await Promise.all(ids.map(async id => { const f = `models/${MODEL[id].file}`, o = { wrap: THREE.RepeatWrapping, aniso: 8 }; let r; try { r = await Promise.all([loader.loadAsync(f + '.lite.glb'), packed(f + '.c', { ...o, srgb: true }), packed(f + '.o', o)]); } catch (e) { throw new Error(`could not load ${f} (${e.message}). Check that the models folder was uploaded.`); } const L = lib[id] = normalise(id, r[0].scene); L.tex.map = r[1]; L.tex.orm = r[2]; onProgress?.(++done / ids.length); }));
 }
 /** Loads the full-detail model of one jet. Only one is kept, so memory stays flat however many jets the roster has. */
 export async function loadHero(id) {
@@ -38,10 +39,10 @@ function normalise(id, scene) {
     const m = o.matrixWorld.clone().premultiply(fix), pivot = new THREE.Vector3().setFromMatrixPosition(m), rot = m.clone().setPosition(0, 0, 0);
     const g = o.geometry.clone(); if (g.attributes.position.array.constructor === Float32Array) g.applyMatrix4(rot); g.computeBoundingSphere();
     const cls = ['skin', 'metal', 'dark', 'store', 'glass'].find(s => o.material.name.toLowerCase().startsWith(s)) || (o.material.transparent ? 'glass' : 'skin'), u = node.userData;
-    if (o.material.map && !tex.map) { tex.map = o.material.map; tex.normalMap = o.material.normalMap; tex.orm = o.material.roughnessMap; for (const t of [tex.map, tex.normalMap, tex.orm]) if (t) t.anisotropy = 8; }
+    if (o.material.normalMap && !tex.normalMap) { tex.map = o.material.map; tex.normalMap = o.material.normalMap; tex.orm = o.material.roughnessMap; for (const t of [tex.map, tex.normalMap, tex.orm]) if (t) t.anisotropy = 8; }
     parts.push({ name, cls, g, pivot, axis: new THREE.Vector3(...(u.axis || [1, 0, 0])), exit: u.exit && new THREE.Vector3(...u.exit).applyMatrix4(fix), size: u.size });
   });
-  const exits = c.exits ? c.exits.map(e => new THREE.Vector3(...e)) : [...new Map(parts.filter(p => p.exit).map(p => [p.name, p.exit])).values()];
+  const exits = c.exits ? c.exits.map(e => new THREE.Vector3(...e)) : [...new Map(parts.filter(p => p.exit).map(p => [p.name, p.exit])).values()].sort((a, b) => a.x - b.x);
   const pair = l => l.flatMap(p => [new THREE.Vector3(...p), new THREE.Vector3(-p[0], p[1], p[2])]);
   return { c, parts, tex, exits, tips: pair(c.tips), lex: pair(c.lex) };
 }
@@ -60,7 +61,7 @@ function surface(id, team, cls, hero, L, extra) {
   const base = { map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.orm, metalnessMap: tex.orm, roughness: 1, metalness: 1 };
   const cut = extra?.cut || NOCUT; const band = (r0, r1, m0, m1) => s => { torn(s, cut); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(${r0}, ${r1}, smoothstep(.05, .95, roughnessFactor));`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor = mix(${m0}, ${m1}, metalnessFactor);`); };
   let m;
-  if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: id === 'su57' ? 0x2a2620 : id === 'a10' || id === 'f15sa' ? 0x1b2226 : 0x4a3512, transparent: true, opacity: id === 'a10' ? .5 : id === 'f15sa' ? .38 : .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: 1.1, depthWrite: false }), 'canopy'); m.userData.glass = true; return mats[key] = m; }
+  if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: c.glass?.[0] ?? 0x4a3512, transparent: true, opacity: c.glass?.[1] ?? .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: 1.1, depthWrite: false }), 'canopy'); m.userData.glass = true; return mats[key] = m; }
   if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4); });
   else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1); });
   else if (cls === 'store') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0xffffff, envMapIntensity: .9 }), 'ac-store', band('.5', '.75', '.1', '.3'));
@@ -69,7 +70,7 @@ function surface(id, team, cls, hero, L, extra) {
 }
 /** Afterburner light spilling onto the tail surfaces. Only the player's jet has it, so its materials are separate instances. */
 function glow(s, m, exits, gain) {
-  s.uniforms.uHeat = m.userData.heat ??= { value: 0 }; const a = exits.map(e => new THREE.Vector3(e.x, e.y, e.z + .7)); s.uniforms.uEx = { value: [a[0], a[1] || a[0]] }; s.uniforms.uTwo = { value: a.length > 1 ? 1 : 0 };
+  s.uniforms.uHeat = m.userData.heat ??= { value: 0 }; const half = exits.length >> 1, mid = l => l.reduce((v, e) => v.add(e), new THREE.Vector3()).divideScalar(l.length), a = (exits.length > 2 ? [mid(exits.slice(0, half)), mid(exits.slice(half))] : exits).map(e => new THREE.Vector3(e.x, e.y, e.z + .7)); /* four engines glow as two pairs */ s.uniforms.uEx = { value: [a[0], a[1] || a[0]] }; s.uniforms.uTwo = { value: a.length > 1 ? 1 : 0 };
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gP, gN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n gP = (modelMatrix * vec4(position, 1.)).xyz; gN = mat3(modelMatrix) * normal;');
   s.uniforms.uInv = m.userData.inv ??= { value: new THREE.Matrix4() };
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 gP, gN; uniform float uHeat, uTwo; uniform vec3 uEx[2]; uniform mat4 uInv;
@@ -116,32 +117,36 @@ export function aircraftModel(id, team = 0, hero = false) {
   }
   const kit = L.c.vtol ? hoverKit(L.c.vtol) : null; if (kit) near.add(kit.root);
   const fl = flames(L.c.burner, L.exits, L.c.noAB); fl.list.forEach(f => root.add(f));
-  const lamp = new THREE.SphereGeometry(.075, 8, 6); L.tips.forEach(t => { const l = new THREE.Mesh(lamp, new THREE.MeshBasicMaterial({ color: t.x > 0 ? new THREE.Color(.15, 2.6, .7) : new THREE.Color(3, .16, .1) })); l.position.copy(t); near.add(l); });
-  const s = WORLD.visScale, up = a => a.map(v => v.clone().multiplyScalar(s)), tv = hero ? 1 : 1; root.scale.setScalar(s); let flap = 0, tvp = 0, tvy = 0;
+  const lamp = new THREE.SphereGeometry(.075, 8, 6); L.tips.forEach(t => { const l = new THREE.Mesh(lamp, new THREE.MeshBasicMaterial({ color: t.x > 0 ? new THREE.Color(.15, 2.6, .7) : new THREE.Color(3, .16, .1) })); const arm = moving.find(([, n]) => n === (t.x > 0 ? 'wingR' : 'wingL')); if (arm) { l.position.copy(t).sub(arm[0].position); arm[0].add(l); } else { l.position.copy(t); near.add(l); } });
+  const s = WORLD.visScale, up = a => a.map(v => v.clone().multiplyScalar(s)), tv = hero ? 1 : 1; root.scale.setScalar(s); let flap = 0, tvp = 0, tvy = 0, swept = 0; const tips = up(L.tips);
   let wheels = null; const plan = L.c.gear ? gearPlan(id, L.c, L.parts.filter(p => p.name !== 'lod1')) : null;
   return {
     /** From the model's origin down to the tyres. */
     feet: plan ? plan.foot * s : 0,
     /** Landing gear, 0 up to 1 down. Built the first time a jet needs it. */
     gear(k, night = 0) { if (!plan || (k <= 0 && !wheels)) return; (wheels ??= buildGear(id, L.c, L.parts, near)).set(k, night); }, spin(m) { wheels?.roll(m / s); },
-    root, far, near, wing: L.c.wing, tips: up(L.tips), lex: up(L.lex), exits: up(L.exits), gun: new THREE.Vector3(...L.c.gun).multiplyScalar(s), length: L.c.length * s,
+    root, far, near, wing: L.c.wing, tips, lex: up(L.lex), exits: up(L.exits), gun: new THREE.Vector3(...L.c.gun).multiplyScalar(s), length: L.c.length * s,
     /** Tears off the wing on one side (-1 left, 1 right). Returns the loose wing as an object of its own. */
     tear(side) {
-      const at = L.c.wing.root * 1.3, tag = ++tears, wingP = new THREE.Group(); wingP.scale.setScalar(s);
+      const at = L.c.wing.root * 1.3, tag = ++tears, wingP = new THREE.Group(); wingP.scale.setScalar(s); this.broken = true;
+      const arms = moving.filter(([, n]) => n === (side < 0 ? 'wingL' : 'wingR')); if (arms.length) { for (const [k] of arms) { const w = new THREE.Mesh(k.geometry, k.material); w.position.copy(k.position); w.quaternion.copy(k.quaternion); w.castShadow = true; wingP.add(w); k.visible = false; } far.visible = false; near.visible = true; return { root: wingP, free: null }; } // a swing wing comes off whole
       for (const [k, cls] of bodies) { if (cls === 'glass') continue; const h = hero && (cls === 'skin' || cls === 'metal'), w = new THREE.Mesh(k.geometry, surface(id, team ? 1 : 0, cls, false, L, { id: 'w' + tag, cut: { value: new THREE.Vector4(side, at, -1, 0) } })); w.castShadow = true; wingP.add(w); k.material = surface(id, team ? 1 : 0, cls, h, L, { id: 'j' + tag, cut: { value: new THREE.Vector4(side, at, 1, 0) } }); if (k.material.userData.heat) heats.push(k.material); }
-      for (const [k, n] of moving) if (/^(flap|ail)/.test(n) && (n.endsWith('L') ? -1 : 1) === side) k.visible = false; far.visible = false; near.visible = true; this.broken = true; return { root: wingP, free() { for (const m in mats) if (m.endsWith('#w' + tag) || m.endsWith('#j' + tag)) { mats[m].dispose(); delete mats[m]; } } };
+      for (const [k, n] of moving) if (/^(flap|ail)/.test(n) && (n.endsWith('L') ? -1 : 1) === side) k.visible = false; far.visible = false; near.visible = true; return { root: wingP, free() { for (const m in mats) if (m.endsWith('#w' + tag) || m.endsWith('#j' + tag)) { mats[m].dispose(); delete mats[m]; } } };
     },
-    /** c: controls, heat 0-1, aoa in radians, travel: nozzle limits [pitch, yaw], hover 0-1: nozzle swung down for vertical flight */
-    pose(c, heat, aoa = 0, travel = [0, 0], hover = 0) {
+    /** c: controls, heat 0-1, aoa in radians, travel: nozzle limits [pitch, yaw], hover 0-1: nozzle swung down for vertical flight, sweep 0-1: swing wings back */
+    pose(c, heat, aoa = 0, travel = [0, 0], hover = 0, sweep = 0) {
       if (kit) kit.set(hover);
       flap += (clamp(aoa * .8, -.05, .3) - flap) * .12; tvp += (clamp(c.pitch, -1, 1) * travel[0] - tvp) * .25; tvy += (clamp(c.yaw + c.roll * .25, -1, 1) * travel[1] - tvy) * .25;
       for (const [k, n, ax, sd] of moving) { // positive rotation about +X lowers the trailing edge
         if (n[0] === 'e' || n[0] === 'p') k.quaternion.setFromAxisAngle(ax, -c.pitch * .34 - c.roll * .15 * sd * (n[0] === 'e' ? 1 : 0));
+        else if (n.startsWith('can')) k.quaternion.setFromAxisAngle(ax, clamp(c.pitch * .34 - aoa * .5, -.45, .35) + c.roll * .08 * sd); // canards work the other way round, and follow the wind
+        else if (n.startsWith('wing')) k.quaternion.setFromAxisAngle(ax, sweep * .916 * sd);
         else if (n.startsWith('flap')) k.quaternion.setFromAxisAngle(ax, flap + c.roll * .22 * sd);
         else if (n.startsWith('ail')) k.quaternion.setFromAxisAngle(ax, c.roll * .4 * sd);
-        else if (n.startsWith('rud') || n.startsWith('fin')) k.quaternion.setFromAxisAngle(ax, c.yaw * (n[0] === 'f' ? .28 : .42) + (c.brake ? .3 * sd : 0));
+        else if (n.startsWith('rud') || n.startsWith('fin')) k.quaternion.setFromAxisAngle(ax, c.yaw * (n[0] === 'f' ? .28 : .42) + (c.brake && n !== 'rud' ? .3 * sd : 0));
         else if (n.startsWith('noz')) { k.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(QY.setFromAxisAngle(Y, tvy)); const o = L.c.noAB ? 1 : .96 + heat * .08; if (id !== 'f22') k.scale.set(o, o, 1); }
       }
+      if (sweep !== swept) { swept = sweep; for (const [k, n] of moving) if (n.startsWith('wing')) L.tips.forEach((t, i) => { if (t.x > 0 === (n === 'wingR')) tips[i].copy(t).sub(k.position).applyQuaternion(k.quaternion).add(k.position).multiplyScalar(s); }); } // the wing tips move with the wings
       for (const f of fl.list) { f.position.copy(f.userData.at ??= f.position.clone()); if (hover > .01) { f.position.y -= hover * 1.25; f.position.z -= hover * 1.35; } f.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(Q.setFromAxisAngle(Y, tvy)); } fl.set(heat);
       if (hero) { root.updateMatrixWorld(); for (const m of heats) if (m.userData.heat) { m.userData.heat.value = L.c.noAB ? 0 : clamp((heat - .45) / .55, 0, 1); m.userData.inv.value.copy(root.matrixWorld).invert(); } }
     },
@@ -163,10 +168,11 @@ const BUILD = {
   bomb: { len: 3.3, body: [[0, .05], [.1, .075], [.55, .075], [.62, .10], [.9, .19], [1.25, .228], [2.0, .228], [2.55, .15], [2.75, .11], [3.3, .10]], fins: [[.42, .16, .08, .12, .08, 4, .785], [2.72, .55, .4, .26, .14, 4, .785]], nose: [.08, GLASS], bands: [[1.05, .05, YEL]], col: GREEN },
   glide: { len: 1.8, body: [[0, .015], [.18, .06], [.35, .095], [1.7, .095], [1.8, .08]], fins: [[1.5, .22, .12, .13, .08, 4, .785]], nose: [.0, GREY], bands: [[.5, .04, YEL]], col: GREY, wing: [.85, .16, .8, .45] },
   cruise: { len: 4.3, body: [[0, .03], [.2, .13], [.6, .23], [1.0, .27], [3.7, .27], [4.3, .17]], fins: [[3.75, .42, .28, .42, .16, 3, 1.571]], nose: [.15, GLASS], bands: [], col: GREY, wing: [2.0, .36, 1.35, .35] },
+  boost: { len: 6.6, body: [[0, .02], [.5, .12], [1.3, .24], [1.7, .33], [6.5, .33], [6.6, .26]], fins: [[5.6, .85, .4, .42, .4, 4, .785]], nose: [1.6, DARK], bands: [[1.9, .08, YEL]], col: WHITE },
   ballistic: { len: 12.6, body: [[0, .06], [1.2, .26], [2.6, .42], [3.4, .44], [4.2, .55], [12.3, .55], [12.6, .45]], fins: [[11.2, 1.3, .6, .55, .6, 4, .785]], nose: [2.6, DARK], bands: [[4.3, .2, WHITE], [8.4, .2, WHITE]], col: GREEN },
 };
 export const ORDNANCE = Object.keys(BUILD), JETS = Object.keys(MODEL);
-const KIND = w => w.type === 'missile' ? (w.sam ? 'sam' : w.kind === 'ground' ? 'agm' : w.cls === 'ir' ? 'aim9' : w.heavy || w.range > 44000 ? 'long' : 'amraam') : w.type;
+const KIND = w => w.type === 'missile' ? (w.sam ? 'sam' : w.id === 'agm183' ? 'boost' : w.arm ? 'long' : w.kind === 'ground' ? 'agm' : w.cls === 'ir' ? 'aim9' : w.heavy || w.ramjet ? 'long' : 'amraam') : w.type;
 function shell(m) {
   const P = [], C = [], I = [], S = 14, z0 = -m.len / 2, put = (x, y, z, c) => { P.push(x, y, z); C.push(...c); return P.length / 3 - 1; }, rows = []; const cut = [...m.body]; for (const [a, l] of m.bands) for (const q of [a, a + .001, a + l, a + l + .001]) { const j = cut.findIndex(b => b[0] > q), p = cut[j - 1], n = cut[j]; if (j > 0) cut.splice(j, 0, [q, p[1] + (n[1] - p[1]) * (q - p[0]) / (n[0] - p[0])]); }
   cut.forEach(([z, r]) => { let c = m.col; if (z <= m.nose[0]) c = m.nose[1]; for (const [a, l, b] of m.bands) if (z > a && z <= a + l) c = b; if (z > m.len - .02) c = DARK; const row = []; for (let i = 0; i <= S; i++) { const a = i / S * 6.28318; row.push(put(Math.cos(a) * r, Math.sin(a) * r, z0 + z, c)); } rows.push(row); });

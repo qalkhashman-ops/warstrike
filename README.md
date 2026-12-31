@@ -43,7 +43,9 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 **Energy:** speed is what you fight with. A hard turn or a climb spends it, thrust and a dive buy it back. Holding a full pull until the jet is slow stalls it: lift goes, a wing drops and the nose falls until there is speed again. Ease off to recover.
 
-**Stall dodge (F-22, Su-57):** the thrust-vectoring jets stand on their tail in mid-air and all but stop. Missiles and jets about to hit you fly past. Afterwards you are slow, so use it late and get your speed back.
+**The other five:** Su-35S (SPEC flips it over and points the nose at your target), Eurofighter Typhoon (SPEC is a vertical dash; Meteor missiles keep their speed), J-20 (no gun and no bombs; SPEC hides it while it fires), F-117 (no radar, gun, burner or air-to-air missiles; SPEC makes it a ghost) and B-1B (its wings swing with the speed; hold FIRE to bomb one target after another; SPEC folds the wings and lights four burners). Two fighters escort the last two. Unguided bombs show where they will land. Laser bombs need clear air, satellite-guided ones do not.
+
+**Stall dodge (F-22, Su-57, Su-35S):** the thrust-vectoring jets stand on their tail in mid-air and all but stop. Missiles and jets about to hit you fly past. Afterwards you are slow, so use it late and get your speed back.
 
 **Warnings:** no voices, only F/A-18 style tones and a line of small text at the bottom of the screen.
 
@@ -77,7 +79,7 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 - `js/world`: terrain, woods, buildings, weather, clouds, ground units
 - `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation, rain and lightning
 - `js/game`: missions and career
-- `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, cities with their street plans, lamps and traffic routes, texture compression, baked sunlight, atmosphere, clouds, trees, explosions, F-15SA conversion, every sound). The game never runs them.
+- `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, cities with their street plans, lamps and traffic routes, texture compression, the newer jets in `tools/jets/`, baked sunlight, atmosphere, clouds, trees, explosions, F-15SA conversion, every sound). The game never runs them.
 
 Speed: ground pictures ship as compressed GPU textures (ETC2), one of everything is drawn once behind the loading screen so nothing has to be built in mid-flight, only what is in view is drawn, nearest first, and haze is worked out per corner instead of per pixel.
 
@@ -95,5 +97,13 @@ Aircraft models from Sketchfab, [CC BY 4.0](https://creativecommons.org/licenses
 - [su57](https://sketchfab.com/3d-models/su57-469b7d36d6254c30b96d78563a054977) by Collaro_Show
 - [F-35A Lightning II](https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4) by shangus930, flown here as an F-35B with a lift-fan door and simple landing gear added in code
 - [A10 Thunderbolt II](https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade) by blarg
+- [Rockwell B-1B Lancer](https://sketchfab.com/3d-models/rockwell-b-1b-lancer-d32a5cbbd16f4521bdd37e8b4b1c79bc) by Muhamad Mirza Arrafi, wings made to swing
+- [Lockheed F-117 - Nighthawk](https://sketchfab.com/3d-models/lockheed-f-117-nighthawk-d2c544381f8444ad8628cd3bb0665e29) by karelkiers
+- [Chengdu J-20 Fighter](https://sketchfab.com/3d-models/chengdu-j-20-fighter-817bcfb55c3e4fcb864e4296e2e57a95) by andertan, repainted
 
-The last four were reduced and repacked, with the landing gear removed. Engine: [three.js](https://threejs.org) (MIT). All sounds are synthesised by `tools/sfx.py`. All places and enemy forces are fictional.
+Two more are under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). **They may not be used commercially**, and the changed files (`models/typhoon.*`, `models/su35.*`) stay under that licence. To sell the game, replace these two models first:
+
+- [Eurofighter Typhoon - Fighter Jet - Free](https://sketchfab.com/3d-models/eurofighter-typhoon-fighter-jet-free-992bcc8987964ca09d55410330aa8579) by bohmerang
+- [Sukhoi Su-35 - Fighter Jet - Free](https://sketchfab.com/3d-models/sukhoi-su-35-fighter-jet-free-3213a404e5cb4fb68f778b9acae5109c) by bohmerang
+
+All were reduced and repacked, with the control surfaces separated and the landing gear replaced. Engine: [three.js](https://threejs.org) (MIT). All sounds are synthesised by `tools/sfx.py`. All places and enemy forces are fictional.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, clamp, rand, say, smooth, enemiesOf } from '../core/state.js';
-import { WEAPONS, PACE } from '../config.js';
+import { WEAPONS, PACE, capOf } from '../config.js';
 import { ordnance } from './aircraftModels.js';
 import { surfaceAt, waterAt, lineOfSight } from '../world/terrain.js';
 import { hitsBuilding, roofAt } from '../world/city.js';
@@ -55,7 +55,7 @@ class Missile {
       if ((this.los -= dt) < 0) { this.los = .4; if (d > 600 && !lineOfSight(this.pos, t.pos)) { this.blind = (this.blind || 0) + .4; if (this.blind > 1.1) { this.lose(t.isPlayer ? 'MISSILE LOST YOU BEHIND TERRAIN' : null, 'MISSILE LOST SIGHT OF TARGET'); return; } } else this.blind = 0; }
     }
     const tv = this.decoy ? this.decoy.v : t?.vel, tgo = clamp(d / cs, 0, w.kind === 'air' ? 9 : 5); W.copy(tg); if (tv) W.addScaledVector(tv, tgo);
-    if (w.cls === 'radar' && d > 5000) W.y += Math.min(d * .10, 1500); // long shots climb for reach, which also draws the arc
+    if (w.loft && d > 3500) W.y += Math.min(d * w.loft, 9000); if (w.cls === 'radar' && d > 5000) W.y += Math.min(d * .10, 1500); // long shots climb for reach, which also draws the arc
     if ((w.type === 'bomb' || w.type === 'glide') && d > 500) W.y += d * (w.type === 'glide' ? .1 : .14); if (w.type === 'missile' && t?.kind === 'ground' && d > 1200) W.y += 120;
     if (w.skim && d > 900) { let top = 0; for (let k = 0; k <= 4; k++) { const f = k * 260 / cs, x = this.pos.x + this.vel.x * f, z = this.pos.z + this.vel.z * f; top = Math.max(top, surfaceAt(x, z), roofAt(x, z, 16)); } W.y = this.pos.y + clamp((top + w.skim - this.pos.y) * 3, -d * .5, d * .8); }
     W.sub(this.pos).normalize(); const ang = this.vel.angleTo(W); if (w.kind === 'air' && ang > (w.cls === 'ir' ? 1.5 : 1.15) && this.t > 2.6) { this.lostT += dt; if (this.lostT > .35) this.target = this.decoy = null; return; }
@@ -72,20 +72,22 @@ class Missile {
   }
   /** Flame at the nozzle, a smoke ribbon for the view from the side, and a string of puffs for the view from behind, where a ribbon would be edge-on. */
   exhaust(dt) {
-    const burning = this.t - this.drop < this.burn, near = G.camera.position.distanceTo(this.pos), fl = this.mesh.userData.flame, tail = this.mesh.userData.len * this.mesh.scale.x * .5 + 1.2; D.copy(this.vel).normalize(); V.copy(this.pos).addScaledVector(D, -tail); G.trails.move(this.trail, V, burning ? 1 : .18); fl.visible = burning && near < 16000;
-    if (!burning || near > 7000 || this.w.type === 'cruise') return; const gap = this.w.type === 'rocket' ? 16 : near < 1500 ? 11 : 30, sp = this.vel.length(); this.e += sp * dt / gap; const big = this.w.heavy ? 1.5 : this.w.type === 'rocket' ? .45 : 1;
+    const burning = this.t - this.drop < this.burn, near = G.camera.position.distanceTo(this.pos), fl = this.mesh.userData.flame, tail = this.mesh.userData.len * this.mesh.scale.x * .5 + 1.2; D.copy(this.vel).normalize(); V.copy(this.pos).addScaledVector(D, -tail); const thin = this.w.ramjet && this.t > 4.5; G.trails.move(this.trail, V, thin ? .3 : burning ? 1 : .18); fl.visible = burning && near < 16000;
+    if (!burning || thin || near > 7000 || this.w.type === 'cruise') return; const gap = this.w.type === 'rocket' ? 16 : near < 1500 ? 11 : 30, sp = this.vel.length(); this.e += sp * dt / gap; const big = this.w.heavy ? 1.5 : this.w.type === 'rocket' ? .45 : 1;
     for (let i = 0; this.e >= 1 && i < 8; i++) { this.e--; G.fx.smoke(O.copy(V).addScaledVector(this.vel, -(i + rand()) * gap / sp), W.copy(this.vel).multiplyScalar(.03).add(Z.randomDirection().multiplyScalar(1.6)), rand(3.2, 5.6) * (this.w.type === 'rocket' ? .4 : 1), .8 * big, rand(7, 11.5) * big, .95, .96, .99, .24, 1.61); } this.e = Math.min(this.e, 1);
   }
   detonate(direct, ground = false) {
     const w = this.w, r = w.blast; G.fx.explode(this.pos, w.kind === 'air' ? 13 : clamp(r * .5, 15, 74), { ground, debris: r > 70 ? 16 : 4, ring: r > 70 }); if (ground && r > 40) G.fx.column(this.pos, clamp(r * .1, 4, 12), 18);
-    if (direct?.fwd) strike(direct, this); else if (direct) hurt(direct, w.dmg, this.owner);
-    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct && !(e.slip > 0) && e !== this.past) { const d = e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * .7 * (1 - Math.max(d, 0) / r), this.owner); }
+    if (direct?.fwd) strike(direct, this); else if (direct) hurt(direct, w.dmg * power(w, direct), this.owner);
+    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct && !(e.slip > 0) && e !== this.past) { const d = e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * power(w, e) * .7 * (1 - Math.max(d, 0) / r), this.owner); }
     this.end();
   }
   /** Missiles are targets too: a gun burst or another missile can stop one. */
   damage(n, src) { if (!this.alive) return false; this.hp -= n; if (this.hp > 0) return true; G.fx.explode(this.pos, 11, { vel: this.vel, debris: 4 }); if (src?.isPlayer) { say('MISSILE INTERCEPTED', 'good'); G.mission?.dodged(this, true); } this.end(); return true; }
   end() { this.alive = false; G.scene.remove(this.mesh); G.trails.close(this.trail); }
 }
+/** A radar killer is built for sites that radiate, and poor against anything else. */
+const power = (w, e) => !w.arm ? 1 : /^(sam|sam2|radar)$/.test(e.type) ? 1.8 : .45;
 function hurt(e, n, owner) { if (owner && e.kind === 'ground' && e.hard && n < 60) n *= .12; if (e.damage(n, owner) && owner?.isPlayer) G.hitMark = .25; }
 
 /** A missile against a jet. One hit usually ends it, two always do, whoever is flying and whatever the jet weighs. A jet that survives the first is badly hurt.
@@ -108,7 +110,7 @@ export class Weapons {
   bullet(pos, vel, dmg, owner, size) { const i = this.i = (this.i + 1) % this.max, b = this.b[i]; b.on = true; b.p.copy(pos); b.v.copy(vel); b.t = 2.1; b.d = dmg; b.o = owner; b.s = size; this.mesh.setColorAt(i, owner.team ? this.cR : this.cB); this.mesh.instanceColor.needsUpdate = true; }
   /** Fires the cannon this frame. Rounds converge slightly towards `aim` if given. The drum empties, then the barrels cool and it refills. */
   gun(p, dt, aim) {
-    const s = p.spec.gun, g = p.gun; g.firing = false; if (g.jam || !p.alive || p.dying) return false; g.firing = true; g.idle = 0; const rps = s.rpm / 60; g.ammo -= rps * dt; if (g.ammo <= 0) { g.ammo = 0; g.jam = true; }
+    const s = p.spec.gun, g = p.gun; g.firing = false; if (!s) return false; if (g.jam || !p.alive || p.dying) return false; g.firing = true; g.idle = 0; const rps = s.rpm / 60; g.ammo -= rps * dt; if (g.ammo <= 0) { g.ammo = 0; g.jam = true; }
     g.acc += rps / s.per * dt; const m = V.copy(p.model.gun).applyQuaternion(p.quat).add(p.pos).clone(), dir = aim || p.fwd;
     while (g.acc >= 1) { g.acc--; D.copy(dir); D.x += rand(-1, 1) * s.spread; D.y += rand(-1, 1) * s.spread; D.z += rand(-1, 1) * s.spread; W.copy(D).normalize().multiplyScalar(s.speed).add(p.vel); this.bullet(O.copy(m).addScaledVector(W, g.acc * s.per / rps), W, s.dmg, p, s.size); }
     if (G.camera.position.distanceToSquared(m) < 4e6) {
@@ -117,15 +119,15 @@ export class Weapons {
     }
     if (p.isPlayer) { G.shake = Math.max(G.shake, s.shake); if (p.id === 'a10') p.vel.addScaledVector(p.fwd, -2.2 * dt); } return true;
   }
-  cool(p, dt) { const g = p.gun, s = p.spec.gun; if (!g.firing) { g.idle += dt; if (g.jam || g.idle > .9) g.ammo = Math.min(s.cap, g.ammo + s.cap / s.cool * dt); if (g.jam && g.ammo >= s.cap) g.jam = false; } g.firing = false; }
+  cool(p, dt) { const g = p.gun, s = p.spec.gun; if (!s) return; if (!g.firing) { g.idle += dt; if (g.jam || g.idle > .9) g.ammo = Math.min(s.cap, g.ammo + s.cap / s.cool * dt); if (g.jam && g.ammo >= s.cap) g.jam = false; } g.firing = false; }
   /** Empty magazines run the reload timer; a half-used one tops itself up after a quiet spell. */
-  reload(p, dt) { for (const w of p.weapons) { const d = WEAPONS[w.id]; w.gap = Math.max(0, w.gap - dt); w.idle += dt; if (w.n <= 0 || (w.n < d.cap && w.idle > d.reload * .8)) { w.t += dt; if (w.t >= d.reload * (w.n > 0 ? .5 : 1)) { w.t = 0; w.n = d.cap; } } else w.t = 0; } }
+  reload(p, dt) { for (const w of p.weapons) { const d = WEAPONS[w.id], cap = capOf(p.spec, w.id); w.gap = Math.max(0, w.gap - dt); w.idle += dt; if (w.n <= 0 || (w.n < cap && w.idle > d.reload * .8)) { w.t += dt; if (w.t >= d.reload * (w.n > 0 ? .5 : 1)) { w.t = 0; w.n = cap; } } else w.t = 0; } }
   ready(p, slot) { const w = p.weapons[slot]; return p.alive && !p.dying && w.n > 0 && w.gap <= 0; }
   fire(p, slot, target) {
     if (!this.ready(p, slot)) return null; const w = p.weapons[slot], d = WEAPONS[w.id]; w.n--; w.gap = d.gap; w.idle = 0; w.t = 0;
-    w.side = w.side ? 0 : 1; const wide = d.type === 'rocket' ? 5.6 : p.id === 'a10' ? 3.6 + (w.n % 3) * 1.6 : p.id === 'f15sa' ? 4 : d.seeker === 'ir' ? 3 : 1.4, pos = V.set((w.side ? 1 : -1) * wide, -1.6, 0).applyQuaternion(p.quat).add(p.pos), vel = S.copy(p.vel);
+    w.side = w.side ? 0 : 1; const bay = p.spec.bay, wide = bay ? bay[0] : d.type === 'rocket' ? 5.6 : p.id === 'a10' ? 3.6 + (w.n % 3) * 1.6 : p.id === 'f15sa' ? 4 : d.seeker === 'ir' ? 3 : 1.4, pos = V.set((w.side ? 1 : -1) * wide, bay ? -2.2 : -1.6, bay ? (w.n % 3 - 1) * bay[1] : 0).applyQuaternion(p.quat).add(p.pos), vel = S.copy(p.vel);
     if (d.type === 'rocket') vel.addScaledVector(W.copy(p.fwd).addScaledVector(p.right, rand(-.008, .008)).addScaledVector(p.up, rand(-.006, .01)), 300); else vel.addScaledVector(p.up, -7);
-    const m = new Missile(d, p, target, pos, p.fwd, vel); G.missiles.push(m); p.bayT = 2.4; reveal(p, target); if (p.isPlayer && d.type !== 'rocket') G.shake = Math.max(G.shake, .16); return m;
+    const m = new Missile(d, p, target, pos, p.fwd, vel); G.missiles.push(m); if (!d.quiet) { p.bayT = 2.4; reveal(p, target); } if (p.isPlayer && d.type !== 'rocket') G.shake = Math.max(G.shake, .16); return m;
   }
   sam(site, target) { const w = WEAPONS[site.w || 'sam'], p = V.copy(site.pos); p.y += 7; const dir = W.copy(target.pos).sub(p).normalize(); dir.y = Math.max(dir.y, .55); dir.normalize(); const m = new Missile(w, site, target, p, dir, S.copy(dir).multiplyScalar(120)); G.missiles.push(m); for (let i = 0; i < 14; i++) G.fx.smoke(p, V.set(rand(-16, 16), rand(0, 5), rand(-16, 16)), rand(3, 7), 2.5, rand(10, 17), .62, .52, .40, .6); return m; }
   /** One flare press. Mashing the button saturates the air and makes each further flare worth less; one well-timed pair in a hard break is worth more than ten. */
@@ -137,7 +139,7 @@ export class Weapons {
     p.lastFlare = best && { ...best, at: G.time }; return best || true;
   }
   /** A-10 special: a wall of flares and chaff that breaks most locks on it. */
-  curtain(p) { const f = G.fx.countermeasures(p, 34); G.audio?.flare(p.pos); for (const m of G.missiles) if (m.alive && m.target === p && !m.strategic && Math.random() < .85) m.decoy = f; for (const a of G.aircraft) if (a.pilot?.tgt === p) { a.pilot.lock = 0; a.pilot.fireT = Math.max(a.pilot.fireT, 5); } for (const g of G.ground) if (g.target === p) { g.lock = 0; g.cool = Math.max(g.cool, 5); } }
+  curtain(p, n = 34) { const f = G.fx.countermeasures(p, n); G.audio?.flare(p.pos); for (const m of G.missiles) if (m.alive && m.target === p && !m.strategic && Math.random() < .85) m.decoy = f; for (const a of G.aircraft) if (a.pilot?.tgt === p) { a.pilot.lock = 0; a.pilot.fireT = Math.max(a.pilot.fireT, 5); } for (const g of G.ground) if (g.target === p) { g.lock = 0; g.cool = Math.max(g.cool, 5); } }
   update(dt) {
     const a = G.missiles; for (let i = a.length - 1; i >= 0; i--) { if (a[i].alive) a[i].update(dt); if (!a[i].alive) a.splice(i, 1); }
     const E = new Map(), foes = t => { let l = E.get(t); if (!l) { l = enemiesOf(t, undefined, []); for (const m of G.missiles) if (!m.strategic && m.team !== t && m.w.kind === 'air') l.push(m); E.set(t, l); } return l; }; let dirty = false;

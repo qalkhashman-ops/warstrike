@@ -40,13 +40,13 @@ export class Vapor {
   constructor(plane) {
     this.p = plane; const m = plane.model, w = m.wing; this.k = 0; this.c = 0; this.tr = m.tips.map(() => null); this.lx = m.lex.map(() => null); this.sheets = [];
     for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(wingSheet(w), mat({ ALPHA: ['.40', '.28', '.18'][i] }, i * .37, .25 + i * .55)); s.renderOrder = 6; s.visible = false; m.near.add(s); this.sheets.push(s); }
-    const cg = cache['c' + w.tip] ??= coneGeo(w.tip * .52); this.cone = new THREE.Mesh(cg, mat({ ALPHA: '.42', CONE: 1 }, .6, 0)); this.cone.position.z = w.le[0] + 2.4; this.cone.renderOrder = 6; this.cone.visible = false; m.near.add(this.cone);
+    const cg = cache['c' + w.tip] ??= coneGeo(Math.min(w.tip * .52, 5)); this.cone = new THREE.Mesh(cg, mat({ ALPHA: '.42', CONE: 1 }, .6, 0)); this.cone.position.z = w.le[0] + 2.4; this.cone.renderOrder = 6; this.cone.visible = false; m.near.add(this.cone);
   }
   update(dt, near) {
-    const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.ias / 170, 0, 1.2), humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * (p.spec.noAB ? .5 : 1), abil = p.special?.dir ? .30 : p.special?.t > 0 ? .55 : 0;
+    const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.ias / 170, 0, 1.2), humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * (p.spec.noAB ? .5 : 1), abil = p.special?.dir ? .30 : p.special?.t > 0 && p.special.id !== 'dash' ? .55 : 0;
     // Lift on the wing sets how much cloud there is. High alpha at low speed also counts, which is what makes a Cobra smoke.
     const load = clamp((g - 5.5) / 5.5, 0, 1) * .72 * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.ias - 60) / 90, 0, 1); const want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
-    this.k += (want - this.k) * damp(want > this.k ? 9 : 5, dt); const mach = p.speed / MACH, tr = p.alive ? Math.exp(-(((mach - 1.0) / .055) ** 2)) * humid : 0; this.c += (tr - this.c) * damp(5, dt);
+    this.k += (want - this.k) * damp(want > this.k ? 9 : 5, dt); const mach = p.speed / MACH, near1 = p.alive ? Math.exp(-(((mach - 1.0) / .055) ** 2)) : 0; this.hang = clamp((this.hang || 0) + (near1 > .15 ? dt : -dt * 1.5), 0, 4); const tr = near1 * humid * clamp((3.2 - this.hang) / 1.4, 0, 1); /* it flashes up on the way through, not for as long as you stay there */ this.c += (tr - this.c) * damp(5, dt);
     this.sheets.forEach((s, i) => { s.visible = this.k > .03; s.material.uniforms.uK.value = clamp(this.k * 1.1 - i * .1, 0, 1); }); this.cone.visible = this.c > .04; this.cone.material.uniforms.uK.value = this.c * .85;
     const rope = p.alive && near < 6000 ? clamp((g - 3.2) / 3.4 + abil, 0, 1) * humid * clamp((p.ias - 80) / 80, 0, 1) : 0;
     const run = (arr, pts, style, on, sc) => arr.forEach((t, i) => { if (on > .06) { P.copy(pts[i]).applyQuaternion(p.quat).add(p.pos); if (!t) arr[i] = T.open(style, P, sc); else T.move(t, P, on); } else if (t) { T.close(t); arr[i] = null; } });

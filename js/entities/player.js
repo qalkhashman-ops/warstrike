@@ -23,7 +23,9 @@ export class Player {
   /** Right and up of the camera, which looks exactly along the nose. */
   frame() { R.crossVectors(this.camDir, this.camUp).normalize(); U2.crossVectors(R, this.camDir).normalize(); }
   steerInput(dt, a) {
-    const p = this.p, c = p.ctl; this.frame(); const k = this.fov * .01745 / innerHeight * S.sens / 100, inv = S.invert ? -1 : 1, stick = a.stickX || a.stickY;
+    const p = this.p, c = p.ctl, sx = p.special; this.frame();
+    if (sx?.flip) this.flipped = sx.flip; else if (this.flipped && !sx) { this.aim.copy(p.fwd); this.off.x = this.off.y = 0; if (this.flipped.alive && this.weapon.kind === 'air') { this.target = this.flipped; if (this.target.pos.distanceTo(p.pos) < lockRange(p, this.weapon, this.target)) this.lock = 1; } this.flipped = null; } /* out of the flip: nose on the enemy, already locked */
+    const k = this.fov * .01745 / innerHeight * S.sens / 100, inv = S.invert ? -1 : 1, stick = a.stickX || a.stickY;
     const place = () => { const l = Math.hypot(this.off.x, this.off.y); if (l > CIRCLE) { this.off.x *= CIRCLE / l; this.off.y *= CIRCLE / l; } this.aim.copy(this.camDir).addScaledVector(R, Math.tan(this.off.x)).addScaledVector(U2, Math.tan(this.off.y)).normalize(); };
     const read = () => { const z = Math.max(this.aim.dot(this.camDir), .05); this.off.x = Math.atan2(this.aim.dot(R), z); this.off.y = Math.atan2(this.aim.dot(U2), z); };
     if (p.rwy) { // on the wheels: sideways steers the nose wheel, back lifts the nose
@@ -35,7 +37,8 @@ export class Player {
       c.hv = { turn: clamp(dz(this.off.x / CIRCLE) + (a.roll || 0), -1, 1), move: a.brake ? 0 : clamp(dz(this.off.y / CIRCLE) - (a.pitch || 0), -1, 1), climb: Math.abs(u) < .14 ? 0 : (u - Math.sign(u) * .14) / .86 }; c.pitch = c.roll = 0; this.dragging = a.drag; return;
     }
     if (p.off < 5 && !p.dying) { if (stick || a.drag || a.mx || a.my || a.pitch || a.roll) { if (p.off > .5) this.climb = false; } else if (p.off < .1) this.climb = true; } else this.climb = false; // hands off after take-off: climb away straight ahead
-    if (this.climb) { W.copy(p.fwd); W.y = 0; W.normalize(); W.y = .20; this.aim.lerp(W.normalize(), damp(5, dt)).normalize(); read(); }
+    if (sx?.id === 'surge' && sx.t > 3.5) { W.copy(p.fwd); W.y = 0; W.normalize(); W.y = 1.9; this.aim.lerp(W.normalize(), damp(7, dt)).normalize(); read(); }
+    else if (this.climb) { W.copy(p.fwd); W.y = 0; W.normalize(); W.y = .20; this.aim.lerp(W.normalize(), damp(5, dt)).normalize(); read(); }
     else if (stick) { this.off.x = a.stickX * CIRCLE; this.off.y = -a.stickY * CIRCLE * inv; place(); }
     else if (a.drag) { if (!this.dragging) read(); this.off.x += a.dx * k * 1.5; this.off.y -= a.dy * k * 1.5 * inv; place(); }
     else if (a.mx || a.my) { read(); this.off.x += a.mx * k * .9; this.off.y -= a.my * k * .9 * inv; place(); }
@@ -53,7 +56,7 @@ export class Player {
   }
   update(dt, a) {
     const p = this.p, c = p.ctl; if (!p.alive) { this.deadT += dt; return; } this.steerInput(dt, a); if (p.dying) { this.lead = this.target = null; this.threats.length = 0; this.rwr = 0; p.update(dt); return; }
-    if (a.thrSet !== undefined) this.thr = a.thrSet; this.thr = clamp(this.thr + (a.thr || 0) * dt * .7, 0, 1); c.boost = !!(a.boost || a.burner); c.brake = !!a.brake && !c.boost; c.thr = this.thr;
+    if (a.thrSet !== undefined) this.thr = a.thrSet; this.thr = clamp(this.thr + (a.thr || 0) * dt * .7, 0, 1); c.boost = !!(a.boost || a.burner) && !p.spec.dark; /* the F-117 has no burner to light */ c.brake = !!a.brake && !c.boost; c.thr = this.thr;
     if (p.rwy) a = { ...a, ability: false, dodge: false, fire: false, firePress: false, gun: false, flare: false };
     if (a.ability) { const r = p.useAbility(); if (r) say(r, 'warn'); else if (r === null) { const v = p.spec.ability.id === 'vtol'; if (v) { this.thr = p.hovering ? .5 : 1; this.off.x = this.off.y = 0; this.aim.copy(p.fwd); G.input.burner = false; if (p.hovering && !this.said.hover) { this.said.hover = true; say('SWIPE UP: FORWARD  SIDE: TURN  THROTTLE: UP / DOWN', 'warn'); } } say(v ? (p.hovering ? 'HOVER MODE' : 'WINGBORNE FLIGHT') : p.spec.ability.name, 'good'); G.audio?.whoosh(); } }
     if (a.dodge && p.spec.tvc > .5) { const r = p.dodge(); if (r) { this.why = r; this.noLock = .8; G.audio?.no(); } else if (r === null) { this.aim.copy(p.fwd); this.off.x = this.off.y = 0; G.audio?.whoosh(); } }
@@ -62,14 +65,19 @@ export class Player {
     const n = p.weapons.length; if (a.slot !== undefined && a.slot < n) { if (a.slot === this.slot) this.smartLock(); else this.swap(a.slot); } if (a.next) this.swap((this.slot + 1) % n); if (a.prev) this.swap((this.slot + n - 1) % n); if (a.target) this.smartLock();
     this.track(dt); const w = this.weapon; this.gunSight();
     if (S.autogun && this.gunT && this.lead && this.gunD < 1500 && !p.rwy && this.lead.angleTo(p.fwd) < .05) a.gun = true;
-    if (a.gun) { let aim = null; if (this.lead) { V.copy(this.lead); if (V.angleTo(p.fwd) < .034 + .066 * S.aim / 100) aim = V.clone(); } if (!G.weapons.gun(p, dt, aim) && p.gun.jam) G.audio?.every('jam', .25, () => G.audio.no()); }
-    const locked = this.lock >= 1 && this.target; this.noLock = Math.max(0, (this.noLock || 0) - dt);
+    if (a.gun && !p.spec.gun) { this.why = 'THIS JET HAS NO GUN'; this.noLock = .8; } else if (a.gun) { let aim = null; if (this.lead) { V.copy(this.lead); if (V.angleTo(p.fwd) < .034 + .066 * S.aim / 100) aim = V.clone(); } if (!G.weapons.gun(p, dt, aim) && p.gun.jam) G.audio?.every('jam', .25, () => G.audio.no()); }
+    this.fall(w, dt); const multi = w.multi || (p.spec.multi && w.type === 'bomb'), locked = this.lock >= 1 && this.target; this.noLock = Math.max(0, (this.noLock || 0) - dt);
     if (w.dumb) { if (a.fire) this.shoot(w, w.g && locked ? this.target : null); }
-    else if (a.firePress || (a.fire && w.multi && locked)) {
-      if (p.weapons[this.slot].n < 1) { if (a.firePress) { G.audio?.no(); this.why = 'RELOADING'; this.noLock = .8; } } else if (locked) { if (this.shoot(w, this.target) && w.multi) this.ripple(w); } else if (a.firePress) { this.why = !this.target ? 'NO TARGET' : !this.inRange ? 'OUT OF RANGE' : !this.sight ? 'NO LINE OF SIGHT' : 'NOT LOCKED'; this.noLock = 1; G.audio?.no(); }
+    else if (a.firePress || (a.fire && multi && locked)) {
+      if (p.weapons[this.slot].n < 1) { if (a.firePress) { G.audio?.no(); this.why = 'RELOADING'; this.noLock = .8; } } else if (locked) { if (this.shoot(w, this.target) && multi) this.ripple(w); } else if (a.firePress) { this.why = !this.target ? 'NO TARGET' : !this.inRange ? 'OUT OF RANGE' : !this.sight ? 'NO LINE OF SIGHT' : 'NOT LOCKED'; this.noLock = 1; G.audio?.no(); }
     }
     if (a.flare) { const r = G.weapons.flare(p); if (r && r !== true) this.judge = { ...r, until: G.time + 2.6 }; else if (r === true) this.judge = null; }
     if (a.view) { this.view = (this.view + 1) % 3; p.show(this.view !== 2); } this.look = a.look; p.update(dt); if (!p.alive) return; if (this.view === 2) p.show(false); G.weapons.cool(p, dt); G.weapons.reload(p, dt); this.warnings(dt, w);
+  }
+  /** Where an unguided bomb would land if it left now. */
+  fall(w, dt) {
+    if (w.type !== 'bomb' || !w.dumb || this.p.rwy) { this.impact = null; return; } if ((this.fallT = (this.fallT || 0) - dt) > 0 && this.impact) return; this.fallT = .05; const p = this.p; V.copy(p.pos); W.copy(p.vel).addScaledVector(p.up, -7);
+    for (let t = 0; t < 45; t += .2) { W.y -= (t < .4 ? 13 : 9.8) * .2; const s = W.length(); if (s > w.speed) W.setLength(s + (w.speed - s) * .2); V.addScaledVector(W, .2); const g = surfaceAt(V.x, V.z); if (V.y < g) { V.y = g; break; } } (this.impact ??= new THREE.Vector3()).copy(V);
   }
   shoot(w, t) { const m = G.weapons.fire(this.p, this.slot, t); if (m && (w.type === 'bomb' || w.type === 'glide' || w.type === 'cruise')) G.audio?.release(); return m; }
   warnings(dt, w) {
@@ -97,7 +105,7 @@ export class Player {
   }
   /** Gun sight, separate from the missile target: the nearest enemy jet or cruise missile inside cannon range, and the direction the nose must point to hit it. */
   gunSight() {
-    this.lead = null; this.gunT = null; const p = this.p; let b = 2400, best = 1e9; for (const e of enemiesOf(0, 'air', T)) { const d = e.pos.distanceTo(p.pos), an = V.copy(e.pos).sub(p.pos).angleTo(p.fwd), k = d * (1 + an * 2.5) * (e === this.asT ? .6 : 1) * (e.dying ? 5 : 1); if (d < 2400 && k < best && knows(0, e) && an < .8) { best = k; b = d; this.gunT = e; } } let t = this.gunT; const rk = this.weapon.dumb && this.weapon.kind === 'ground';
+    this.lead = null; this.gunT = null; const p = this.p; if (!p.spec.gun && this.weapon.type !== 'rocket') return; let b = 2400, best = 1e9; for (const e of enemiesOf(0, 'air', T)) { const d = e.pos.distanceTo(p.pos), an = V.copy(e.pos).sub(p.pos).angleTo(p.fwd), k = d * (1 + an * 2.5) * (e === this.asT ? .6 : 1) * (e.dying ? 5 : 1); if (d < 2400 && k < best && knows(0, e) && an < .8) { best = k; b = d; this.gunT = e; } } let t = this.gunT; const rk = this.weapon.type === 'rocket';
     if (!t) { const g = this.target; if (g?.kind === 'ground' && g.pos.distanceTo(p.pos) < 3200) t = g; else return; } const s = rk && t.kind === 'ground' ? this.weapon.speed * .97 : p.spec.gun.speed; const l = (this.leadV ??= new THREE.Vector3()); let tt = b / s; for (let i = 0; i < 4; i++) { l.copy(t.pos).sub(p.pos); if (t.vel) l.addScaledVector(t.vel, tt); if (!rk || t.kind !== 'ground') l.addScaledVector(p.vel, -tt); tt = l.length() / s; } l.y += 4.9 * tt * tt; this.gunD = t.pos.distanceTo(p.pos); this.lead = l.normalize();
   }
   cam(dt, snap = false) {

@@ -1,0 +1,79 @@
+<!DOCTYPE html><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type=module>
+import * as T from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {MeshoptSimplifier as MS} from '/zeux/meshopt_simplifier.js';
+await MS.ready; const V=(x,y,z)=>new T.Vector3(x,y,z);
+/* Everything below works in metres, nose on -Z, x to the right, y measured from y0. A component is described by b: its box, k: triangles, m: material, n: node. */
+const cx=b=>(b.min.x+b.max.x)/2,LR=(b,s)=>s+(cx(b)<0?'L':'R'),sx=b=>b.max.x-b.min.x,sy=b=>b.max.y-b.min.y,sz=b=>b.max.z-b.min.z,ax=b=>b.min.x>0?b.min.x:b.max.x<0?-b.max.x:0;
+const D={
+ typhoon:{rot:-Math.PI/2,len:15.96,y0:.05,grid:1,atlas:{Airframe:[0,0,1,1]},
+  drop:(n,m,b)=>/LandingOn|LandingLight|HUD/.test(n)||/^(material|Lights)$/.test(m),
+  part:(n,m,b,k)=>/Airframe/.test(n)?(k===34&&sz(b)>1.7&&b.max.z<-3.8?LR(b,'can'):b.min.y>.6&&k===22&&b.min.z>5.7?'rud':'body'):'body',
+  cls:(n,m,b)=>m==='Glass'?(/Canopy/.test(n)?'glass':'dark'):/Cockpit|InstrGlass/.test(n)?'dark':'skin',noVis:/Canopy/,
+  budget:{skin:30000,dark:6500,glass:900,metal:6000}},
+ su35:{rot:-Math.PI/2,len:21.9,y0:0,grid:1,atlas:{'SU-35-airframe':[0,0,1,1]},
+  drop:(n,m,b)=>/landingOn|hud/i.test(n)||/hud|light/i.test(m),
+  part:(n,m,b,k)=>/airframe/.test(n)?(sz(b)>3.4&&b.min.z>5.4&&ax(b)>1.7&&sy(b)<.7?LR(b,'elev'):b.min.z>7.4&&b.max.z<8.5&&ax(b)<.7&&sx(b)>1?LR(b,'noz'):'body'):'body',
+  cls:(n,m,b)=>m==='Glass'?(/canopy/.test(n)?'glass':'dark'):/cockpit|instr/i.test(n)?'dark':'skin',noVis:/canopy/,
+  budget:{skin:32000,dark:6500,glass:900,metal:6000}},
+ f117:{rot:-Math.PI/2,len:20.09,y0:0,grid:2,atlas:{UDIM1SG:[0,0,2,1],UDIM2SG:[0,1,2,1]},keepAll:true,
+  drop:()=>false,part:(n,m,b,k)=>k===28&&b.min.z>3.8&&b.max.y>1.5?LR(b,'fin'):'body',cls:()=>'skin',budget:{skin:99999}},
+ j20:{rot:-Math.PI/2,len:21.2,y0:3.45,grid:1,atlas:{},tag:true,
+  drop:(n,m,b)=>false,
+  part:(n,m,b,k)=>/Plane00[34]_/.test(n)||(/steer002/.test(n)&&m==='Material.001'&&b.min.z>8)?LR(b,'noz'):ax(b)>1.8&&b.max.z<-.5&&b.min.z>-4.2&&ax(b)<2.2&&/steer/.test(n)?LR(b,'can'):ax(b)>1.7&&b.min.z>6.8&&b.min.y>.05&&(/steer/.test(n)||/Cube02[23]_/.test(n))?LR(b,'fin'):'body',
+  cls:(n,m,b)=>m==='Basic_Glass.001'?'glass':/Plane00[34]_/.test(n)||(/steer002/.test(n)&&m==='Material.001'&&b.min.z>8)?'metal':/Cube0?0?1_|Cube00[2345]_|Plane005|Cube0(09|10|11|17|16)_/.test(n)&&b.min.y>.25&&b.max.z<-4&&b.min.z>-8?'dark':'skin',noVis:true,budget:{skin:34000,dark:3000,glass:900,metal:6000}},
+ b1b:{rot:Math.PI,len:44.5,y0:3.2,grid:16,
+  atlas:{'Lancer.0':[0,0,8,8],'Lancer.1':[8,0,8,8],'rudder.0':[0,8,6,6],'Lancer.4':[6,8,5,5],'vg_right.0':[11,8,5,5],'interior.0':[6,13,3,3],'polygon.2':[6,13,3,3],'polygon.4':[6,13,3,3],'Hullcock.0':[9,13,1,1],'Hullcock.1':[10,13,1,1],'Hullcock.2':[11,13,1,1],'Hullcock.3':[11,13,1,1],'FM_LOD_100.1':[12,13,1,1],'vg_right.2':[13,13,1,1],'ES_LOD_100.1':[9,14,1,1],'ES_LOD_100.4':[10,14,1,1],'ES_LOD_100.5':[11,14,1,1],'ES_LOD_100.6':[12,14,1,1],'ES_LOD_100.8':[13,14,2,2],'ES_LOD_100.9':[9,15,1,1],'parts.1':[10,15,1,1],'FU_LOD_100.0':[11,15,1,1],'FU_LOD_100.1':[12,15,1,1],'FU_LOD_100.2':[15,14,1,1],'Lancer.3':[15,15,1,1],'glass':[15,13,1,1],'glass.001':[15,13,1,1],'glass.002':[15,13,1,1],'static_prop.0':[15,15,1,1]},
+  drop:(n,m,b,k)=>(/interior|polygon/.test(m)&&b.max.z<9.4)||(b.min.y<-.70&&ax(b)<2.7&&k<120&&((b.max.z<-13.5)||(b.min.z>1&&b.max.z<6.6&&ax(b)<1.6)))||/static/.test(m),
+  part:(n,m,b,k)=>b.max.z<6.2&&ax(b)>3.2&&b.min.y>-.75&&!/^rudder/.test(m)?LR(b,'wing'):b.min.z>14.5&&sx(b)>5&&b.min.y>2?LR(b,'elev'):b.min.z>9.4&&/interior|polygon/.test(m)?(cx(b)<0?(cx(b)<-3.35?'nozA':'nozB'):(cx(b)>3.35?'nozD':'nozC')):'body',
+  cls:(n,m,b)=>/^glass/.test(m)?(b.max.z<-14&&b.max.y>1?'glass':'skin'):/interior|polygon/.test(m)?(b.min.z>9.4?'metal':'dark'):/Hull|LOD|parts|static/.test(m)?'dark':'skin',budget:{skin:34000,dark:7000,glass:900,metal:7000}},
+};
+let SOUP=null,MATS={},ID=null;
+window.collect=async(id,url)=>{const c=D[id];ID=id;const g=await new GLTFLoader().loadAsync(url),R=new T.Group();R.rotation.y=c.rot;R.add(g.scene);R.updateMatrixWorld(true);const bb=new T.Box3().setFromObject(R),S=c.len/(bb.max.z-bb.min.z),zc=(bb.max.z+bb.min.z)/2,xc=(bb.max.x+bb.min.x)/2;
+ const comps=[];let total=0;
+ g.scene.traverse(o=>{if(!o.isMesh)return;const n=o.parent.name+'|'+o.name,mn=o.material.name;MATS[mn]=o.material;const ge=o.geometry,P=ge.attributes.position,U=ge.attributes.uv,N=ge.attributes.normal,ix=ge.index.array,cnt=P.count,p=new Float32Array(cnt*3),nn=new Float32Array(cnt*3),uu=new Float32Array(cnt*2),v=V(),nm=new T.Matrix3().getNormalMatrix(o.matrixWorld),flip=o.matrixWorld.determinant()<0;
+  for(let i=0;i<cnt;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);p[i*3]=-(v.x-xc)*S;p[i*3+1]=v.y*S-c.y0;p[i*3+2]=-(v.z-zc)*S;v.fromBufferAttribute(N,i).applyMatrix3(nm).normalize();nn[i*3]=-v.x;nn[i*3+1]=v.y;nn[i*3+2]=-v.z;if(U){uu[i*2]=U.getX(i);uu[i*2+1]=U.getY(i)}}
+  const map=new Map(),par=new Int32Array(cnt);for(let i=0;i<cnt;i++){const k=Math.round(p[i*3]*1000)+'_'+Math.round(p[i*3+1]*1000)+'_'+Math.round(p[i*3+2]*1000);if(!map.has(k))map.set(k,i);par[i]=map.get(k)}
+  const find=a=>{while(par[a]!==a){par[a]=par[par[a]];a=par[a]}return a};for(let i=0;i<ix.length;i+=3){const a=find(ix[i]);par[find(ix[i+1])]=a;par[find(ix[i+2])]=find(a)}
+  const cs=new Map();for(let i=0;i<ix.length;i+=3){const r=find(ix[i]);let e=cs.get(r);if(!e){cs.set(r,e={t:[],b:new T.Box3(),n,m:mn,p,nn,uu,uv:!!U});comps.push(e)}e.t.push(flip?[ix[i],ix[i+2],ix[i+1]]:[ix[i],ix[i+1],ix[i+2]]);for(let q=0;q<3;q++)e.b.expandByPoint(v.fromArray(p,ix[i+q]*3))}
+  total+=ix.length/3});
+ SOUP=comps;return [S,total,comps.length]};
+/** Marks the triangles that can be seen from outside. Glass lets the eye through. */
+window.seen=()=>{const c=D[ID],r=new T.WebGLRenderer({antialias:false});const N=2048;r.setSize(16,16);const rt=new T.WebGLRenderTarget(N,N,{type:T.UnsignedByteType,minFilter:T.NearestFilter,magFilter:T.NearestFilter});r.outputColorSpace=T.LinearSRGBColorSpace;
+ let n=0;for(const e of SOUP)n+=e.t.length;const pos=new Float32Array(n*9),col=new Uint8Array(n*12);let q=0;const own=[];SOUP.forEach((e,ci)=>{e.vis=new Uint8Array(e.t.length);e.fb=new Int32Array(e.t.length);if(c.drop(e.n,e.m,e.b,e.t.length)||c.cls(e.n,e.m,e.b,e.t.length)==='glass')return;e.t.forEach((t,ti)=>{const id=own.length+1;own.push([ci,ti]);for(let k=0;k<3;k++){pos.set(e.p.subarray(t[k]*3,t[k]*3+3),q*9+k*3);col.set([id&255,id>>8&255,id>>16&255,255],q*12+k*4)}q++})});
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos.subarray(0,q*9),3));g.setAttribute('color',new T.BufferAttribute(col.subarray(0,q*12),4,true));const m=new T.Mesh(g,new T.ShaderMaterial({vertexShader:'attribute vec4 color;varying vec4 c;void main(){c=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec4 c;void main(){gl_FragColor=c;}',side:c.oneSide?T.FrontSide:T.DoubleSide}));m.frustumCulled=false;const s=new T.Scene();s.add(m);const bb=new T.Box3().setFromBufferAttribute(g.attributes.position),ce=bb.getCenter(V()),R=bb.getSize(V()).length()/2,cam=new T.OrthographicCamera(-R,R,R,-R,.1,R*4),px=new Uint8Array(N*N*4);let hit=0;
+ const dirs=[];for(let i=0;i<46;i++){const y=1-(i+.5)/46*2,a=i*2.399963,k=Math.sqrt(1-y*y);dirs.push(V(Math.cos(a)*k,y,Math.sin(a)*k))}dirs.push(V(0,.02,-1),V(0,-.3,-1),V(0,.05,1),V(.01,1,0),V(.01,-1,0),V(1,.01,0),V(-1,.01,0),V(.3,-.2,1),V(-.3,-.2,1),V(.2,-.1,-1),V(-.2,-.1,-1));
+ for(const d of dirs){d.normalize();cam.position.copy(ce).addScaledVector(d,R*2);cam.up.set(0,1,0);cam.lookAt(ce);r.setRenderTarget(rt);r.setClearColor(0,0);r.clear();r.render(s,cam);r.readRenderTargetPixels(rt,0,0,N,N,px);for(let i=0;i<px.length;i+=4){const id=px[i]|px[i+1]<<8|px[i+2]<<16;if(id){const[a,b]=own[id-1]||[];if(a!==undefined){const e=SOUP[a];if(!e.vis[b]){e.vis[b]=1;hit++}if(c.tag){const t=e.t[b],p=e.p,A=t[0]*3,B=t[1]*3,C=t[2]*3,ux=p[B]-p[A],uy=p[B+1]-p[A+1],uz=p[B+2]-p[A+2],wx=p[C]-p[A],wy=p[C+1]-p[A+1],wz=p[C+2]-p[A+2];e.fb[b]+=(uy*wz-uz*wy)*d.x+(uz*wx-ux*wz)*d.y+(ux*wy-uy*wx)*d.z>0?1:-1}}}}}
+ r.dispose();return [q,hit]};
+let B={};
+window.split=(extra={})=>{const c=D[ID],stat={};B={};const pad=.0008;
+ for(const e of SOUP){const k=e.t.length;if(c.drop(e.n,e.m,e.b,k)){stat.drop=(stat.drop||0)+k;continue}const part=c.part(e.n,e.m,e.b,k),cls=c.cls(e.n,e.m,e.b,k),key=part+'|'+cls+(c.tag?'|'+e.m:''),d=B[key]??={p:[],n:[],u:[],i:[]},a=c.atlas[e.m]||[0,0,1,1],g=c.grid,big=e.vis&&!c.keepAll&&cls!=='glass';const vm=new Map();
+  // a triangle stays if it is seen, or shares a corner with one that is
+  let keep=null;if(big){const vs=new Set();e.t.forEach((t,i)=>{if(e.vis[i])for(const q of t)vs.add(q)});keep=e.t.map((t,i)=>e.vis[i]||t.every(q=>vs.has(q)))}
+  e.t.forEach((t,ti)=>{let nf=0;if(c.tag&&e.fb&&e.fb[ti]<0){t=[t[0],t[2],t[1]]}if(keep&&!keep[ti]){stat.hidden=(stat.hidden||0)+1;return}
+   let fu=0,fv=0;if(e.uv){const mu=(e.uu[t[0]*2]+e.uu[t[1]*2]+e.uu[t[2]*2])/3,mv=(e.uu[t[0]*2+1]+e.uu[t[1]*2+1]+e.uu[t[2]*2+1])/3;fu=Math.floor(mu);fv=Math.floor(mv)}
+   for(const j of t){const vk=j+'_'+fu+'_'+fv;let id=vm.get(vk);if(id===undefined){id=d.p.length/3;vm.set(vk,id);d.p.push(e.p[j*3],e.p[j*3+1],e.p[j*3+2]);d.n.push(e.nn[j*3],e.nn[j*3+1],e.nn[j*3+2]);const u=e.uv?Math.min(1,Math.max(0,e.uu[j*2]-fu)):.5,v=e.uv?Math.min(1,Math.max(0,e.uu[j*2+1]-fv)):.5,pp=c.grid>1?pad:0;d.u.push((a[0]+(pp+u*(1-2*pp))*a[2])/g,(a[1]+(pp+v*(1-2*pp))*a[3])/g)}d.i.push(id)}})}
+ return JSON.stringify([stat,Object.fromEntries(Object.entries(B).map(([k,v])=>[k,v.i.length/3]))])};
+/* exchange with Python, which cuts the control surfaces and paints */
+const b64=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)},un=(s,C)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new C(u.buffer)};
+window.give=()=>Object.fromEntries(Object.entries(B).map(([k,d])=>[k,{p:b64(new Float32Array(d.p)),n:b64(new Float32Array(d.n)),u:b64(new Float32Array(d.u)),i:b64(new Uint32Array(d.i))}]));
+window.take=(id,o)=>{ID=id;B={};for(const k in o)B[k]={p:un(o[k].p,Float32Array),n:un(o[k].n,Float32Array),u:un(o[k].u,Float32Array),i:un(o[k].i,Uint32Array)};return Object.keys(B)};
+function weld(d){const m=new Map(),r=new Uint32Array(d.p.length/3),P=[],N=[],U=[];for(let i=0;i<r.length;i++){const k=[0,1,2].map(q=>Math.round(d.p[i*3+q]*5000)).join()+'|'+[0,1,2].map(q=>Math.round(d.n[i*3+q]*40)).join()+'|'+[0,1].map(q=>Math.round(d.u[i*2+q]*8192)).join();let j=m.get(k);if(j===undefined){j=P.length/3;m.set(k,j);P.push(d.p[i*3],d.p[i*3+1],d.p[i*3+2]);N.push(d.n[i*3],d.n[i*3+1],d.n[i*3+2]);U.push(d.u[i*2],d.u[i*2+1])}r[i]=j}const I=[];for(let i=0;i<d.i.length;i+=3){const a=r[d.i[i]],b=r[d.i[i+1]],c=r[d.i[i+2]];if(a!==b&&b!==c&&a!==c)I.push(a,b,c)}return{p:new Float32Array(P),n:new Float32Array(N),u:new Float32Array(U),i:new Uint32Array(I)}}
+function simp(w,target,e=.02,prune=true){let I=w.i;if(I.length/3>target){const A=new Float32Array(w.p.length/3*5);for(let i=0;i<w.p.length/3;i++){A[i*5]=w.n[i*3];A[i*5+1]=w.n[i*3+1];A[i*5+2]=w.n[i*3+2];A[i*5+3]=w.u[i*2];A[i*5+4]=w.u[i*2+1]}[I]=MS.simplifyWithAttributes(I,w.p,3,A,5,[.35,.35,.35,1.5,1.5],null,Math.floor(target)*3,e,prune?['Prune','Permissive']:[])}
+ const rm=new Map(),P=[],N=[],U=[],O=[];for(const j of I){let k=rm.get(j);if(k===undefined){k=P.length/3;rm.set(j,k);P.push(w.p[j*3],w.p[j*3+1],w.p[j*3+2]);N.push(w.n[j*3],w.n[j*3+1],w.n[j*3+2]);U.push(w.u[j*2],w.u[j*2+1])}O.push(k)}return{p:P,n:N,u:U,i:O}}
+function hinge(part,ds,over){if(over?.[part])return over[part];let pts=[];for(const d of ds)for(let i=0;i<d.p.length;i+=3)pts.push([d.p[i],d.p[i+1],d.p[i+2]]);const mm=k=>{let a=1e9,b=-1e9;for(const q of pts){a=Math.min(a,q[k]);b=Math.max(b,q[k])}return[a,b]};const X=mm(0),Y=mm(1),Z=mm(2);
+ const near=(k,v,t)=>pts.filter(q=>Math.abs(q[k]-v)<t),front=a=>a.reduce((m,q)=>q[2]<m[2]?q:m),ext=(a,k)=>{let l=1e9,h=-1e9;for(const q of a){l=Math.min(l,q[k]);h=Math.max(h,q[k])}return(l+h)/2};const s=(X[0]+X[1])/2>0?1:-1,xi=s>0?X[0]:X[1];
+ if(/^(elev|can)/.test(part)){const r=near(0,xi,(X[1]-X[0])*.15);return{pivot:[xi,ext(r,1),ext(r,2)],axis:[1,0,0]}}
+ if(/^(flap|ail|pit)/.test(part)){const a=front(near(0,X[0],(X[1]-X[0])*.12)),b=front(near(0,X[1],(X[1]-X[0])*.12)),v=V(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();return{pivot:a,axis:v.toArray()}}
+ if(/^rud/.test(part)){const a=front(near(1,Y[0],(Y[1]-Y[0])*.12)),b=front(near(1,Y[1],(Y[1]-Y[0])*.12)),v=V(b[0]-a[0],b[1]-a[1],b[2]-a[2]).normalize();return{pivot:a,axis:v.toArray()}}
+ if(/^fin/.test(part)){const a=near(1,Y[0],(Y[1]-Y[0])*.12),b=near(1,Y[1],(Y[1]-Y[0])*.12),v=V(ext(b,0)-ext(a,0),Y[1]-Y[0],0).normalize();return{pivot:[ext(a,0),Y[0],ext(a,2)],axis:v.toArray()}}
+ if(/^noz/.test(part)){return{pivot:[(X[0]+X[1])/2,(Y[0]+Y[1])/2,Z[0]],axis:[1,0,0],exit:[(X[0]+X[1])/2,(Y[0]+Y[1])/2,Z[1]],size:[X[1]-X[0],Y[1]-Y[0]]}}
+ return{pivot:[0,0,0],axis:[1,0,0]}}
+window.build=(scale,over)=>{const c=D[ID]||{budget:{}},bud=over?.budget||c.budget,tot={};const W={};for(const k in B){W[k]=weld(B[k]);const q=k.split('|')[1];tot[q]=(tot[q]||0)+W[k].i.length/3}
+ const out=[],by={},pack=(part,cls,d,h)=>{const pv=h.pivot;const P=new Float32Array(d.p.length);for(let i=0;i<P.length;i+=3){P[i]=d.p[i]-pv[0];P[i+1]=d.p[i+1]-pv[1];P[i+2]=d.p[i+2]-pv[2]}const N=new Int8Array(d.p.length/3*4);for(let i=0;i<d.p.length/3;i++){const l=Math.hypot(d.n[i*3],d.n[i*3+1],d.n[i*3+2])||1;for(let k=0;k<3;k++)N[i*4+k]=Math.round(d.n[i*3+k]/l*127)}const U=new Uint16Array(d.u.length);for(let i=0;i<U.length;i++)U[i]=Math.round(Math.min(1,Math.max(0,d.u[i]))*65535);const vc=d.p.length/3;out.push({part,cls,h,vc,ic:d.i.length,wide:vc>65535,p:b64(P),n:b64(N),u:b64(U),i:b64(vc>65535?new Uint32Array(d.i):new Uint16Array(d.i))})};
+ for(const k in W){const[p,q]=k.split('|');const t=W[k].i.length/3,b=(bud[q]||3000)*scale*(t/tot[q]);const d=simp(W[k],Math.max(b,p==='body'?200:60),.03);if(d.i.length)(by[p]??=[]).push([q,d])}
+ for(const p in by){const h=hinge(p,by[p].map(x=>x[1]),over?.hinge);for(const[q,d]of by[p])pack(p,q,d,h)}
+ for(const grp of [['skin','skin'],['rest','dark']]){const M={p:[],n:[],u:[],i:[]};for(const k in W){const q=k.split('|')[1];const isSkin=q==='skin'||q==='metal'||q==='store';if((grp[0]==='skin')!==isSkin)continue;const w=W[k],o=M.p.length/3;for(const x of w.p)M.p.push(x);for(const x of w.n)M.n.push(x);for(const x of w.u)M.u.push(x);for(const x of w.i)M.i.push(x+o)}if(!M.i.length)continue;const w={p:new Float32Array(M.p),n:new Float32Array(M.n),u:new Float32Array(M.u),i:new Uint32Array(M.i)};const d=simp(w,grp[0]==='skin'?4200:350,.2);pack('lod1',grp[1],d,{pivot:[0,0,0],axis:[1,0,0]})}
+ return out};
+window.slim=o=>{const r={};for(const k in o){const w=weld({p:un(o[k].p,Float32Array),n:un(o[k].n,Float32Array),u:un(o[k].u,Float32Array),i:un(o[k].i,Uint32Array)}),d=simp(w,o[k].t,.03);r[k]={p:b64(new Float32Array(d.p)),n:b64(new Float32Array(d.n)),u:b64(new Float32Array(d.u)),i:b64(new Uint32Array(d.i))}}return r};
+window.ready=1;
+</script>

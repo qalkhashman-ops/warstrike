@@ -17,7 +17,7 @@ export const Career = {
   hasWeapon(id) { return !this.duty || !WEAPONS[id].price || D.weapons.includes(id); },
   /** Why an item cannot be bought right now, or null. */
   blocked(price, rank = 0) { return this.rank < rank ? `NEEDS ${RANKS[rank][0]}` : D.credits < price ? 'NOT ENOUGH CREDITS' : null; },
-  buyJet(id) { const a = AIRCRAFT[id]; if (this.hasJet(id) || this.blocked(a.price, a.rank)) return false; D.credits -= a.price; D.jets.push(id); this.save(); return true; },
+  buyJet(id) { const a = AIRCRAFT[id]; if (this.hasJet(id) || this.blocked(a.price, a.rank)) return false; D.credits -= a.price; D.jets.push(id); for (const w of a.brings || []) if (!D.weapons.includes(w)) D.weapons.push(w); this.save(); return true; },
   buyWeapon(id) { const w = WEAPONS[id]; if (this.hasWeapon(id) || this.blocked(w.price)) return false; D.credits -= w.price; D.weapons.push(id); this.save(); return true; },
   /** Bank a sortie. Returns the change in rank. */
   finish(mission, tier, win, xp, credits, kills) { const r = this.rank; D.sorties++; D.kills += kills; if (this.duty) { D.xp += Math.round(xp); D.credits += Math.round(credits); if (win) D.best[mission] = Math.max(D.best[mission] || 0, tier); } this.save(); return this.rank - r; },

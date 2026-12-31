@@ -6,7 +6,7 @@ export const N = 2048, SIZE = 61440, CELL = SIZE / (N - 1), HALF = SIZE / 2;
 export const W = { sites: [], pads: [], targets: [], H: null, tex: {} };
 export const siteById = id => W.sites.find(s => s.id === id);
 
-const get = async (u, kind) => { const r = await fetch('world/' + u); if (!r.ok) throw new Error(`could not load world/${u}`); return r[kind](); };
+const get = async (u, kind) => { u = u.includes('/') ? u : 'world/' + u; const r = await fetch(u); if (!r.ok) throw new Error(`could not load ${u}`); return r[kind](); };
 async function picture(u, { max = 4096, srgb = false, wrap = THREE.ClampToEdgeWrapping, red = false, aniso = 4 } = {}) {
   const blob = await get(u, 'blob'); let b = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   if (b.width > max) { const s = await createImageBitmap(b, { resizeWidth: max, resizeHeight: Math.round(b.height * max / b.width), resizeQuality: 'medium' }); b.close(); b = s; }
@@ -14,12 +14,12 @@ async function picture(u, { max = 4096, srgb = false, wrap = THREE.ClampToEdgeWr
   t.needsUpdate = true; t.onUpdate = () => { b.close?.(); t.onUpdate = null; }; return t;
 }
 /** The big ground pictures, squeezed into the graphics chip's own format: four times the pixels for half the memory. Machines that cannot read either format get a smaller ordinary picture. */
-async function packed(name, o) {
-  const X = G.renderer.extensions, etc = X.has('WEBGL_compressed_texture_etc'), bc = !etc && X.has('WEBGL_compressed_texture_s3tc_srgb'); if (!etc && !bc) return picture(name + '.webp', o);
+export async function packed(name, o) {
+  const X = G.renderer.extensions, etc = X.has('WEBGL_compressed_texture_etc'), bc = !etc && X.has('WEBGL_compressed_texture_s3tc_srgb') && !name.includes('/'); if (!etc && !bc) return picture(name + '.webp', o);
   try {
     const raw = await get(name + (etc ? '.etc' : '.bc1'), 'arrayBuffer'), s = new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))), b = await s.arrayBuffer(), d = new DataView(b), w = d.getUint32(4, true), h = d.getUint32(8, true), n = d.getUint32(12, true), M = [];
     for (let i = 0, p = 16; i < n; i++) { const W_ = Math.max(1, w >> i), H_ = Math.max(1, h >> i), l = Math.ceil(W_ / 4) * Math.ceil(H_ / 4) * 8; if (W_ <= (o.max || 16384)) M.push({ data: new Uint8Array(b, p, l), width: W_, height: H_ }); p += l; }
-    const t = new THREE.CompressedTexture(M, M[0].width, M[0].height, etc ? THREE.RGB_ETC2_Format : THREE.RGB_S3TC_DXT1_Format, THREE.UnsignedByteType, THREE.UVMapping, o.wrap || THREE.ClampToEdgeWrapping, o.wrap || THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, o.aniso || 4, THREE.SRGBColorSpace);
+    const t = new THREE.CompressedTexture(M, M[0].width, M[0].height, etc ? THREE.RGB_ETC2_Format : THREE.RGB_S3TC_DXT1_Format, THREE.UnsignedByteType, THREE.UVMapping, o.wrap || THREE.ClampToEdgeWrapping, o.wrap || THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, o.aniso || 4, o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace);
     t.needsUpdate = true; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; return t;
   } catch (e) { console.info('no packed', name, e.message); return picture(name + '.webp', o); }
 }

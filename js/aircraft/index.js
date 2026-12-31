@@ -6,11 +6,19 @@
  *   ki            energy lost to lift: higher bleeds more speed in a turn       tv         nozzle travel [pitch, yaw]
  *   rcs           radar range factor seen nose-on: 1 is a normal fighter, .14 means picked up at 14% of the distance.  radar/track: its own sensor reach and lock speed
  *   model.vtol    landing gear [x, z, wheel radius], leg length, belly height and lift fan position, for jets that can hover
- * model: mesh nodes named elevL/R, flapL/R, ailL/R, rudL/R, finL/R, nozL/R move; materials named skin, dark, metal, store, glass get their surface treatment. */
+ *   gun           null for jets without one     swing   lift lost with the wings fully back, only for swing wings     bay   [half width, length] of the bomb bay
+ *   caps, multi   bigger magazines for some weapons; hold FIRE to work through several targets     dark   harder to see at night
+ * model: mesh nodes named elevL/R, flapL/R, ailL/R, rudL/R, finL/R, canL/R, wingL/R, nozL/R move; materials named skin, dark, metal, store, glass get their surface treatment. */
 import f15sa from './f15sa.js';
 import a10 from './a10.js';
 import f35 from './f35.js';
 import su57 from './su57.js';
 import f22 from './f22.js';
-for (const a of [f15sa, a10, f35, su57, f22]) a.gun.speed *= 1.35;
-export const AIRCRAFT = Object.fromEntries([f15sa, a10, f35, su57, f22].map(a => [a.id, a]));
+import f117 from './f117.js';
+import su35 from './su35.js';
+import typhoon from './typhoon.js';
+import b1b from './b1b.js';
+import j20 from './j20.js';
+const ALL = [f15sa, a10, f117, f35, su35, typhoon, su57, b1b, f22, j20];
+for (const a of ALL) { if (a.gun) a.gun.speed *= 1.35; a.air = a.slots.some(s => s.cls !== 'ground'); a.strike = a.slots.some(s => s.cls === 'ground'); }
+export const AIRCRAFT = Object.fromEntries(ALL.map(a => [a.id, a]));

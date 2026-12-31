@@ -17,7 +17,7 @@ export function runway() { const b = siteById('saqr'), at = 1080, [x, z] = siteW
 
 class Mission {
   constructor(def, tier) { this.def = def; this.tier = tier; this.k = 1 + .24 * (tier - 1); this.t = 0; this.over = null; this.kills = 0; this.credits = 0; this.xp = 0; this.city = 100; this.salvo = 1 + (tier - 1 >> 1); this.skill = clamp(.19 + tier * .1, .28, .9); this.left = 0; }
-  start() { clearJets(); clearGround(); restoreCities(); this.begin(); this.air = this.at; if (this.rwy) this.at = { rwy: runway() }; }
+  start() { clearJets(); clearGround(); restoreCities(); this.begin(); this.air = this.at; if (this.escort) { const r = this.rwy && runway(), p = r ? r.pos : this.at.pos; this.wingmen(2, p.x, p.z, r ? 700 : 1500); say('TWO FIGHTERS ARE COVERING YOU', 'good'); } if (this.rwy) this.at = { rwy: runway() }; }
   /** After losing a jet: back in from where this mission starts in the air, a little higher. */
   back() { const p = this.air.pos.clone(); p.y = Math.max(p.y, surfaceAt(p.x, p.z) + 700); return { pos: p, dir: this.air.dir, speed: this.air.speed }; }
   /** Where the player enters: position, direction, speed. */
@@ -38,8 +38,8 @@ class Mission {
   end(win) { if (this.over !== null) return; this.over = win; this.overT = 3.2; say(win ? 'MISSION COMPLETE' : 'MISSION FAILED', win ? 'good' : 'bad'); if (win) { this.credits += Math.round(1100 * this.k); this.xp += Math.round(420 * this.k); } }
   update(dt) { if (G.player?.rwy) return; this.t += dt; if (this.over === null) { this.think(dt); if (this.city <= 0) this.end(false); } }
   bandits() { let n = 0; for (const a of G.aircraft) if (a.alive && !a.isPlayer && a.team !== 0 && !a.dying) n++; return n; }
-  jets(n, where, o = {}) { for (let i = 0; i < n; i++) { const [x, z, h] = where(i), p = above(x, z, h), to = G.player ? V.copy(G.player.pos).sub(p) : V.set(-1, 0, 0); to.y = 0; spawnJet(o.id || pick(this.tier < 3 ? ['su57'] : ['su57', 'su57', 'f35', 'f22']), o.team ?? 1, p, to.normalize().clone(), { skill: clamp(this.skill + rand(-.1, .08), .15, 1), basic: this.tier < 3, home: v3(x, 0, z), range: 5000, ...o }); } }
-  wingmen(n, x, z, h) { for (let i = 0; i < n; i++) spawnJet(pick(['f15sa', 'f35', 'f22']), 0, above(x - 250 - i * 220, z + (i % 2 ? -1 : 1) * (260 + i * 120), h), this.at.dir.clone(), { skill: .6, home: this.home || v3(x, 0, z), range: 6000 }); }
+  jets(n, where, o = {}) { for (let i = 0; i < n; i++) { const [x, z, h] = where(i), p = above(x, z, h), to = G.player ? V.copy(G.player.pos).sub(p) : V.set(-1, 0, 0); to.y = 0; spawnJet(o.id || pick(this.tier < 3 ? ['su57', 'su35'] : ['su57', 'su57', 'su35', 'su35', 'j20', 'f35', 'f22', 'typhoon']), o.team ?? 1, p, to.normalize().clone(), { skill: clamp(this.skill + rand(-.1, .08), .15, 1), basic: this.tier < 3, home: v3(x, 0, z), range: 5000, ...o }); } }
+  wingmen(n, x, z, h) { for (let i = 0; i < n; i++) spawnJet(pick(['f15sa', 'f35', 'f22', 'typhoon']), 0, above(x - 250 - i * 220, z + (i % 2 ? -1 : 1) * (260 + i * 120), h), this.at.dir.clone(), { skill: .6, home: this.home || v3(x, 0, z), range: 6000 }); }
   defence(x, z, sams, big, spread) { for (let i = 0; i < sams + big; i++) { for (let k = 0; k < 30; k++) { const a = rand(6.283), r = rand(.55, 1) * spread, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, h = surfaceAt(px, pz); if (h < 5 || Math.abs(surfaceAt(px + 25, pz) - h) > 6 || Math.abs(surfaceAt(px, pz + 25) - h) > 6) { if (k < 29) continue; } addUnit(i < big ? 'sam2' : 'sam', 1, px, pz, rand(6)); break; } } }
 }
 
@@ -98,11 +98,12 @@ class Theater extends Mission { // sandbox only: the whole war at once, without 
   goals() { return ['OPEN THEATER', `${this.bandits()} BANDITS  ${G.ground.filter(g => g.alive).length} GROUND TARGETS`]; }
 }
 export const MISSIONS = [
-  { id: 'intercept', name: 'CRUISE MISSILE INTERCEPT', short: 'INTERCEPT', cls: Intercept, best: 'f15sa', text: 'Scramble. Low-flying cruise missiles are heading for the coast. Stop them before they reach the city and the air base.' },
-  { id: 'strike', name: 'FACTORY STRIKE', short: 'STRIKE', cls: StrikeMission, text: 'Break into a defended weapons plant. Flatten the marked factories, depots and bunkers.' },
-  { id: 'hunt', name: 'LAUNCHER HUNT', short: 'SEAD / TEL', cls: Hunt, text: 'Mobile launchers are counting down under a SAM umbrella. Kill the radars, find the launchers, do it before they fire.' },
-  { id: 'sweep', name: 'AIR SUPERIORITY', short: 'SWEEP', cls: Sweep, text: 'Clear the mountains of enemy fighters. Their ace shows up last.' },
-  { id: 'ffa', name: 'FREE FOR ALL', short: 'ARENA', cls: Arena, text: 'No wingmen, no friends. Four waves, each better than the one before.' },
+  { id: 'intercept', needs: 'air', name: 'CRUISE MISSILE INTERCEPT', short: 'INTERCEPT', cls: Intercept, best: 'f15sa', text: 'Scramble. Low-flying cruise missiles are heading for the coast. Stop them before they reach the city and the air base.' },
+  { id: 'strike', needs: 'ground', name: 'FACTORY STRIKE', short: 'STRIKE', cls: StrikeMission, text: 'Break into a defended weapons plant. Flatten the marked factories, depots and bunkers.' },
+  { id: 'hunt', needs: 'ground', name: 'LAUNCHER HUNT', short: 'SEAD / TEL', cls: Hunt, text: 'Mobile launchers are counting down under a SAM umbrella. Kill the radars, find the launchers, do it before they fire.' },
+  { id: 'sweep', needs: 'air', name: 'AIR SUPERIORITY', short: 'SWEEP', cls: Sweep, text: 'Clear the mountains of enemy fighters. Their ace shows up last.' },
+  { id: 'ffa', needs: 'air', name: 'FREE FOR ALL', short: 'ARENA', cls: Arena, text: 'No wingmen, no friends. Four waves, each better than the one before.' },
   { id: 'open', name: 'OPEN THEATER', short: 'OPEN', cls: Theater, sandbox: true, text: 'The whole war at once: raids, fighters, SAM sites and every plant. No end, no failure.' },
 ];
-export function startMission(id, tier, onRunway = false) { const d = MISSIONS.find(m => m.id === id) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.rwy = onRunway; m.start(); return m; }
+/** alone: this jet cannot defend itself, so two fighters come along. */
+export function startMission(id, tier, onRunway = false, alone = false) { const d = MISSIONS.find(m => m.id === id) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.rwy = onRunway; m.escort = alone && id !== 'ffa'; m.start(); return m; }
