@@ -51,6 +51,12 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 Clear, overcast, fog, haze, rain and thunderstorm. Active Duty rolls one per sortie and shows it as the forecast; Sandbox has a selector. Clouds are ray-marched layers that jets, missiles and infrared seekers really are hidden by. Rain wets the ground and glass, storms bring lightning and rough air.
 
+Every sortie also flies by day, at sunset or at night. Active Duty rolls it, Sandbox has a selector. At night the cities run on their own light: rooms, neon, signs, street lamps and headlights, under stars and a moon.
+
+## Cities
+
+Two cities, air bases, plants and villages, about 55,000 building pieces, 22,000 lamps and moving traffic. Streets with kerbs, lane paint and crossings are drawn by the ground shader from one small distance map, so they stay sharp at any height. All signs, adverts and names are invented.
+
 ## Adding an aircraft
 
 One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in `models/`, and import it in `js/aircraft/index.js`. Menus, shop, AI and missions pick it up from there.
@@ -61,7 +67,9 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 - `js/world`: terrain, woods, buildings, weather, clouds, ground units
 - `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation, rain and lightning
 - `js/game`: missions and career
-- `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, towns, baked sunlight, atmosphere, clouds, trees, explosions, F-15SA conversion, every sound). The game never runs them.
+- `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, cities with their street plans, lamps and traffic routes, texture compression, baked sunlight, atmosphere, clouds, trees, explosions, F-15SA conversion, every sound). The game never runs them.
+
+Speed: ground pictures ship as compressed GPU textures (ETC2), one of everything is drawn once behind the loading screen so nothing has to be built in mid-flight, only what is in view is drawn, nearest first, and haze is worked out per corner instead of per pixel.
 
 Quality: LOW and MED suit phones and tablets. The game lowers its internal resolution by itself, but only where that really gains frames. The pause screen shows the resolution and frame rate in use. `?debug=1` logs the frame rate.
 

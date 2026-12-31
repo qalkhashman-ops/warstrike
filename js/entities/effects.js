@@ -33,7 +33,7 @@ class Particles {
           gl_FragColor = vec4(c * a * (1. - wsHaze(vO, cameraPosition.y)) * (1. - wsVeil(length(vO))), 1.);
         #else
           vec3 p = puff(vU, vT, vL); float a = smoothstep(vK * .55, .75 + vK * .25, p.z) * vC.a * smoothstep(0., .04, vK) * pow(1. - vK, 1.15); if (a < .005) discard; a *= smoothstep(-.05, 1., vG) * (1. - wsVeil(length(vO))); float s = max(dot(normalize(vO), WS_SUN), 0.); // fade out into the ground instead of being cut by it
-          vec3 c = vC.rgb * ((WS_SUNC * WS_HERE) * .31831 * (p.x * 1.35 + .03) + WS_AMB * (.8 + p.y * .9) + .03) + vC.rgb * (WS_SUNC * WS_HERE) * pow(s, 8.) * .12 * (1. - p.z); gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), a);
+          vec3 c = vC.rgb * ((WS_SUNC * WS_HERE) * .31831 * (p.x * 1.35 + .03) + WS_AMB * (.8 + p.y * .9) + .03 * (1. - WS_NIGHT * .85)) + vC.rgb * (WS_SUNC * WS_HERE) * pow(s, 8.) * .12 * (1. - p.z); gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), a);
         #endif
         }`,
     });

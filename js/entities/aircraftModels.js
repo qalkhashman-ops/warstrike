@@ -68,12 +68,12 @@ function surface(id, team, cls, hero, L, extra) {
 }
 /** Afterburner light spilling onto the tail surfaces. Only the player's jet has it, so its materials are separate instances. */
 function glow(s, m, exits, gain) {
-  s.uniforms.uHeat = m.userData.heat ??= { value: 0 }; const a = exits.map(e => `vec3(${e.x.toFixed(2)},${e.y.toFixed(2)},${(e.z + .7).toFixed(2)})`), two = a.length > 1 ? a : [a[0], a[0]];
+  s.uniforms.uHeat = m.userData.heat ??= { value: 0 }; const a = exits.map(e => new THREE.Vector3(e.x, e.y, e.z + .7)); s.uniforms.uEx = { value: [a[0], a[1] || a[0]] }; s.uniforms.uTwo = { value: a.length > 1 ? 1 : 0 };
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gP, gN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n gP = (modelMatrix * vec4(position, 1.)).xyz; gN = mat3(modelMatrix) * normal;');
   s.uniforms.uInv = m.userData.inv ??= { value: new THREE.Matrix4() };
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 gP, gN; uniform float uHeat; uniform mat4 uInv;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 gP, gN; uniform float uHeat, uTwo; uniform vec3 uEx[2]; uniform mat4 uInv;
     float burn(vec3 p, vec3 n, vec3 e){ vec3 d = e - p; float l = dot(d, d); return max(dot(n, d) / sqrt(l) * .75 + .25, 0.) / (1. + l * .55) * smoothstep(-6., 1.5, p.z - e.z + 5.); }`)
-    .replace('#include <emissivemap_fragment>', `{ vec3 p = (uInv * vec4(gP, 1.)).xyz, n = normalize(mat3(uInv) * gN); float b = burn(p, n, ${two[0]}) ${a.length > 1 ? `+ burn(p, n, ${two[1]})` : ''}; totalEmissiveRadiance += vec3(1., .36, .1) * b * uHeat * ${gain.toFixed(1)} * 2.2 * (diffuseColor.rgb * 1.6 + .08); }`);
+    .replace('#include <emissivemap_fragment>', `{ vec3 p = (uInv * vec4(gP, 1.)).xyz, n = normalize(mat3(uInv) * gN); float b = burn(p, n, uEx[0]) + burn(p, n, uEx[1]) * uTwo; totalEmissiveRadiance += vec3(1., .36, .1) * b * uHeat * ${gain.toFixed(1)} * 2.2 * (diffuseColor.rgb * 1.6 + .08); }`);
 }
 
 // ---------- afterburner ----------
@@ -160,6 +160,7 @@ const BUILD = {
   cruise: { len: 4.3, body: [[0, .03], [.2, .13], [.6, .23], [1.0, .27], [3.7, .27], [4.3, .17]], fins: [[3.75, .42, .28, .42, .16, 3, 1.571]], nose: [.15, GLASS], bands: [], col: GREY, wing: [2.0, .36, 1.35, .35] },
   ballistic: { len: 12.6, body: [[0, .06], [1.2, .26], [2.6, .42], [3.4, .44], [4.2, .55], [12.3, .55], [12.6, .45]], fins: [[11.2, 1.3, .6, .55, .6, 4, .785]], nose: [2.6, DARK], bands: [[4.3, .2, WHITE], [8.4, .2, WHITE]], col: GREEN },
 };
+export const ORDNANCE = Object.keys(BUILD), JETS = Object.keys(MODEL);
 const KIND = w => w.type === 'missile' ? (w.sam ? 'sam' : w.kind === 'ground' ? 'agm' : w.cls === 'ir' ? 'aim9' : w.heavy || w.range > 44000 ? 'long' : 'amraam') : w.type;
 function shell(m) {
   const P = [], C = [], I = [], S = 14, z0 = -m.len / 2, put = (x, y, z, c) => { P.push(x, y, z); C.push(...c); return P.length / 3 - 1; }, rows = []; const cut = [...m.body]; for (const [a, l] of m.bands) for (const q of [a, a + .001, a + l, a + l + .001]) { const j = cut.findIndex(b => b[0] > q), p = cut[j - 1], n = cut[j]; if (j > 0) cut.splice(j, 0, [q, p[1] + (n[1] - p[1]) * (q - p[0]) / (n[0] - p[0])]); }

@@ -5,8 +5,9 @@ import { G, U } from './state.js';
  * `world/sky.bin` holds both domes. A small fit of the same data colours the haze, so far ridges melt into the exact sky behind them.
  * Everything the weather changes sits in one array of numbers, WX, which every shader in the game shares. js/world/weather.js fills it in each frame. */
 export const SUN = new THREE.Vector3(-.81487, .34123, .46855).normalize();
-export const NW = 20, WX = { value: new Float32Array(NW * 4) }, FIT = 8;
+export const NW = 22, WX = { value: new Float32Array(NW * 4) }, FIT = 8;
 // 0 sunlight, 1 skylight (w: overcast above), 2 light bounced off the ground (w: wetness), 3 haze density, 1/height, mist density, 1/height
+// 20 tint of the sky (w: night)   21 glow round a low sun (w: stars)
 // 4 mist floor at the camera, rain, lightning, disc of the sun   5 lightning x, z, 1/radius, cloud shadow   6 cloud base, top, screen width, height   7 haze colour bias, sunlight at the camera   8.. sky fit   19 cloud drift
 export const wx = (i, x, y, z, w) => { const a = WX.value; i *= 4; if (x !== undefined) a[i] = x; if (y !== undefined) a[i + 1] = y; if (z !== undefined) a[i + 2] = z; if (w !== undefined) a[i + 3] = w; };
 export const CLOUD_SHADOW = { value: null }, VALLEY = { value: null }, CLOUD_VIEW = { value: null }, CLOUD_DIST = { value: null };
@@ -24,10 +25,11 @@ const vec3 WS_SUN = vec3(${f(SUN.x)}, ${f(SUN.y)}, ${f(SUN.z)});
 #define WS_WET uWx[2].w
 #define WS_RAIN uWx[4].y
 #define WS_HERE uWx[7].w
+#define WS_NIGHT uWx[20].w
 vec3 wsSky(vec3 d){
   float y = clamp(d.y, 0.0, .57), s = sqrt(y), x = dot(d.xz, WS_SUN.xz) / (max(length(d.xz), 1e-4) * ${f(Math.hypot(SUN.x, SUN.z))}), c = dot(d, WS_SUN) - 1.0, x2 = x * x;
   vec3 r = uWx[8].rgb + x * uWx[9].rgb + x2 * uWx[10].rgb + s * (uWx[11].rgb + x * uWx[12].rgb + x2 * uWx[13].rgb + y * uWx[16].rgb) + y * (uWx[14].rgb + x * uWx[15].rgb) + uWx[17].rgb * exp(c * 7.0) + uWx[18].rgb * exp(c * 40.0);
-  return max(r, vec3(.012));
+  return max(r, vec3(.012 - .011 * WS_NIGHT)) + uWx[21].rgb * (exp(c * 2.6) * exp(-y * 7.0) + .55 * exp(c * 14.0));
 }
 // Two layers of air: haze that thins out slowly with height, and mist that lies in the valleys.
 float wsLay(float a, float b){ float k = b - a; return abs(k) < .01 ? exp(-a) : (exp(-a) - exp(-b)) / k; }
@@ -40,6 +42,8 @@ float wsMist(vec3 off, float camY){ return length(off) * uWx[3].z * wsLay(max(ca
 float wsTau(vec3 off, float camY){ return length(off) * uWx[3].x * wsLay(max(camY, 0.) * uWx[3].y, max(camY + off.y, 0.) * uWx[3].y); }
 float wsHaze(vec3 off, float camY){ return 1.0 - exp(-wsTau(off, camY) - wsMist(off, camY)); }
 vec3 wsApplyHaze(vec3 c, vec3 off, float camY){ vec3 T = exp(-wsTau(off, camY) * uWx[7].rgb - wsMist(off, camY)); vec3 d = normalize(off); d.y = max(d.y, 0.0); return c * T + (wsSky(d) + uWx[4].z * vec3(.05, .06, .08)) * (1.0 - T); }
+// Air changes so slowly from place to place that big surfaces work it out at their corners only; in between it is blended. Same picture, much less work per pixel.
+#define WS_AIR_V(w) { vec3 o_ = (w) - cameraPosition; vHT = exp(-wsTau(o_, cameraPosition.y) * uWx[7].rgb - wsMist(o_, cameraPosition.y)); vec3 d_ = normalize(o_); d_.y = max(d_.y, 0.); vHS = (wsSky(d_) + uWx[4].z * vec3(.05, .06, .08)) * (1. - vHT); }
 // Sunlight, skylight and light bounced off the land.
 vec3 wsLight(vec3 alb, vec3 n, float sun, float ao){ float l = max(dot(n, WS_SUN), 0.0) * sun; return alb * (WS_SUNC * (l * .31831) + (WS_AMB * (.62 + .38 * n.y) * 1.4 + WS_BNC * (.62 - .38 * n.y)) * ao); }
 uniform sampler2D tCl;
@@ -72,28 +76,35 @@ function domeMaterial(lut, disc) {
     float fb(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=vn(p)*a; p=mat2(1.6,1.2,-1.2,1.6)*p+7.1; a*=.5; } return s; }
     void main(){
       vec3 d = normalize(vD); float e = asin(clamp(d.y, -1., 1.)), ca = dot(normalize(d.xz + 1e-6), normalize(WS_SUN.xz));
-      vec2 u = vec2(acos(clamp(ca, -1., 1.)) / 3.14159 * .984 + .008, (.2 + .8 * sqrt(max(e, 0.) / 1.5708)) * .5); vec3 c = mix(texture2D(tS, vec2(u.x, clamp(u.y, .006, .494))).rgb, texture2D(tS, vec2(u.x, clamp(u.y, .006, .494) + .5)).rgb, uM);
-      c = mix(wsSky(vec3(d.x, max(d.y, 0.), d.z)), c, smoothstep(.0, .07, d.y) * (1. - uWx[1].w)); float s = max(dot(d, WS_SUN), 0.);
+      vec2 u = vec2(acos(clamp(ca, -1., 1.)) / 3.14159 * .984 + .008, (.2 + .8 * sqrt(max(e, 0.) / 1.5708)) * .5); vec3 c = mix(texture2D(tS, vec2(u.x, clamp(u.y, .006, .494))).rgb, texture2D(tS, vec2(u.x, clamp(u.y, .006, .494) + .5)).rgb, uM) * uWx[20].rgb + uWx[21].rgb * (exp((dot(d, WS_SUN) - 1.) * 2.6) * exp(-max(d.y, 0.) * 7.) + .55 * exp((dot(d, WS_SUN) - 1.) * 14.));
+      float grey = max(uWx[1].w, WS_NIGHT); c = mix(wsSky(vec3(d.x, max(d.y, 0.), d.z)), c, smoothstep(.0, .07, d.y) * (1. - grey)); float s = max(dot(d, WS_SUN), 0.);
       if (d.y > .03 && uWx[1].w < .95) { // ice cloud stretched by the high wind, and the trails airliners leave in it
         vec2 p = d.xz / (d.y + .10) * .8; float q = fb(p * vec2(.55, 1.6) + 3.7 + uH.z), k = smoothstep(.46, .86, fb(p * vec2(1.3, 4.2) + q * 2.6)) * smoothstep(.42, .7, fb(p * .55 + 9. + uH.z)) * smoothstep(.03, .22, d.y) * uH.x;
         for (int i = 0; i < 4; i++) { float h = float(i) * 2.39 + uH.z * 7., an = h * 1.7; vec2 t = vec2(cos(an), sin(an)); float a = dot(p, t) , b = dot(p, vec2(-t.y, t.x)) - (hh(vec2(h, 3.)) - .5) * 5., age = clamp((a + 3. + hh(vec2(h, 7.)) * 3.) * .16, 0., 1.), w = mix(.010, .10, age * age); b += (vn(vec2(a * 1.7, h)) - .5) * .12 * age;
           k = max(k, uH.y * smoothstep(w, w * .15, abs(b)) * mix(.95, .30, age) * smoothstep(.02, .06, age) * (.55 + .6 * vn(vec2(a * 9., b * 24. + h))) * smoothstep(.04, .2, d.y) * step(age, .98)); }
-        c = mix(c, c * .55 + WS_SUNC * vec3(.074, .083, .112) + WS_SUNC * .10 * pow(s, 9.), clamp(k, 0., 1.) * .5 * (1. - uWx[1].w));
+        c = mix(c, c * .55 + WS_SUNC * vec3(.074, .083, .112) * mix(vec3(1.), vec3(1.15, .85, .7), step(.01, uWx[21].r)) * (1. - .35 * WS_NIGHT) + WS_SUNC * .10 * pow(s, 9.), clamp(k, 0., 1.) * .5 * (1. - uWx[1].w));
       }
-      float vis = uWx[4].w; ${disc ? 'c += WS_SUNC * vis * (smoothstep(.99993, .99998, s) * 34. + pow(s, 900.) * .55 + pow(s, 90.) * .06);' : 'c += WS_SUNC * vis * smoothstep(.992, .999, s) * 1.6;'}
+      if (uWx[21].w > .01 && d.y > 0.) { // stars, thicker along the Milky Way
+        vec3 ax = normalize(vec3(.35, .55, .76)); float band = exp(-pow(dot(d, ax) * 3.2, 2.)), mw = band * (.35 + .9 * fb(vec2(atan(d.x, d.z) * 3., dot(d, ax) * 7.) + 4.)); vec3 st = vec3(.020, .024, .040) * mw * mw * 1.6;
+        vec3 ad = abs(d); vec2 q = ad.y > ad.x && ad.y > ad.z ? d.xz / d.y : ad.x > ad.z ? d.yz / d.x + 7. : d.xy / d.z + 13.;
+        for (int i = 0; i < 2; i++) { vec2 g = q * (i == 0 ? 60. : 125.), id = floor(g), o = vec2(hh(id + 1.7), hh(id + 9.2)); float m = hh(id + 5.1), r = length(fract(g) - .2 - o * .6) ; float on = step((i == 0 ? .90 : .84) - band * .22, m), sz = clamp(fwidth(g.x) * .8, .045, .12); st += on * smoothstep(sz, 0., r) * mix(vec3(.75, .85, 1.25), vec3(1.25, 1., .75), hh(id + 3.3)) * pow(fract(m * 57.), 3.) * (i == 0 ? 2.6 : .9) * (.8 + .2 * sin(uT * 5. + m * 90.)); }
+        c += st * uWx[21].w * smoothstep(.02, .25, d.y);
+      }
+      float vis = uWx[4].w; if (WS_NIGHT > .5) { vec3 mr = normalize(cross(WS_SUN, vec3(0., 1., 0.))); vec2 mp = vec2(dot(d, mr), dot(d, cross(mr, WS_SUN))); vis *= .55 + .75 * smoothstep(.25, .75, fb(mp * 230. + 3.)); } // the moon has seas
+      ${disc ? 'c += WS_SUNC * vis * (smoothstep(.99993, .99998, s) * 34. + pow(s, 900.) * .55 + pow(s, 90.) * .06);' : 'c += WS_SUNC * vis * smoothstep(.992, .999, s) * 1.6;'}
       gl_FragColor = vec4(c + uWx[4].z * vec3(.05, .06, .08), 1.);
     }`,
   });
 }
-export let SKYDATA = null; let env, envLut, envRT;
+export let SKYDATA = null; let env, envLut, envRT, pmg;
 /** The sky, prefiltered: it lights and reflects in every metal and glass surface. Redone when the weather changes. */
 export function skyEnvironment() {
   if (!env) {
     env = new THREE.Scene(); env.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), domeMaterial(envLut, false)));
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(9.8, 40), new THREE.ShaderMaterial({ toneMapped: false, uniforms: { uWx: WX }, vertexShader: 'varying float r; void main(){ r = length(position.xy) / 9.8; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying float r; uniform vec4 uWx[${NW}]; void main(){ gl_FragColor = vec4(mix(uWx[2].rgb * 1.5 + uWx[1].rgb * .12, uWx[8].rgb, smoothstep(.25, 1., r)), 1.); }` }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(9.8, 40), new THREE.ShaderMaterial({ toneMapped: false, uniforms: { uWx: WX }, vertexShader: 'varying float r; void main(){ r = length(position.xy) / 9.8; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying float r; uniform vec4 uWx[${NW}]; void main(){ gl_FragColor = vec4(mix(uWx[2].rgb * 1.5 + uWx[1].rgb * .12 + vec3(.05, .032, .016) * uWx[20].w, uWx[8].rgb, smoothstep(.25, 1., r)), 1.); }` }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -.6; env.add(floor);
   }
-  const pm = new THREE.PMREMGenerator(G.renderer), rt = pm.fromScene(env, .008, .1, 100); G.scene.environment = rt.texture; envRT?.dispose(); envRT = rt; pm.dispose(); G.scene.environmentIntensity = 1;
+  pmg ??= new THREE.PMREMGenerator(G.renderer); const rt = pmg.fromScene(env, .008, .1, 100); G.scene.environment = rt.texture; envRT?.dispose(); envRT = rt; G.scene.environmentIntensity = 1;
 }
 export async function buildSky() {
   SKYDATA = await (await fetch('world/sky.json')).json(); const lut = envLut = new THREE.DataTexture(new Uint16Array(await (await fetch('world/sky.bin')).arrayBuffer()), SKYDATA.w, SKYDATA.h * 2, THREE.RGBAFormat, THREE.HalfFloatType);

@@ -16,9 +16,17 @@ export const WEATHER = {
   rain: { name: 'RAIN', note: 'Low cloud, wet runways, short infrared range.', sun: 1, haze: 7.0e-5, hazy: .1, mist: 5.0e-4, mistH: 150, ov: 1, hor: S(.345, .390, .430), zen: S(.175, .205, .240), amb: S(.205, .235, .270), base: 1250, top: 2900, thick: .024, fray: .35, shade: .985, ice: 1, trails: 0, mid: 1, wet: 1, rain: .7, bolt: 0, ir: .46, bump: .28 },
   storm: { name: 'THUNDERSTORM', note: 'Lightning, heavy rain and violent air. Hold on.', sun: 1, haze: 7.5e-5, hazy: .1, mist: 5.5e-4, mistH: 160, ov: 1, hor: S(.265, .315, .360), zen: S(.080, .100, .128), amb: S(.165, .195, .230), base: 1050, top: 4600, thick: .026, fray: .45, shade: .99, ice: 1, trails: 0, mid: 1, wet: 1, rain: 1, bolt: 1, ir: .38, bump: 1 },
 };
+/* The time of day goes on top of any weather. The light always comes from the same place, because the shadows on the land were worked out for it:
+ * at dusk it is a low red sun, at night a bright moon. sun, amb, tint: multipliers on the day's light, sky light and sky colour. glow: around the low sun. */
+export const TIMES = {
+  day: { name: 'DAY', sun: S(1, 1, 1), amb: S(1, 1, 1), tint: S(1, 1, 1), glow: S(0, 0, 0), stars: 0, night: 0, bloom: 1 },
+  gold: { name: 'GOLDEN HOUR', sun: S(1.12, .74, .40), amb: S(1.05, .80, .86), tint: S(.95, .62, .52), glow: S(1.55, .43, .05), stars: 0, night: 0, bloom: 1.25 },
+  night: { name: 'NIGHT', sun: S(.086, .155, .33), amb: S(.20, .235, .28), tint: S(1, 1, 1), glow: S(.012, .019, .034), stars: 1, night: 1, bloom: 2.1, hor: S(.030, .046, .078), zen: S(.0045, .0095, .026) },
+};
+export const TIME_IDS = Object.keys(TIMES), rollTime = () => { const r = Math.random(); return r < .42 ? 'day' : r < .70 ? 'gold' : 'night'; };
 export const WEATHER_IDS = Object.keys(WEATHER), rollWeather = () => { const r = Math.random(); return r < .24 ? 'clear' : r < .44 ? 'cloudy' : r < .57 ? 'fog' : r < .71 ? 'haze' : r < .87 ? 'rain' : 'storm'; };
 
-export const SKY = { id: 'clear', w: WEATHER.clear, map: null, wind: new THREE.Vector2(), under: 0, sun: 1, flash: 0 }; // under: 1 below an overcast deck. sun: sunlight at the camera
+export const SKY = { id: 'clear', w: WEATHER.clear, tod: 'day', t: TIMES.day, map: null, wind: new THREE.Vector2(), under: 0, sun: 1, flash: 0 }; // under: 1 below an overcast deck. sun: sunlight at the camera
 const MS = 256; let cover, floor, FS = 128, tMap, tShadow;
 export const cloudMap = { value: null };
 
@@ -62,18 +70,21 @@ export function clearAir(a, b) { const w = SKY.w; if (Math.max(a.y, b.y) < w.bas
 /** How rough the air is here, 0 to 1. */
 export const bumps = p => { const w = SKY.w; return w.bump * (p.y < w.base ? .55 : p.y > w.top + 300 ? .06 : .6 + .4 * cloudAt(p)) + cloudAt(p) * .10; };
 
-export function setWeather(id, seed = Math.random() * 1e9 | 0) {
-  if (!WEATHER[id]) id = 'clear'; if (!floor) valleys(); SKY.id = id; const w = SKY.w = WEATHER[id]; SKY.wind.set(0, 0); SKY.fresh = SKY.newMap = true; paint(id, seed); domeMix(w.hazy, w.ice, w.trails, seed % 97 / 9.7);
+export function setWeather(id, seed = Math.random() * 1e9 | 0, tod = SKY.tod) {
+  if (!WEATHER[id]) id = 'clear'; if (!TIMES[tod]) tod = 'day'; SKY.tod = tod; SKY.t = TIMES[tod]; if (!floor) valleys(); SKY.id = id; const w = SKY.w = WEATHER[id]; SKY.wind.set(0, 0); SKY.fresh = SKY.newMap = true; paint(id, seed); domeMix(w.hazy, w.ice, w.trails, seed % 97 / 9.7);
   SKY.under = w.ov; SKY.flash = 0; fill(1); skyEnvironment(); for (const f of listeners) f(w);
 }
 const listeners = []; export const onWeather = f => { listeners.push(f); if (cover) f(SKY.w); };
 const L3 = [0, 0, 0];
 function fill(below) { // below: 1 under the cloud deck, 0 above it
   const w = SKY.w, u = SKY.under = w.ov * below, a = WX.value, C = SKYDATA.clear, H = SKYDATA.haze, k = w.hazy, fl = SKY.flash; const ss = w.sun * 1.0;
+  const T = SKY.t, N_ = T.night, dim = N_ ? .135 : 1; // the grey of an overcast sky is far darker at night
   for (let i = 0; i < 3; i++) {
-    const sun = lerp(C.sun[i], H.sun[i], k) * ss * [.95, 1, 1.10][i], amb = lerp(C.amb[i], H.amb[i], k) * [1.75, 1.38, 1.18][i]; L3[i] = sun; a[i] = sun; a[4 + i] = lerp(amb, w.amb[i], u) + fl * [.055, .062, .085][i]; a[8 + i] = lerp([.105, .112, .066][i], w.amb[i] * [.34, .40, .28][i], u) + fl * .02; a[28 + i] = [.90, 1, 1.10][i];
-    for (let q = 0; q < 11; q++) { let o = q === 0 ? w.hor[i] * 1.0 : q === 1 ? w.hor[i] * .10 : q === 6 ? (w.zen[i] - w.hor[i]) / .57 : 0; a[(FIT + q) * 4 + i] = lerp(lerp(C.fit[q][i], H.fit[q][i], k), o, u); }
+    const sun = lerp(C.sun[i], H.sun[i], k) * ss * [.95, 1, 1.10][i] * T.sun[i], amb = lerp(C.amb[i], H.amb[i], k) * [1.75, 1.38, 1.18][i] * T.amb[i]; L3[i] = sun; a[i] = sun; const tone = N_ ? dim * [.72, .92, 1.25][i] : lerp(1, T.tint[i], .55), base = [.105, .112, .066][i] * (N_ ? .10 : T.sun[i]);
+    a[4 + i] = lerp(amb, w.amb[i] * tone, u) + fl * [.055, .062, .085][i]; a[8 + i] = lerp(base, w.amb[i] * [.34, .40, .28][i] * tone, u) + fl * .02; a[28 + i] = [.90, 1, 1.10][i]; a[80 + i] = N_ ? 1 : T.tint[i]; a[84 + i] = T.glow[i] * (1 - u * .85) * (1 + k * .6);
+    for (let q = 0; q < 11; q++) { const hz = N_ ? T.hor[i] * (1 + k * .5) : 0, day = N_ ? (q === 0 ? hz : q === 6 ? 0 : q === 3 ? (T.zen[i] - hz) / .755 : 0) : lerp(C.fit[q][i], H.fit[q][i], k) * T.tint[i], hor = w.hor[i] * tone, zen = w.zen[i] * tone, o = q === 0 ? hor : q === 1 ? hor * .10 : q === 6 ? (zen - hor) / .57 : 0; a[(FIT + q) * 4 + i] = lerp(day, o, u); }
   }
+  a[83] = N_; a[87] = T.stars * (1 - u) * (1 - k * .7);
   a[7] = u; a[11] = w.wet; wx(3, w.haze, 1 / 2300, w.mist, 1 / w.mistH); wx(4, undefined, w.rain * below, fl, 1 - u); wx(5, undefined, undefined, undefined, w.shade); wx(6, w.base, lerp(w.base, w.top, .8));
 }
 let cur = 1;

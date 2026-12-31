@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { G, clamp } from './state.js';
 import { renderClouds, cutClouds } from '../world/clouds.js';
+import { SKY } from '../world/weather.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -15,13 +15,13 @@ class ScenePass extends Pass {
     this.rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.prev = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.first = true;
     this.u = {
-      tC: { value: this.rt.texture }, tD: { value: this.rt.depthTexture }, iP: { value: new THREE.Matrix4() }, cW: { value: new THREE.Matrix4() }, pVP: { value: this.prev },
-      uMB: { value: 0 }, uRad: { value: 0 }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() },
+      tC: { value: this.rt.texture }, tD: { value: this.rt.depthTexture }, iP: { value: new THREE.Matrix4() }, pRe: { value: new THREE.Matrix4() },
+      uMB: { value: 0 }, uRad: { value: 0 }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() }, uZ: { value: new THREE.Vector2() },
     };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.u, vertexShader: VS, depthTest: false, depthWrite: false, toneMapped: false, defines: { N: q.post },
       fragmentShader: /* glsl */`
-      varying vec2 vUv; uniform sampler2D tC; uniform highp sampler2D tD; uniform mat4 iP, cW, pVP; uniform float uMB, uRad, uMask, uFocus, uDof, uNear, uAsp, uT; uniform vec4 uHA[2], uHR;
+      varying vec2 vUv; uniform sampler2D tC; uniform highp sampler2D tD; uniform mat4 iP, pRe; uniform vec2 uZ; uniform float uMB, uRad, uMask, uFocus, uDof, uNear, uAsp, uT; uniform vec4 uHA[2], uHR;
       vec3 vpos(vec2 uv){ vec4 p = iP * vec4(vec3(uv, texture2D(tD, uv).x) * 2. - 1., 1.); return p.xyz / p.w; }
       vec3 safe(vec3 c){ return vec3(c.r > 0. ? min(c.r, 48.) : 0., c.g > 0. ? min(c.g, 48.) : 0., c.b > 0. ? min(c.b, 48.) : 0.); } // one bad pixel must never spread through the bloom
       float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -34,7 +34,7 @@ class ScenePass extends Pass {
         vec3 v = vpos(vUv); float d = -v.z; vec2 sh = shimmer(vUv, d); vec4 base = texture2D(tC, vUv + sh);
         vec2 vel = vec2(0.);
         if (d > uMask) {
-          vec4 pc = pVP * (cW * vec4(v, 1.)); vec2 pu = pc.xy / pc.w * .5 + .5;
+          vec4 pc = pRe * vec4(v, 1.); vec2 pu = pc.xy / pc.w * .5 + .5;
           vel = (vUv - pu) * uMB + (vUv - .5) * uRad; float l = length(vel); vel *= min(1., .045 / max(l, 1e-5));
         }
         float far = clamp((d - uFocus) / (uFocus * 3. + 1.), 0., 1.) * uDof;
@@ -45,7 +45,7 @@ class ScenePass extends Pass {
         for (int i = 0; i < N; i++) {
           float t = (float(i) + j) / float(N), a = float(i) * 2.39996 + j * 6.283;
           vec2 o = vUv + sh + vel * (t - .5) + vec2(cos(a) / uAsp, sin(a)) * sqrt(t) * coc;
-          float sd = -vpos(o).z, k = (sd > uMask || d < uMask) ? 1. : 0.; // never smear the player's own jet
+          float sd = 1. / (texture2D(tD, o).x * uZ.x + uZ.y), k = (sd > uMask || d < uMask) ? 1. : 0.; // never smear the player's own jet
           s += min(texture2D(tC, o).rgb, vec3(12.)) * k; w += k;
         }
         gl_FragColor = vec4(safe(s / w), 1.);
@@ -61,17 +61,33 @@ class ScenePass extends Pass {
     r.setRenderTarget(this.rt); r.clear(); r.render(G.scene, c);
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     if (this.first) { this.prev.copy(this.vp); this.first = false; }
-    this.u.iP.value.copy(c.projectionMatrixInverse); this.u.cW.value.copy(c.matrixWorld);
+    this.u.uZ.value.set(1 / c.far - 1 / c.near, 1 / c.near); this.u.iP.value.copy(c.projectionMatrixInverse); this.u.pRe.value.multiplyMatrices(this.prev, c.matrixWorld);
     r.setRenderTarget(this.renderToScreen ? null : write); this.quad.render(r);
     this.prev.copy(this.vp);
   }
 }
+/** Glow. The bright parts are shrunk six times and spread out on the way back up. Every step is a quarter of the work of the one before, so all of it costs less than one full-screen blur. */
+class Glow {
+  constructor() {
+    this.L = []; this.strength = .3; this.threshold = 2.6; const q = (u, f) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, depthTest: false, depthWrite: false, toneMapped: false, fragmentShader: f }));
+    this.d = q({ t: { value: null }, p: { value: new THREE.Vector2() }, k: { value: 0 } }, `varying vec2 vUv; uniform sampler2D t; uniform vec2 p; uniform float k; vec3 g(vec2 o){ vec3 c = texture2D(t, vUv + o * p).rgb; if (k > 0.) { c = min(c, vec3(28.)); float m = max(c.r, max(c.g, c.b)); c *= smoothstep(k * .75, k * 1.6, m) * max(m - k * .75, 0.) / max(m, 1e-3); } return c; }
+      void main(){ gl_FragColor = vec4((g(vec2(0.)) * 4. + g(vec2(-1., -1.)) + g(vec2(1., -1.)) + g(vec2(-1., 1.)) + g(vec2(1., 1.))) * .125, 1.); }`);
+    this.u = q({ t: { value: null }, b: { value: null }, p: { value: new THREE.Vector2() }, m: { value: 1 } }, `varying vec2 vUv; uniform sampler2D t, b; uniform vec2 p; uniform float m; vec3 g(float x, float y){ return texture2D(t, vUv + vec2(x, y) * p).rgb; }
+      void main(){ vec3 c = (g(-1., 0.) + g(1., 0.) + g(0., -1.) + g(0., 1.) + (g(-.5, .5) + g(.5, .5) + g(-.5, -.5) + g(.5, -.5)) * 2.) / 12.; gl_FragColor = vec4(texture2D(b, vUv).rgb + c * m, 1.); }`);
+  }
+  run(r, src) {
+    let w = src.width >> 1, h = src.height >> 1; const rt = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }), N = 6;
+    if (!this.L.length) for (let i = 0; i < N; i++) this.L.push([rt(), rt()]); for (const [a, b] of this.L) { const W = Math.max(2, w), H = Math.max(2, h); if (a.width !== W || a.height !== H) { a.setSize(W, H); b.setSize(W, H); } w >>= 1; h >>= 1; }
+    const D = this.d.material.uniforms, U = this.u.material.uniforms; let from = src; this.L.forEach(([a], i) => { D.t.value = from.texture; D.p.value.set(1 / a.width * .5, 1 / a.height * .5); D.k.value = i ? 0 : this.threshold; r.setRenderTarget(a); this.d.render(r); from = a; });
+    for (let i = N - 2; i >= 0; i--) { const [a, b] = this.L[i]; U.t.value = from.texture; U.b.value = a.texture; U.p.value.set(1 / from.width, 1 / from.height); U.m.value = [1.05, 1.0, .95, .9, .85][i]; r.setRenderTarget(b); this.u.render(r); from = b; } return from.texture;
+  }
+}
 class FinalPass extends Pass {
   constructor() {
-    super(); this.u = { t: { value: null }, tS: { value: null }, uT: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uG: { value: 0 }, uSharp: { value: 0 } };
+    super(); this.glow = new Glow(); this.u = { tB: { value: null }, uB: { value: .3 }, t: { value: null }, tS: { value: null }, uT: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uG: { value: 0 }, uSharp: { value: 0 } };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.u, vertexShader: VS, depthTest: false, depthWrite: false,
-      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D t, tS; uniform float uT,uHurt,uG,uSharp; uniform vec2 uPx;
+      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D t, tS, tB; uniform float uT,uHurt,uG,uSharp,uB; uniform vec2 uPx;
       float lu(vec2 p){ vec3 c = texture2D(t, p).rgb; float l = dot(c, vec3(.3,.59,.11)); return l / (1. + l); }
       void main(){ vec2 q = vUv - .5; float r = dot(q, q);
         vec3 c = vec3(texture2D(t, vUv + q * r * .003).r, texture2D(t, vUv).g, texture2D(t, vUv - q * r * .003).b);
@@ -80,7 +96,7 @@ class FinalPass extends Pass {
           if (hi - lo > max(.02, hi * .1)) { vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se)); d = clamp(d / (min(abs(d.x), abs(d.y)) + .02), -4., 4.) * uPx; c = (texture2D(t, vUv - d * .17).rgb + texture2D(t, vUv + d * .17).rgb) * .3 + (texture2D(t, vUv - d * .5).rgb + texture2D(t, vUv + d * .5).rgb) * .2; }
           else { float m = lu(vUv), s = clamp(m + (m - (nw + ne + sw + se) * .25) * uSharp, 0., .985); c *= clamp(s / (1. - s) * (1. - m) / max(m, 1e-3), .6, 1.6); } } // win back fine detail lost to a lower internal resolution
         if (uG > .004) c = mix(c, texture2D(tS, vUv).rgb, smoothstep(0., .45, uG) * mix(.72, 1., smoothstep(0., .10, r))); // hard G: the view goes soft, a little less so in the middle
-        c = toneMapping(c * .82); float l = dot(c, vec3(.2126,.7152,.0722));
+        c += texture2D(tB, vUv).rgb * uB; c = toneMapping(c * .82); float l = dot(c, vec3(.2126,.7152,.0722));
         c = mix(vec3(l), c, 1.0 - smoothstep(0., .85, uG)); // ...and loses its colour. Then the film grade: rich colour, violet-blue shadows, golden highlights, firm contrast
         c = mix(c * vec3(.93, .97, 1.12), c * vec3(1.055, 1.0, .925), smoothstep(.03, .55, l)); c = mix(c, c * c * (3. - 2. * c), .22); c += vec3(.0022, .0026, .0060) * (1. - smoothstep(0., .25, l));
         c *= 1. - r * .46;
@@ -102,7 +118,7 @@ class FinalPass extends Pass {
     const go = (from, to, x, y) => { this.bu.t.value = from.texture; this.bu.d.value.set(x, y); r.setRenderTarget(to); this.bq.render(r); }, k = .0010 + g * .0022, y = src.width / src.height; // radius in screen widths, so every resolution blurs alike
     go(src, this.a, k * .5, 0); go(this.a, this.b, 0, k * .5 * y); go(this.b, this.a, k, 0); go(this.a, this.b, 0, k * y); this.u.tS.value = this.b.texture;
   }
-  render(r, write, read) { this.soften(r, read); this.u.t.value = read.texture; this.u.uPx.value.set(1 / read.width, 1 / read.height); r.setRenderTarget(this.renderToScreen ? null : write); this.quad.render(r); }
+  render(r, write, read) { this.u.tB.value = this.glow.run(r, read); this.u.uB.value = this.glow.strength; this.soften(r, read); this.u.t.value = read.texture; this.u.uPx.value.set(1 / read.width, 1 / read.height); r.setRenderTarget(this.renderToScreen ? null : write); this.quad.render(r); }
 }
 export class Post {
   constructor(q) {
@@ -110,8 +126,7 @@ export class Post {
     this.c = new EffectComposer(G.renderer, rt); this.maxDpr = Math.min(devicePixelRatio || 1, q.dpr); this.scale = 1;
     this.scene = new ScenePass(q); this.c.addPass(this.scene);
     // The scene is linear HDR. Sunlit surfaces stay under about 1.5 and flames, flares, tracers and plumes are 3 to 14, so only those bloom.
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .30, .45, 2.6); this.c.addPass(this.bloom);
-    this.final = new FinalPass(); this.c.addPass(this.final);
+    this.final = new FinalPass(); this.bloom = this.final.glow; this.c.addPass(this.final);
     this.ms = []; this.wait = 2; this.good = 0; this.cap = 1; this.capT = 0; this.tried = false; this.hz = G.hz || 60; this.held = 0; this.fps = 0; this.stuck = 0; this.restN = 15; this.capN = 30;
     this.key = 'wsRes_' + G.qName; try { const s = +localStorage.getItem(this.key); if (s >= .5 && s <= 1) this.scale = s; } catch { /* no storage: start sharp */ } this.resize();
   }
@@ -146,7 +161,7 @@ export class Post {
   }
   set(s) { this.scale = s; this.stale = true; this.wait = .4; if (!this.probe && !this.up) try { localStorage.setItem(this.key, s.toFixed(2)); } catch { /* fine without */ } }
   render(p) {
-    if (this.stale) this.inner(); const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
+    if (this.stale) this.inner(); this.bloom.strength = .13 * SKY.t.bloom; this.bloom.threshold = SKY.t.night ? 1.15 : 2.6; const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
     this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g; this.final.u.uSharp.value = clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1; this.c.render();
   }
   cut() { this.scene.first = true; cutClouds(); }

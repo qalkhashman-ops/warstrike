@@ -21,7 +21,7 @@ const FS = SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT, uK, uSee
     #endif
     float a = smoothstep(.72 - uK * .52, 1.12 - uK * .3, shape * (.38 + n * 1.15)) * uK; vec3 d = normalize(vO); float rim = abs(dot(d, normalize(vN))); a *= mix(.35, 1., smoothstep(0., .5, rim)) * ALPHA; if (a < .004) discard;
     float l = clamp(dot(normalize(vN), WS_SUN) * .5 + .5, 0., 1.), fs = pow(max(dot(d, WS_SUN), 0.), 4.);
-    vec3 c = WS_AMB * 1.5 + .05 + (WS_SUNC * WS_HERE) * .31831 * l * (.25 + n * .8) * .85 + (WS_SUNC * WS_HERE) * .09 * fs; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, .92)); }`;
+    vec3 c = WS_AMB * 1.5 + .05 * (1. - WS_NIGHT * .85) + (WS_SUNC * WS_HERE) * .31831 * l * (.25 + n * .8) * .85 + (WS_SUNC * WS_HERE) * .09 * fs; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, .92)); }`;
 const cache = {};
 function wingSheet(w) { // cambered shell over both wings plus the body between them
   const key = JSON.stringify(w); if (cache[key]) return cache[key]; const NX = 22, NZ = 16, P = [], A = [], I = [], span = w.tip * .97;

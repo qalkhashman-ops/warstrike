@@ -5,22 +5,22 @@ import { AIRCRAFT } from '../aircraft/index.js';
 import { aircraftModel, loadHero } from '../entities/aircraftModels.js';
 import { surfaceAt } from '../world/terrain.js';
 import { MISSIONS } from '../game/missions.js';
-import { WEATHER, WEATHER_IDS, SKY, setWeather, rollWeather } from '../world/weather.js';
+import { WEATHER, WEATHER_IDS, TIME_IDS, SKY, setWeather, rollWeather, rollTime } from '../world/weather.js';
 import { Career, RANKS } from '../game/career.js';
 const $ = id => document.getElementById(id), V = new THREE.Vector3(), CL = { ir: 'HEAT SEEKER', radar: 'RADAR MISSILE', ground: 'AIR TO GROUND' };
 const keep = (k, v) => { try { localStorage[k] = v; } catch { /* storage blocked */ } }, read = k => { try { return localStorage[k]; } catch { return undefined; } };
 /** Hangar: mode, mission, aircraft and loadout, floating over the coast. */
 export class Menu {
   constructor(onDeploy, onQuality) {
-    this.t = 0; this.pos = new THREE.Vector3(-15200, 900, 9800); this.pos.y = Math.max(surfaceAt(this.pos.x, this.pos.z) + 780, 780); this.tab = 'mission'; Career.mode = read('wsMode') === 'sandbox' ? 'sandbox' : 'duty'; this.id = read('wsJet') || 'f15sa'; this.mission = read('wsMission') || 'intercept'; this.tier = +read('wsTier') || 1; this.lo = {}; this.wx = read('wsWeather') || 'random';
+    this.t = 0; this.pos = new THREE.Vector3(-15200, 900, 9800); this.pos.y = Math.max(surfaceAt(this.pos.x, this.pos.z) + 780, 780); this.tab = 'mission'; Career.mode = read('wsMode') === 'sandbox' ? 'sandbox' : 'duty'; this.id = read('wsJet') || 'f15sa'; this.mission = read('wsMission') || 'intercept'; this.tier = +read('wsTier') || 1; this.lo = {}; this.wx = read('wsWeather') || 'random'; this.tod = read('wsTime') || 'random';
     $('deploy').onclick = () => this.go(onDeploy); $('quality').innerHTML = Object.entries(QUALITY).map(([k, q]) => `<button data-q="${k}" class="${G.qName === k ? 'on' : ''}">${q.label}</button>`).join(''); for (const b of $('quality').children) b.onclick = () => onQuality(b.dataset.q);
     $('invert').onclick = () => { G.invert = !G.invert; keep('wsInvert', G.invert ? 1 : 0); this.head(); }; $('credits').onclick = () => { $('creditbox').hidden = false; }; $('creditx').onclick = () => { $('creditbox').hidden = true; };
     for (const b of $('modes').children) b.onclick = () => { G.audio?.click(); Career.mode = b.dataset.mode; keep('wsMode', Career.mode); this.fix(); this.forecast(); this.draw(); }; for (const b of $('tabs').children) b.onclick = () => { G.audio?.click(); this.tab = b.dataset.tab; this.draw(); };
-    $('career').addEventListener('click', e => { const b = e.target.closest('[data-wx]'); if (!b) return; G.audio?.click(); this.wx = b.dataset.wx; keep('wsWeather', this.wx); this.forecast(true); this.head(); });
+    $('career').addEventListener('click', e => { const b = e.target.closest('[data-wx], [data-tod]'); if (!b) return; G.audio?.click(); if (b.dataset.tod) { this.tod = b.dataset.tod; keep('wsTime', this.tod); } else { this.wx = b.dataset.wx; keep('wsWeather', this.wx); } this.forecast(true); this.head(); });
     $('panel').addEventListener('click', e => this.click(e.target.closest('[data-act]'))); this.fix(); this.hero(); this.draw();
   }
   /** Active Duty flies in whatever comes. Sandbox may choose, and shows the choice behind the menu. */
-  forecast(roll) { const id = Career.duty || this.wx === 'random' ? (roll || !this.cast ? this.cast = rollWeather() : this.cast) : this.wx; if (SKY.id !== id || !this.set) { this.set = true; setWeather(id); G.post?.cut(); } }
+  forecast(roll) { const id = Career.duty || this.wx === 'random' ? (roll || !this.cast ? this.cast = rollWeather() : this.cast) : this.wx, tod = Career.duty || this.tod === 'random' ? (roll || !this.castT ? this.castT = rollTime() : this.castT) : this.tod; if (SKY.id !== id || SKY.tod !== tod || !this.set) { this.set = true; setWeather(id, undefined, tod); G.post?.cut(); } }
   /** Nothing stays selected that this mode does not allow. */
   fix() { if (!AIRCRAFT[this.id] || !Career.hasJet(this.id)) { this.id = 'f15sa'; this.hero(); } const m = MISSIONS.find(q => q.id === this.mission); if (!m || (m.sandbox && Career.duty)) this.mission = 'intercept'; this.tier = Math.min(Math.max(1, this.tier), Career.maxTier); }
   /** Weapon ids for the selected jet, one per slot. */
@@ -33,7 +33,7 @@ export class Menu {
   }
   head() {
     $('invert').textContent = `PITCH ${G.invert ? 'INVERTED' : 'NORMAL'}`; for (const b of $('modes').children) { const on = b.dataset.mode === Career.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } for (const b of $('tabs').children) { const on = b.dataset.tab === this.tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } const d = Career.d, r = Career.rank, n = RANKS[r + 1];
-    $('career').innerHTML = Career.duty ? `<b>${Career.rankName}</b><em><u style="transform:scaleX(${Career.rankK})"></u></em><span>${n ? `${d.xp} / ${n[1]} XP` : `${d.xp} XP`}</span><span class="fc">FORECAST <b>${SKY.w.name}</b></span><b class="cr">${d.credits} CR</b>` : `<b>WEATHER</b><div class="wx">${['random', ...WEATHER_IDS].map(k => `<button data-wx="${k}" class="${k === this.wx ? 'on' : ''}" aria-pressed="${k === this.wx}">${{ random: 'RANDOM', clear: 'CLEAR', cloudy: 'OVERCAST', fog: 'FOG', haze: 'HAZE', rain: 'RAIN', storm: 'STORM' }[k]}</button>`).join('')}</div><span class="note">${this.wx === 'random' ? 'Next: ' + SKY.w.name.toLowerCase() : SKY.w.note}</span>`;
+    $('career').innerHTML = Career.duty ? `<b>${Career.rankName}</b><em><u style="transform:scaleX(${Career.rankK})"></u></em><span>${n ? `${d.xp} / ${n[1]} XP` : `${d.xp} XP`}</span><span class="fc">FORECAST <b>${SKY.w.name}, ${SKY.t.name}</b></span><b class="cr">${d.credits} CR</b>` : `<b>WEATHER</b><div class="wx">${['random', ...WEATHER_IDS].map(k => `<button data-wx="${k}" class="${k === this.wx ? 'on' : ''}" aria-pressed="${k === this.wx}">${{ random: 'RANDOM', clear: 'CLEAR', cloudy: 'OVERCAST', fog: 'FOG', haze: 'HAZE', rain: 'RAIN', storm: 'STORM' }[k]}</button>`).join('')}</div><b>TIME</b><div class="wx">${['random', ...TIME_IDS].map(k => `<button data-tod="${k}" class="${k === this.tod ? 'on' : ''}" aria-pressed="${k === this.tod}">${{ random: 'RANDOM', day: 'DAY', gold: 'SUNSET', night: 'NIGHT' }[k]}</button>`).join('')}</div>`;
   }
   draw() {
     this.head(); const p = $('panel'), duty = Career.duty; let h = '';

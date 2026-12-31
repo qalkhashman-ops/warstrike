@@ -44,4 +44,4 @@ export function unitModel(type) {
   { // contact shadow, stretched away from the sun
     shadowM ??= new THREE.MeshBasicMaterial({ color: 0x120d08, transparent: true, opacity: .62, depthWrite: false, alphaMap: shadowTex(), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); const k = new THREE.Mesh(shadowG ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowM), h = type === 'radar' ? 34 : 9; k.scale.set(9 + h * 1.6, 1, 15 + h); k.position.set(h * 1.1, .7, -h * .65); root.add(k); } return { root, turret };
 }
-export { baseMaterials as buildBases };
+export { baseMaterials as buildBases }; export const UNITS = ['sam', 'tel', 'cruise', 'radar'];

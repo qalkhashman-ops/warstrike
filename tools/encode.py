@@ -8,8 +8,11 @@ W=lambda n,im,qq:cv2.imwrite(O+n,im,[cv2.IMWRITE_WEBP_QUALITY,qq]); u8=lambda x:
 W('light.webp',np.hstack([u8(G['vis']),u8(G['ao'])]),82); W('cover.webp',np.hstack([u8(np.clip(F['sdf']/64,-1,1)*.5+.5),u8(G['wood'])]),86); W('cover2.webp',np.hstack([u8(dn(G['con'])),u8(np.sqrt(np.clip(dn(F['wdep']),0,60)/60))]),84)
 def calm(im,k=.80):  # summer green, not poster green
     im=im.astype(np.float32); l=(im@np.array([.3,.59,.11],np.float32))[...,None]; im=(l+(im-l)*k)*np.array([1.0,.985,.97],np.float32); return np.clip(im,0,255).astype(np.uint8)
-S_=np.load('sat2.npy'); S_=np.concatenate([calm(S_[i:i+512]) for i in range(0,4096,512)]); W('sat.webp',S_[...,::-1],84); A=np.load('atlas.npy'); A[...,:3]=np.concatenate([calm(A[i:i+512,:,:3],.84) for i in range(0,4096,512)]); W('atlas.webp',A[...,2::-1],84); W('shade.webp',A[...,3],78)
-for f in('buildings.bin','trees.bin','world.json','cloud3.bin'): shutil.copy(f,O+f)
+import etc
+S_=np.load('sat2.npy'); S_=np.concatenate([calm(S_[i:i+512]) for i in range(0,len(S_),512)]); BC='/home/claude/bc/'; os.makedirs(BC,exist_ok=True); etc.pack(S_,O+'sat.etc'); etc.pack(S_,BC+'sat.bc1','bc1'); W('sat.webp',cv2.resize(S_,(4096,4096),interpolation=cv2.INTER_AREA)[...,::-1],82); del S_
+A=np.load('atlas.npy'); C_=np.concatenate([calm(A[i:i+512,:,:3],.84) for i in range(0,len(A),512)]); etc.pack(C_,O+'atlas.etc'); etc.pack(C_,BC+'atlas.bc1','bc1'); W('atlas.webp',cv2.resize(C_,(4096,4096),interpolation=cv2.INTER_AREA)[...,::-1],82); W('shade.webp',cv2.resize(A[...,3],(4096,4096),interpolation=cv2.INTER_AREA),80); del A,C_
+cv2.imwrite(O+'street.webp',np.load('street.npy')[...,[2,1,0,3]],[cv2.IMWRITE_WEBP_QUALITY,101])
+for f in('buildings.bin','trees.bin','world.json','cloud3.bin','lamps.bin','paths.bin'): shutil.copy(f,O+f)
 open(O+'sky.bin','wb').write(open('sky_clear.bin','rb').read()+open('sky_haze.bin','rb').read()); json.dump(dict(w=64,h=96,clear=json.load(open('sky_clear.json')),haze=json.load(open('sky_haze.json'))),open(O+'sky.json','w'))
 # close-up ground detail: tangent-space normal in RG, brightness in B. Seamless.
 def fb(n,c,s,o,ridge=False):
@@ -34,7 +37,7 @@ tuft=cell(n,44,9)[...,0]; tuft2=cell(n,90,19)[...,0]; grass=np.clip(1-tuft/9,0,1
 cr=cell(n,26,29); crown=np.sqrt(np.clip(1-(cr[...,0]/13.5)**2,0,1)); canopy=crown*2.6+fb(n,70,33,3)*.22*crown+fb(n,5,35,3)*.25
 for nm,H,k in(('rock',rock,5.6),('grass',grass,2.6),('canopy',canopy,4.2)):
     gy,gx=np.gradient(np.pad(H,1,mode='wrap')); gx,gy=gx[1:-1,1:-1]*k,gy[1:-1,1:-1]*k; l=np.sqrt(gx*gx+gy*gy+1); lum=(g(H,1)-g(H,14)); lum=.5+lum/lum.std()*.15; im=np.dstack([-gx/l*.5+.5,-gy/l*.5+.5,np.clip(lum,0,1)])*255; cv2.imwrite(f'/tmp/{nm}.png',im[...,::-1].astype(np.uint8))
-A1,A2=np.load('puffA.npy'),np.load('puffB.npy'); cv2.imwrite('/tmp/puff1.png',A1[...,2::-1]); cv2.imwrite('/tmp/puff2.png',np.dstack([A2[...,2],A1[...,3],A2[...,0]])); T_=np.load('trees.npy'); cv2.imwrite(O+'trees.webp',T_[...,[2,1,0,3]],[cv2.IMWRITE_WEBP_QUALITY,90]); cv2.imwrite('/tmp/boom.png',np.load('boom.npy')[...,::-1])
+A1,A2=np.load('puffA.npy'),np.load('puffB.npy'); cv2.imwrite('/tmp/puff1.png',A1[...,2::-1]); cv2.imwrite('/tmp/puff2.png',np.dstack([A2[...,2],A1[...,3],A2[...,0]])); T_=np.load('trees.npy'); cv2.imwrite(O+'trees.webp',T_[...,[2,1,0,3]],[cv2.IMWRITE_WEBP_QUALITY,90]); cv2.imwrite(O+'trees2.webp',np.load('treesC.npy')[...,::-1],[cv2.IMWRITE_WEBP_QUALITY,86]); cv2.imwrite('/tmp/boom.png',np.load('boom.npy')[...,::-1])
 open('/tmp/e.mjs','w').write("import {createRequire} from 'module';import {execSync} from 'child_process';const r=createRequire(execSync('npm root -g').toString().trim()+'/x.js');const s=r('sharp');for(const [n,q] of [['rock',88],['grass',88],['canopy',88],['puff1',84],['puff2',86],['boom',88]])await s('/tmp/'+n+'.png').jpeg({quality:q,chromaSubsampling:'4:4:4',mozjpeg:true}).toFile('"+O+"'+n+'.jpg');"); subprocess.run(['node','/tmp/e.mjs'],check=True)
 os.path.exists(O+'sand.jpg') and os.remove(O+'sand.jpg')
 for f in sorted(os.listdir(O)): print(f,os.path.getsize(O+f)//1024,'KB')

@@ -46,7 +46,7 @@ export class Trails {
         float a = vC.a * body * smoothstep(.12, .75, n + body * .35 - vK * .22) * mix(1., smoothstep(10., 75., length(vO)), vNr); if (a < .004) discard;
         vec3 vd = normalize(vO), up = normalize(cross(vS, vd)); vec3 nrm = normalize(vS * y - vd * sqrt(max(1. - y * y, 0.)) + up * (n2 - .5) * 1.3 + vS * (n3 - .5) * .9);
         float l = clamp(dot(nrm, WS_SUN) * .5 + .5, 0., 1.), fs = pow(max(dot(vd, WS_SUN), 0.), 5.);
-        vec3 c = vC.rgb * (WS_AMB * 1.5 + .05 + (WS_SUNC * WS_HERE) * .31831 * l * l * (.4 + n * .75) * .9 + (WS_SUNC * WS_HERE) * .10 * fs * (1. - body * .5));
+        vec3 c = vC.rgb * (WS_AMB * 1.5 + .05 * (1. - WS_NIGHT * .85) + (WS_SUNC * WS_HERE) * .31831 * l * l * (.4 + n * .75) * .9 + (WS_SUNC * WS_HERE) * .10 * fs * (1. - body * .5));
         c += vec3(7., 2.9, .8) * vHot * body; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, 1.)); }`,
     });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; G.scene.add(mesh); this.dirty = false;

@@ -13,6 +13,16 @@ async function picture(u, { max = 4096, srgb = false, wrap = THREE.ClampToEdgeWr
   const t = new THREE.Texture(b); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.wrapS = t.wrapT = wrap; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (red) { t.format = THREE.RedFormat; t.unpackAlignment = 1; }
   t.needsUpdate = true; t.onUpdate = () => { b.close?.(); t.onUpdate = null; }; return t;
 }
+/** The big ground pictures, squeezed into the graphics chip's own format: four times the pixels for half the memory. Machines that cannot read either format get a smaller ordinary picture. */
+async function packed(name, o) {
+  const X = G.renderer.extensions, etc = X.has('WEBGL_compressed_texture_etc'), bc = !etc && X.has('WEBGL_compressed_texture_s3tc_srgb'); if (!etc && !bc) return picture(name + '.webp', o);
+  try {
+    const raw = await get(name + (etc ? '.etc' : '.bc1'), 'arrayBuffer'), s = new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))), b = await s.arrayBuffer(), d = new DataView(b), w = d.getUint32(4, true), h = d.getUint32(8, true), n = d.getUint32(12, true), M = [];
+    for (let i = 0, p = 16; i < n; i++) { const W_ = Math.max(1, w >> i), H_ = Math.max(1, h >> i), l = Math.ceil(W_ / 4) * Math.ceil(H_ / 4) * 8; if (W_ <= (o.max || 16384)) M.push({ data: new Uint8Array(b, p, l), width: W_, height: H_ }); p += l; }
+    const t = new THREE.CompressedTexture(M, M[0].width, M[0].height, etc ? THREE.RGB_ETC2_Format : THREE.RGB_S3TC_DXT1_Format, THREE.UnsignedByteType, THREE.UVMapping, o.wrap || THREE.ClampToEdgeWrapping, o.wrap || THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, o.aniso || 4, THREE.SRGBColorSpace);
+    t.needsUpdate = true; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; return t;
+  } catch (e) { console.info('no packed', name, e.message); return picture(name + '.webp', o); }
+}
 export const loadPicture = picture;
 async function heights() {
   const raw = await get('height.bin', 'arrayBuffer'), s = new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))), b = new Uint8Array(await s.arrayBuffer()), K = N * N, H = W.H = new Float32Array(K), a = new Int32Array(N); let p = new Int32Array(N);
@@ -34,11 +44,12 @@ async function ground() {
   const h = W.tex.height = new THREE.DataTexture(H, N, N, THREE.RedFormat, THREE.FloatType); h.minFilter = h.magFilter = THREE.NearestFilter; h.needsUpdate = true;
 }
 export async function loadWorld(q, onProgress) {
-  let done = 0; const T = W.tex, tick = p => p.then(v => { onProgress?.(++done / 14); return v; }), rep = THREE.RepeatWrapping, sm = q.lite ? 2048 : 4096;
+  let done = 0; const T = W.tex, tick = p => p.then(v => { onProgress?.(++done / 18); return v; }), rep = THREE.RepeatWrapping, sm = q.lite ? 2048 : 4096;
   const [meta, , bld, trees] = await Promise.all([tick(get('world.json', 'json')), tick(heights()), tick(get('buildings.bin', 'arrayBuffer')), tick(get('trees.bin', 'arrayBuffer')),
-    tick(picture('sat.webp', { max: sm, srgb: true, wrap: THREE.MirroredRepeatWrapping, aniso: 8 })).then(t => { T.sat = t; }), tick(picture('atlas.webp', { max: sm, srgb: true, aniso: 8 })).then(t => { T.atlas = t; }), tick(picture('shade.webp', { max: sm, red: true })).then(t => { T.shade = t; }),
-    tick(picture('rock.jpg', { wrap: rep })).then(t => { T.rock = t; }), tick(picture('grass.jpg', { wrap: rep })).then(t => { T.grass = t; }), tick(picture('canopy.jpg', { wrap: rep })).then(t => { T.canopy = t; }), tick(picture('trees.webp', { max: q.lite ? 1024 : 2048 })).then(t => { T.trees = t; }),
-    tick(picture('puff1.jpg', { max: q.lite ? 1024 : 2048 })).then(t => { T.puff1 = t; }), tick(picture('puff2.jpg', { max: q.lite ? 1024 : 2048 })).then(t => { T.puff2 = t; }), tick(picture('boom.jpg')).then(t => { T.boom = t; })]);
+    tick(packed('sat', { max: sm * 2, srgb: true, wrap: THREE.MirroredRepeatWrapping, aniso: 8 })).then(t => { T.sat = t; }), tick(packed('atlas', { max: sm * 2, srgb: true, aniso: 8 })).then(t => { T.atlas = t; }), tick(picture('shade.webp', { max: sm, red: true })).then(t => { T.shade = t; }),
+    tick(picture('rock.jpg', { wrap: rep })).then(t => { T.rock = t; }), tick(picture('grass.jpg', { wrap: rep })).then(t => { T.grass = t; }), tick(picture('canopy.jpg', { wrap: rep })).then(t => { T.canopy = t; }), tick(picture('trees.webp', { max: q.lite ? 1280 : 2560 })).then(t => { T.trees = t; }), tick(picture('trees2.webp', { max: q.lite ? 1280 : 2560 })).then(t => { T.trees2 = t; }),
+    tick(picture('puff1.jpg', { max: q.lite ? 1024 : 2048 })).then(t => { T.puff1 = t; }), tick(picture('puff2.jpg', { max: q.lite ? 1024 : 2048 })).then(t => { T.puff2 = t; }), tick(picture('boom.jpg')).then(t => { T.boom = t; }),
+    tick(picture('street.webp', { max: 2048 })).then(t => { T.street = t; }), tick(get('lamps.bin', 'arrayBuffer')).then(b => { W.lamps = b; }), tick(get('paths.bin', 'arrayBuffer')).then(b => { W.paths = b; })]);
   Object.assign(W, { sites: meta.sites, pads: meta.pads, targets: meta.targets, roads: meta.roads, groups: meta.groups, buildings: bld, trees }); for (const s of W.sites) { s.ca = Math.cos(s.ang); s.sa = Math.sin(s.ang); } await ground(); G.W = W;
 }
 /** Site-local (u along the runway or main street, v across) to world. */

@@ -33,7 +33,7 @@ export class Player {
     else if (a.drag) { if (!this.dragging) read(); this.off.x += a.dx * k * 1.5; this.off.y -= a.dy * k * 1.5 * inv; place(); }
     else if (a.mx || a.my) { read(); this.off.x += a.mx * k * .9; this.off.y -= a.my * k * .9 * inv; place(); }
     else if (p.special?.dir) read(); // the circle waits where you were going
-    else { const an = this.aim.angleTo(p.fwd), t = G.input?.touch, max = t ? LET_GO : .95; if (an > max) this.aim.lerp(p.fwd, (1 - max / an) * (t ? damp(11, dt) : 1)).normalize(); read(); }
+    else { const an = this.aim.angleTo(p.fwd), t = G.input?.touch, max = t ? LET_GO : .95; if (an > max) this.aim.lerp(p.fwd, (1 - max / an) * (t ? damp(17, dt) : 1)).normalize(); read(); }
     this.dragging = a.drag; const cobra = p.special?.id === 'cobra', manual = a.pitch || a.roll;
     if (manual) { c.over = a.pitch > .5 ? 1 : 0; c.pitch += (a.pitch - c.pitch) * damp(10, dt); c.roll += (a.roll - c.roll) * damp(10, dt); if (!cobra) this.aim.lerp(p.fwd, damp(9, dt)).normalize(); } else steer(p, this.aim, 1.12); if (a.yaw) c.yaw = a.yaw; else if (manual) c.yaw = 0;
   }
