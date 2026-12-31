@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#050b12">
+<meta name="description" content="WARSTRIKE: a modern air and missile combat game that runs in the browser.">
+<title>WARSTRIKE</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23071019'/%3E%3Cpath d='M16 4l3 11 9 7-9-1-3 6-3-6-9 1 9-7z' fill='%2354f0c6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="loading">
+<canvas id="view"></canvas>
+<canvas id="hud"></canvas>
+
+<div id="load"><h1>WARSTRIKE</h1><div class="track"><u id="loadb"></u></div><p id="loadt">LOADING ENGINE</p></div>
+
+<main id="menu">
+  <header><h1>WARSTRIKE</h1><div id="opts"><div id="quality" role="group" aria-label="Graphics quality"></div><button id="invert"></button><button id="credits">CREDITS</button></div></header>
+  <section id="bottom">
+    <div id="loadout" class="glass"></div>
+    <div id="cards"></div>
+    <div id="launch"><button id="deploy">DEPLOY</button>
+      <p class="keys">MOUSE aim &nbsp; LMB cannon &nbsp; SPACE / RMB fire &nbsp; 1-4 or wheel weapon &nbsp; T target &nbsp; F flares &nbsp; Q special<br>UP / DOWN throttle &nbsp; SHIFT afterburner &nbsp; X brake &nbsp; WASD direct control &nbsp; LEFT / RIGHT yaw &nbsp; V view &nbsp; C look back &nbsp; ESC pause</p></div>
+  </section>
+</main>
+
+<div id="ui">
+  <div id="status" class="glass">
+    <div class="st"><span>HULL</span><em><u id="hpb"></u></em><b id="hpv">100%</b></div>
+    <div class="st"><span>CITY</span><em class="bl"><u id="cityb"></u></em><b id="cityv">100%</b></div>
+    <div class="st"><span>ENEMY</span><em class="rd"><u id="enemyb"></u></em><b id="enemyv">100%</b></div>
+    <div class="sc"><span id="score">00000</span><span>KILLS <b id="kills">0</b></span></div>
+  </div>
+  <div id="feed" aria-live="polite"></div>
+  <canvas id="radar" title="Change range"></canvas>
+  <div id="weapons" class="glass"></div>
+</div>
+
+<div id="touch">
+  <div id="thr" role="slider" aria-label="Throttle" aria-orientation="vertical"><i></i><b id="thrk"></b></div>
+  <div id="stick"><div id="stickbase"><div id="knob"></div></div></div>
+  <div id="pads">
+    <button data-btn="gun" class="big">GUN</button><button data-btn="fire" class="big fire">FIRE</button><button data-btn="flare">FLARE</button><button data-btn="target">TGT</button><button data-btn="weapon">WPN</button><button data-btn="ability" class="spec">SPEC</button><button data-btn="boost">BOOST</button><button data-btn="brake">BRAKE</button>
+  </div>
+  <button data-btn="pause" id="tpause" aria-label="Pause">II</button><button data-btn="view" id="tview">VIEW</button>
+</div>
+
+<div id="pause" class="modal" hidden><div class="glass"><h2>PAUSED</h2><button id="resume">RESUME</button><button id="quit" class="alt">HANGAR</button></div></div>
+<div id="down" class="modal" hidden><div class="glass"><h2 id="downt">AIRCRAFT LOST</h2><p id="downs"></p><button id="again">REDEPLOY</button><button id="change" class="alt">CHANGE AIRCRAFT</button></div></div>
+<div id="creditbox" class="modal" hidden><div class="glass"><h2>CREDITS</h2><p class="cr">Aircraft models from Sketchfab, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+Modified: reduced, repacked, landing gear removed.
+
+<a href="https://sketchfab.com/3d-models/f22-raptor-free-2a64abf0866a405c865466c7642ca689" target="_blank" rel="noopener">F22 Raptor FREE</a> by NLM
+<a href="https://sketchfab.com/3d-models/su57-469b7d36d6254c30b96d78563a054977" target="_blank" rel="noopener">su57</a> by Collaro_Show
+<a href="https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4" target="_blank" rel="noopener">F-35A Lightning II</a> by shangus930
+<a href="https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade" target="_blank" rel="noopener">A10 Thunderbolt II</a> by blarg</p><button id="creditx">CLOSE</button></div></div>
+<noscript>WARSTRIKE needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

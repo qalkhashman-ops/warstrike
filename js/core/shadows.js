@@ -1,0 +1,32 @@
+import * as THREE from 'three';
+import { CSM } from 'three/addons/csm/CSM.js';
+import { G, U } from './state.js';
+import { SUN } from './sky.js';
+// Cascaded shadow maps. The sun is one light per cascade, so EVERY lit material has to go through lit().
+const FAR = 7000; let csm = null, lastFov = 0, lastAspect = 0;
+export function buildShadows(q) {
+  G.renderer.shadowMap.enabled = true; G.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const far = q.splits.at(-1);
+  csm = new CSM({
+    camera: G.camera, parent: G.scene, cascades: q.splits.length, maxFar: far, mode: 'custom', customSplitsCallback: (n, near, f, out) => q.splits.forEach(d => out.push(d / far)),
+    shadowMapSize: q.shadow, shadowBias: -.0001, lightDirection: SUN.clone().negate(), lightIntensity: 4.1, lightNear: 1, lightFar: FAR, lightMargin: 1500,
+  });
+  csm.fade = q.splits.length > 1;
+  G.scene.add(new THREE.HemisphereLight(0x4a6b94, 0x2a241f, 2.7)); // cool sky bounce against the warm key
+  for (const l of csm.lights) { l.color.set(0xffd2a6); l.shadow.radius = 2; }
+}
+/** Bias follows the size of a shadow texel in each cascade: big enough to kill acne, small enough that nothing floats. */
+function fitBias() { for (const l of csm.lights) { const c = l.shadow.camera, texel = (c.right - c.left) / l.shadow.mapSize.x; l.shadow.normalBias = texel * 1.6; l.shadow.bias = -texel * .9 / FAR; } }
+/** Register a lit material. `extra(shader)` may patch GLSL; `key` must be unique per patch. */
+export function lit(mat, key = '', extra = null) {
+  csm.setupMaterial(mat);
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => { base.call(mat, s, r); s.uniforms.uT = U.time; if (extra) extra(s); };
+  mat.customProgramCacheKey = () => 'ws:' + key;
+  return mat;
+}
+export function updateShadows() {
+  const c = G.camera;
+  if (Math.abs(c.fov - lastFov) > .8 || c.aspect !== lastAspect) { lastFov = c.fov; lastAspect = c.aspect; csm.updateFrustums(); fitBias(); }
+  csm.update();
+}
