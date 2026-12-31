@@ -3,7 +3,6 @@ package com.warstrike.game;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.res.AssetFileDescriptor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -162,11 +161,6 @@ public class MainActivity extends Activity {
             h.put("Cache-Control", "no-cache");
             try {
                 String type = mime(path);
-                if (path.endsWith(".glb")) { // stored uncompressed, so its size is known and the loading bar works
-                    AssetFileDescriptor f = getAssets().openFd("www" + path);
-                    h.put("Content-Length", Long.toString(f.getLength()));
-                    return new WebResourceResponse(type, null, 200, "OK", h, f.createInputStream());
-                }
                 boolean text = type.startsWith("text/") || type.endsWith("json");
                 return new WebResourceResponse(type, text ? "utf-8" : null, 200, "OK", h, getAssets().open("www" + path));
             } catch (IOException e) {

@@ -15,10 +15,10 @@ async function picture(u, { max = 4096, srgb = false, wrap = THREE.ClampToEdgeWr
 }
 /** The big ground pictures, squeezed into the graphics chip's own format: four times the pixels for half the memory. Machines that cannot read either format get a smaller ordinary picture. */
 export async function packed(name, o) {
-  const X = G.renderer.extensions, etc = X.has('WEBGL_compressed_texture_etc'), bc = !etc && X.has('WEBGL_compressed_texture_s3tc_srgb') && !name.includes('/'); if (!etc && !bc) return picture(name + '.webp', o);
+  const X = G.renderer.extensions, etc = X.has('WEBGL_compressed_texture_etc'), bc = !etc && X.has('WEBGL_compressed_texture_s3tc_srgb') && !name.includes('/'); if (G.debug && !W.chip) console.info('CHIP', W.chip = etc ? 'etc2' : bc ? 'bc1' : 'plain'); if (!etc && !bc) return picture(name + '.webp', o);
   try {
     const raw = await get(name + (etc ? '.etc' : '.bc1'), 'arrayBuffer'), s = new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))), b = await s.arrayBuffer(), d = new DataView(b), w = d.getUint32(4, true), h = d.getUint32(8, true), n = d.getUint32(12, true), M = [];
-    for (let i = 0, p = 16; i < n; i++) { const W_ = Math.max(1, w >> i), H_ = Math.max(1, h >> i), l = Math.ceil(W_ / 4) * Math.ceil(H_ / 4) * 8; if (W_ <= (o.max || 16384)) M.push({ data: new Uint8Array(b, p, l), width: W_, height: H_ }); p += l; }
+    for (let i = 0, p = 16; i < n; i++) { const W_ = Math.max(1, w >> i), H_ = Math.max(1, h >> i), l = Math.ceil(W_ / 4) * Math.ceil(H_ / 4) * 8; if (W_ <= (o.max || 16384)) { if (d.getUint8(3) !== 50) { M.push({ data: new Uint8Array(b, p, l), width: W_, height: H_ }); p += l; continue; } const k = l >> 3, a = new Uint32Array(b, p, k * 2), q = new Uint32Array(k * 2); for (let j = 0, e = 0; j < k; j++) { q[e++] = a[j]; q[e++] = a[k + j]; } M.push({ data: new Uint8Array(q.buffer), width: W_, height: H_ }); } p += l; } // stored as all colours, then all patterns, because that packs smaller
     const t = new THREE.CompressedTexture(M, M[0].width, M[0].height, etc ? THREE.RGB_ETC2_Format : THREE.RGB_S3TC_DXT1_Format, THREE.UnsignedByteType, THREE.UVMapping, o.wrap || THREE.ClampToEdgeWrapping, o.wrap || THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, o.aniso || 4, o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace);
     t.needsUpdate = true; t.onUpdate = () => { for (const m of t.mipmaps) m.data = null; t.onUpdate = null; }; return t;
   } catch (e) { console.info('no packed', name, e.message); return picture(name + '.webp', o); }

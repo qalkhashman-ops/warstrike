@@ -96,7 +96,8 @@ def pack(im,path,kind='etc'):
         parts.append((etc1(a,TB) if kind=='etc' else bc1(a)).tobytes()); n+=1
         if max(lin.shape[:2])==1: break
         lin=cv2.resize(lin,(max(1,lin.shape[1]//2),max(1,lin.shape[0]//2)),interpolation=cv2.INTER_AREA)
-    open(path,'wb').write(gzip.compress(struct.pack('<4sIII',b'WTEX',W,H,n)+b''.join(parts),6)); return parts[0]
+    halves=[h for p in parts for a in [np.frombuffer(p,np.uint8).reshape(-1,8)] for h in (a[:,:4].tobytes(),a[:,4:].tobytes())]   # colours first, then patterns: packs a tenth smaller
+    open(path,'wb').write(gzip.compress(struct.pack('<4sIII',b'WTX2',W,H,n)+b''.join(halves),9,mtime=0)); return parts[0]
 if __name__=='__main__':
     import time
     im=np.load('sat8.npy')[3000:4024,1500:2524]; t=time.time(); b=etc1(im,TB); print('encode s per 1024^2',round(time.time()-t,2)); t=time.time(); etc1(im,TB); print(round(time.time()-t,2)); d=unetc(b,1024,1024); print('error rms',np.sqrt(((d.astype(float)-im)**2).mean()).round(2)); cv2.imwrite('/tmp/etc.png',np.hstack([cv2.resize(im[200:500,200:500],(900,900),interpolation=cv2.INTER_NEAREST),cv2.resize(d[200:500,200:500],(900,900),interpolation=cv2.INTER_NEAREST)])[...,::-1])
