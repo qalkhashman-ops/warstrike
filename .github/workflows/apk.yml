@@ -43,7 +43,8 @@ jobs:
           profile: pixel_6
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # ANGLE on software Vulkan. The emulator's older 'swiftshader' GL crashes at random on this game's post-processing.
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           script: bash android/smoke-test.sh
       - if: always()
         uses: actions/upload-artifact@v4
