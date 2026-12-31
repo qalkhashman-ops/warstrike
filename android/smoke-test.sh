@@ -15,9 +15,17 @@ wait_for "READY" 60 || fail "never finished loading"
 wait_for "FRAME menu .*light=([4-9]|[1-9][0-9]|1[0-9][0-9]|2[0-3][0-9]) gl=0" 40 || fail "the hangar scene is not being drawn"
 shot menu
 unblock() { $A shell dumpsys window | grep -q "Not Responding" && $A shell input tap 537 333; } # another app's "not responding" pop-up: press Wait
-for _ in 1 2 3 4; do unblock; $A shell input tap 845 238; wait_for "MODE play" 6 && break; done; grep -q "MODE play" shots/log.txt || fail "DEPLOY did not start the game"
+tap_until() { for _ in 1 2 3 4; do unblock; $A shell input tap "$1" "$2"; wait_for "$3" 8 && return 0; done; return 1; }
+count() { grep -cE "$1" shots/log.txt; }
+# first from the runway: standing there with the engine idling
+tap_until 841 388 "MODE play" || fail "FLY did not start the game"
+wait_for "FRAME play .*light=([4-9]|[1-9][0-9]|1[0-9][0-9]|2[0-3][0-9]) gl=0 speed=0 .*alive=true" 40 || fail "not standing on the runway"
+sleep 20; shot runway
+$A shell input keyevent KEYCODE_BACK; wait_for "MODE pause" 14 || fail "Back did not pause"; sleep 4; shot pause
+$A shell input keyevent KEYCODE_BACK; sleep 12; n=$(count "MODE menu"); [ "$n" -ge 2 ] || { sleep 20; n=$(count "MODE menu"); }; [ "$n" -ge 2 ] || fail "Back did not return to the hangar"
+# then in the air
+sleep 6; unblock; $A shell input tap 686 398; sleep 10; $A shell input tap 841 388; for _ in $(seq 1 24); do [ "$(count 'MODE play')" -ge 2 ] && break; sleep 5; done; [ "$(count 'MODE play')" -ge 2 ] || fail "second start failed"
 wait_for "FRAME play .*light=([4-9]|[1-9][0-9]|1[0-9][0-9]|2[0-3][0-9]) gl=0 speed=[1-9][0-9]+ .*alive=true" 40 || fail "not flying"
 sleep 25; shot flying
-$A shell input keyevent KEYCODE_BACK; wait_for "MODE pause" 12 || fail "Back did not pause"; sleep 4; shot back-pauses
 $A shell pidof com.warstrike.game || fail "the app died"; grep -E "ERROR|FATAL|ANR in" shots/log.txt | grep -v chromium && fail "errors in the log"
 grep -E "READY|MODE|FRAME" shots/log.txt | tail -40; echo "PASS"

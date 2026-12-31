@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { S } from '../core/settings.js';
 import { G, U, clamp, rng } from '../core/state.js';
 import { SKY_GLSL, SKYU, WX } from '../core/sky.js';
 import { W } from './data.js';
@@ -55,9 +56,9 @@ export function buildTraffic(q) {
 const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere();
 export function updateTraffic(h) {
   if (!cars) return; const c = G.camera, p = c.position, t = U.time.value, night = SKY.t.night, dusk = SKY.tod === 'gold' ? .75 : 0, dark = Math.max(night, dusk, SKY.w.ov > .9 ? .6 : 0, SKY.id === 'fog' ? .5 : 0), px = h / (2 * Math.tan(c.fov * .00873)); fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
-  for (const m of [lights, lamps]) m.material.uniforms.uP.value.set(px, clamp(h / 640, 1.15, 2.6), dark, night ? 1 : .55); lights.visible = dark > .1; lights.material.uniforms.uP.value.w = dark;
+  for (const m of [lights, lamps]) m.material.uniforms.uP.value.set(px, clamp(h / 640, 1.15, 2.6), dark, night ? 1 : .55); lights.visible = dark > .1 && S.traffic; lights.material.uniforms.uP.value.w = dark;
   let n = 0; const A = body.a.array, B = body.b.array, low = p.y - Math.max(0, surfaceAt(p.x, p.z)) < NEAR;
-  if (low) for (const a of paths) {
+  if (low && S.traffic) for (const a of paths) {
     if (p.distanceTo(a.c) - a.r > NEAR) continue; sp.center.copy(a.c); sp.radius = a.r + 10; if (!fr.intersectsSphere(sp)) continue;
     for (const e of a.cars) { let s = (e.s + e.v * t) % a.len; if (s < 0) s += a.len; const u = s / a.len * (K - 1), k = u | 0, f = u - k, k1 = Math.min(k + 1, K - 1), x = a.x[k] + (a.x[k1] - a.x[k]) * f, z = a.z[k] + (a.z[k1] - a.z[k]) * f; const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > NEAR * NEAR || n >= MAXN) continue; let tx = a.x[k1] - a.x[k], tz = a.z[k1] - a.z[k]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; const X = x - tz * e.l, Z = z + tx * e.l, y = a.y[k] + (a.y[k1] - a.y[k]) * f; V.set(X, y, Z); if (!fr.containsPoint(V)) continue; const dir = Math.sign(e.v); A[n * 4] = X; A[n * 4 + 1] = y + .05; A[n * 4 + 2] = Z; A[n * 4 + 3] = Math.atan2(tx * dir, -tz * dir); B[n * 2] = e.c + e.t * 10; n++; }
   }

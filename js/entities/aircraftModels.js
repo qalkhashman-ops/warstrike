@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildGear, gearPlan } from './gear.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, U, clamp } from '../core/state.js';
@@ -98,12 +99,11 @@ function flames(b, exits, noAB) {
   return { list, set(heat) { const h = clamp((heat - .55) / .45, 0, 1); u.k.value = h; u.uLen.value = 1.2 + h * 6.4; uc.uLen.value = .8 + h * 5.6; md.color.setRGB(.05 + heat * .55 + h * 4.2, .02 + heat * .16 + h * 2, .01 + heat * .04 + h * .9); } };
 }
 let tears = 0;
-/** Landing gear, lift-fan door and the shaft of moving air under it. Only the STOVL jet has these. */
+/** The door over the lift fan. Only the STOVL jet has one. */
 function hoverKit(v) {
-  const root = new THREE.Group(), leg = new THREE.Group(), grey = mats.gear ??= lit(new THREE.MeshStandardMaterial({ color: 0xaab0b2, roughness: .55, metalness: .3 }), 'plain'), black = mats.tyre ??= lit(new THREE.MeshStandardMaterial({ color: 0x141516, roughness: .9 }), 'plain'); const put = (g, m, x, y, z, o = leg) => { const k = new THREE.Mesh(g, m); k.position.set(x, y, z); k.castShadow = true; o.add(k); return k; };
-  for (const [x, z, r] of v.gear) { put(new THREE.CylinderGeometry(.075, .095, v.leg, 10), grey, x, v.belly - v.leg / 2 + .15, z); const w = new THREE.CylinderGeometry(r, r, .24, 18); w.rotateZ(Math.PI / 2); put(w, black, x, v.belly - v.leg + r * .4, z); } root.add(leg);
-  const hinge = new THREE.Group(); hinge.position.set(0, v.fan[1], v.fan[2] + .75); const door = put(new THREE.BoxGeometry(1.15, .06, 1.5), grey, 0, 0, -.75, hinge); door.material = mats.fan ??= lit(new THREE.MeshStandardMaterial({ color: 0x6c7276, roughness: .7, metalness: .1 }), 'plain'); root.add(hinge); const well = put(new THREE.CylinderGeometry(.55, .55, .05, 24), black, 0, v.fan[1] - .02, v.fan[2], root);
-  return { root, set(h) { root.visible = h > .02; if (!root.visible) return; leg.position.y = (1 - Math.min(1, h * 1.4)) * v.leg * .9; hinge.rotation.x = Math.min(1, h * 1.6) * 1.15; well.visible = h > .1; } };
+  const root = new THREE.Group(), black = mats.tyre ??= lit(new THREE.MeshStandardMaterial({ color: 0x141516, roughness: .9 }), 'plain'); const put = (g, m, x, y, z, o = root) => { const k = new THREE.Mesh(g, m); k.position.set(x, y, z); k.castShadow = true; o.add(k); return k; };
+  const hinge = new THREE.Group(); hinge.position.set(0, v.fan[1], v.fan[2] + .75); const door = put(new THREE.BoxGeometry(1.15, .06, 1.5), black, 0, 0, -.75, hinge); door.material = mats.fan ??= lit(new THREE.MeshStandardMaterial({ color: 0x6c7276, roughness: .7, metalness: .1 }), 'plain'); root.add(hinge); const well = put(new THREE.CylinderGeometry(.55, .55, .05, 24), black, 0, v.fan[1] - .02, v.fan[2], root);
+  return { root, set(h) { root.visible = h > .02; if (!root.visible) return; hinge.rotation.x = Math.min(1, h * 1.6) * 1.15; well.visible = h > .1; } };
 }
 const Q = new THREE.Quaternion(), QY = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), XA = new THREE.Vector3(1, 0, 0);
 /** hero: the jet the camera follows. It gets burner light on its tail and never drops to the distant model. */
@@ -118,7 +118,12 @@ export function aircraftModel(id, team = 0, hero = false) {
   const fl = flames(L.c.burner, L.exits, L.c.noAB); fl.list.forEach(f => root.add(f));
   const lamp = new THREE.SphereGeometry(.075, 8, 6); L.tips.forEach(t => { const l = new THREE.Mesh(lamp, new THREE.MeshBasicMaterial({ color: t.x > 0 ? new THREE.Color(.15, 2.6, .7) : new THREE.Color(3, .16, .1) })); l.position.copy(t); near.add(l); });
   const s = WORLD.visScale, up = a => a.map(v => v.clone().multiplyScalar(s)), tv = hero ? 1 : 1; root.scale.setScalar(s); let flap = 0, tvp = 0, tvy = 0;
+  let wheels = null; const plan = L.c.gear ? gearPlan(id, L.c, L.parts.filter(p => p.name !== 'lod1')) : null;
   return {
+    /** From the model's origin down to the tyres. */
+    feet: plan ? plan.foot * s : 0,
+    /** Landing gear, 0 up to 1 down. Built the first time a jet needs it. */
+    gear(k, night = 0) { if (!plan || (k <= 0 && !wheels)) return; (wheels ??= buildGear(id, L.c, L.parts, near)).set(k, night); }, spin(m) { wheels?.roll(m / s); },
     root, far, near, wing: L.c.wing, tips: up(L.tips), lex: up(L.lex), exits: up(L.exits), gun: new THREE.Vector3(...L.c.gun).multiplyScalar(s), length: L.c.length * s,
     /** Tears off the wing on one side (-1 left, 1 right). Returns the loose wing as an object of its own. */
     tear(side) {

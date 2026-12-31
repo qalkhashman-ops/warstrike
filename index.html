@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#050b12">
+<meta name="theme-color" content="#0d1428">
 <meta name="description" content="WARSTRIKE: a modern air and missile combat game that runs in the browser.">
 <title>WARSTRIKE</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23071019'/%3E%3Cpath d='M16 4l3 11 9 7-9-1-3 6-3-6-9 1 9-7z' fill='%2354f0c6'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d1428'/%3E%3Cpath d='M16 4l3 11 9 7-9-1-3 6-3-6-9 1 9-7z' fill='%23bfe6ff'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/fira-200.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/menu.css">
 <script type="importmap">
 { "imports": {
   "three": "./lib/three/three.module.min.js",
@@ -16,43 +18,61 @@
 </script>
 </head>
 <body class="loading">
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><symbol id="mark" viewBox="-3 -4 361 48"><g fill="none" stroke="currentColor" stroke-width="5.4" stroke-linejoin="round" stroke-linecap="round">
+  <path pathLength="1" d="M0 0 10 40 20 13 30 40 40 0"/><path pathLength="1" d="M51 40 68 0 85 40 68 29Z"/><path pathLength="1" d="M98 40V0H117L125 7V14L117 21H98M111 21 126 40"/><path pathLength="1" d="M164 5 158 0H145L138 6V14L145 20H158L165 26V34L158 40H144L138 35"/><path pathLength="1" d="M175 0H205M190 0V40"/><path pathLength="1" d="M217 40V0H236L244 7V14L236 21H217M230 21 245 40"/><path pathLength="1" d="M258 0V40"/><path pathLength="1" d="M272 0V40M300 0 273 24M282 17 301 40"/><path pathLength="1" d="M352 0H326L314 0V40H352M314 20H344"/></g></symbol></svg>
 <canvas id="view"></canvas>
 <canvas id="hud"></canvas>
+<div id="edge" aria-hidden="true"><div id="rims"></div><b id="beam"></b></div>
 
-<div id="load"><h1>WARSTRIKE</h1><div class="track"><u id="loadb"></u></div><p id="loadt">LOADING ENGINE</p></div>
+<div id="load"><svg class="mark"><use href="#mark"/></svg><p id="loadt">Starting</p><p id="tip"></p><div class="round" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
 
 <main id="menu">
-  <header><h1>WARSTRIKE</h1><div id="modes" role="group" aria-label="Game mode"><button data-mode="duty">ACTIVE DUTY</button><button data-mode="sandbox">SANDBOX</button></div><div id="opts"><div id="quality" role="group" aria-label="Graphics quality"></div><button id="invert"></button><button id="credits">CREDITS</button></div></header>
-  <section id="bottom">
+  <header>
+    <svg class="mark" role="img" aria-label="WARSTRIKE"><use href="#mark"/></svg>
+    <div id="modes" class="seg" role="group" aria-label="Game mode"><i></i><button data-mode="duty">Active duty</button><button data-mode="sandbox">Sandbox</button></div>
     <div id="career"></div>
-    <div id="bar"><div id="tabs" role="group" aria-label="Hangar"><button data-tab="mission">MISSION</button><button data-tab="aircraft">AIRCRAFT</button><button data-tab="weapons">WEAPONS</button></div><button id="deploy">DEPLOY</button></div>
-    <div id="panel"></div>
-    <p class="keys">MOUSE steer &nbsp; LMB cannon &nbsp; SPACE / RMB fire &nbsp; 1-4 weapon, same key again: smart lock &nbsp; F flares &nbsp; Q special &nbsp; UP / DOWN throttle &nbsp; SHIFT burner &nbsp; X brake &nbsp; V view &nbsp; C look back &nbsp; ESC pause</p>
+    <button id="open" class="quiet"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h7M13 6h5M2 14h3M9 14h9"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Settings</button>
+  </header>
+  <nav id="tabs" class="rail" aria-label="Hangar"><button data-tab="mission">Mission</button><button data-tab="aircraft">Jet</button><button data-tab="weapons">Weapons</button><button data-tab="sky">Sky</button></nav>
+  <section id="panel" class="list" aria-live="off"></section>
+  <section id="ready">
+    <div id="name"><h2></h2><p></p></div>
+    <div id="go"><div class="pick"><span>Start</span><div id="start" class="seg" role="group" aria-label="Where to start"><i></i><button data-start="runway">On the runway</button><button data-start="air">In the air</button></div></div>
+    <button id="deploy"><span><b>Fly</b><small></small></span></button></div>
   </section>
 </main>
+
+<div id="card" aria-hidden="true"><h2></h2><p></p></div>
+<div id="flash" aria-hidden="true"></div>
 
 <div id="ui">
   <div id="status">
     <div class="st"><span>HULL</span><em><u id="hpb"></u></em><b id="hpv">100%</b></div>
     <div class="st"><span>CITY</span><em><u id="cityb"></u></em><b id="cityv">100%</b></div>
-    <div class="sc"><span id="score">0 CR</span><span>KILLS <b id="kills">0</b></span><span id="fps"></span></div>
+    <div class="sc"><span id="score">0 CR</span><span>KILLS <b id="kills">0</b></span><span>RESPAWNS <b id="lives">3</b></span><span id="fps"></span></div>
   </div>
   <div id="feed" aria-live="polite"></div>
   <canvas id="radar" title="Change range"></canvas>
   <div id="weapons"></div>
+  <button id="now" hidden>Respawn</button>
 </div>
 
 <div id="touch">
-  <div id="thr" role="slider" aria-label="Throttle" aria-orientation="vertical"><i></i><b id="thrk"></b></div>
-  <button data-btn="brake" id="tbrake">BRAKE</button>
+  <div id="lever"><div id="thr" role="slider" aria-label="Throttle" aria-orientation="vertical"><i></i><b id="thrk"></b></div><button data-btn="brake" id="tbrake">BRAKE</button></div>
   <div id="pads"><button data-btn="gun" class="big gun">GUN</button><button data-btn="fire" class="big fire">FIRE</button><button data-btn="flare" class="fl">FLARE</button><button data-btn="ability" class="spec">SPEC</button><button data-btn="dodge" class="dodge" hidden>DODGE</button></div>
   <button data-btn="pause" id="tpause" aria-label="Pause">II</button><button data-btn="view" id="tview">VIEW</button>
 </div>
 
-<div id="pause" class="modal" hidden><div class="box"><h2>PAUSED</h2><button id="resume">RESUME</button><button id="restart" class="alt">RESTART MISSION</button><button id="quit" class="alt">HANGAR</button><small id="pinfo"></small></div></div>
-<div id="down" class="modal" hidden><div class="box"><h2 id="downt">AIRCRAFT LOST</h2><div id="downs"></div><button id="again">FLY AGAIN</button><button id="change" class="alt">HANGAR</button></div></div>
-<div id="creditbox" class="modal" hidden><div class="box"><h2>CREDITS</h2><p class="cr">Aircraft models from Sketchfab, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
-Modified: reduced, repacked, landing gear removed.
+<div id="pause" class="modal" hidden><div class="box"><h2>Paused</h2><button id="resume" class="main">Resume</button><button id="pset">Settings</button><button id="restart">Restart mission</button><button id="quit">Back to the hangar</button><small id="pinfo"></small></div></div>
+<div id="down" class="modal" hidden><div class="box"><h2 id="downt">Aircraft lost</h2><div id="downs"></div><button id="respawn" class="main">Respawn</button><button id="again" class="main">Fly again</button><button id="change">Back to the hangar</button></div></div>
+
+<div id="settings" hidden>
+  <header><h2>Settings</h2><button id="close" class="quiet">Done</button></header>
+  <nav id="groups" class="rail" aria-label="Settings"></nav>
+  <section id="opts" class="list"></section>
+</div>
+<template id="credits"><p class="cr">Aircraft models from Sketchfab, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+Modified: reduced, repacked, landing gear replaced.
 
 <a href="https://sketchfab.com/3d-models/f-15-c-pixy-b31c02e554f74ab68aa8610334c744c3" target="_blank" rel="noopener">F 15 C (Pixy)</a> by Uxman, turned into an F-15SA: smoothed, repainted, conformal tanks and weapons added
 <a href="https://sketchfab.com/3d-models/f22-raptor-free-2a64abf0866a405c865466c7642ca689" target="_blank" rel="noopener">F22 Raptor FREE</a> by NLM
@@ -60,7 +80,8 @@ Modified: reduced, repacked, landing gear removed.
 <a href="https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4" target="_blank" rel="noopener">F-35A Lightning II</a> by shangus930
 <a href="https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade" target="_blank" rel="noopener">A10 Thunderbolt II</a> by blarg
 
-All sounds are synthesised. Engine: three.js.</p><button id="creditx">CLOSE</button></div></div>
+Typeface: Fira Sans, copyright 2012-2016 The Mozilla Foundation and Telefonica S.A., <a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL Open Font License 1.1</a>.
+All sounds are synthesised. Engine: three.js.</p></template>
 <noscript>WARSTRIKE needs JavaScript.</noscript>
 <script type="module" src="js/main.js"></script>
 </body>

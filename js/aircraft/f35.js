@@ -6,5 +6,5 @@ export default {
   rcs: .16, radar: 1.35, track: 1.4, das: true, ability: { id: 'vtol', name: 'HOVER MODE', cd: 3 },
   slots: [{ cls: 'ir', opts: ['aim9m', 'aim9x'] }, { cls: 'radar', opts: ['aim120c', 'aim120d'] }, { cls: 'ground', opts: ['gbu39', 'gbu31'] }, { cls: 'ground', opts: ['gbu32', 'agm158'] }],
   gun: { name: 'GAU-22/A 25MM', cap: 180, rpm: 3300, per: 2, dmg: 12, speed: 1200, cool: 4.5, shake: .14, spread: .0035, size: 1.1 },
-  model: { file: 'f35', length: 15.7, forward: '-z', tint: [.86, .9, .96], gun: [-1.05, .75, -2.2], tips: [[5.4, -.02, 2.2]], lex: [[1.5, .4, -2.6]], burner: { r: .5, flat: 1 }, wing: { root: 1.8, tip: 5.3, y: .3, le: [-1.4, 1.9], te: [3.6, 3.4] }, vtol: { gear: [[0, -4.1, .26], [1.35, 1.5, .36], [-1.35, 1.5, .36]], leg: 1.35, belly: -.85, fan: [0, .98, -1.75] } },
+  model: { gear: { nose: [0, -4.1, .24, true], main: [1.62, 1.25, .43], stand: 1.30 }, file: 'f35', length: 15.7, forward: '-z', tint: [.86, .9, .96], gun: [-1.05, .75, -2.2], tips: [[5.4, -.02, 2.2]], lex: [[1.5, .4, -2.6]], burner: { r: .5, flat: 1 }, wing: { root: 1.8, tip: 5.3, y: .3, le: [-1.4, 1.9], te: [3.6, 3.4] }, vtol: { fan: [0, .98, -1.75] } },
 };

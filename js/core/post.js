@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { S } from './settings.js';
 import { G, clamp } from './state.js';
 import { renderClouds, cutClouds } from '../world/clouds.js';
 import { SKY } from '../world/weather.js';
@@ -84,10 +85,10 @@ class Glow {
 }
 class FinalPass extends Pass {
   constructor() {
-    super(); this.glow = new Glow(); this.u = { tB: { value: null }, uB: { value: .3 }, t: { value: null }, tS: { value: null }, uT: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uG: { value: 0 }, uSharp: { value: 0 } };
+    super(); this.glow = new Glow(); this.u = { tB: { value: null }, uB: { value: .3 }, t: { value: null }, tS: { value: null }, uT: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uG: { value: 0 }, uSharp: { value: 0 }, uK: { value: new THREE.Vector2(1, 1) } };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.u, vertexShader: VS, depthTest: false, depthWrite: false,
-      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D t, tS, tB; uniform float uT,uHurt,uG,uSharp,uB; uniform vec2 uPx;
+      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D t, tS, tB; uniform float uT,uHurt,uG,uSharp,uB; uniform vec2 uPx, uK; // uK: brightness, colour
       float lu(vec2 p){ vec3 c = texture2D(t, p).rgb; float l = dot(c, vec3(.3,.59,.11)); return l / (1. + l); }
       void main(){ vec2 q = vUv - .5; float r = dot(q, q);
         vec3 c = vec3(texture2D(t, vUv + q * r * .003).r, texture2D(t, vUv).g, texture2D(t, vUv - q * r * .003).b);
@@ -99,7 +100,7 @@ class FinalPass extends Pass {
         c += texture2D(tB, vUv).rgb * uB; c = toneMapping(c * .82); float l = dot(c, vec3(.2126,.7152,.0722));
         c = mix(vec3(l), c, 1.0 - smoothstep(0., .85, uG)); // ...and loses its colour. Then the film grade: rich colour, violet-blue shadows, golden highlights, firm contrast
         c = mix(c * vec3(.93, .97, 1.12), c * vec3(1.055, 1.0, .925), smoothstep(.03, .55, l)); c = mix(c, c * c * (3. - 2. * c), .22); c += vec3(.0022, .0026, .0060) * (1. - smoothstep(0., .25, l));
-        c *= 1. - r * .46;
+        c = mix(vec3(dot(c, vec3(.2126,.7152,.0722))), c, uK.y); c = 1. - pow(max(1. - c, 0.), vec3(uK.x)); c *= 1. - r * .46;
         c = mix(c, vec3(.55,.03,.02), uHurt * smoothstep(.06, .5, r) * .8);
         c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1./2.4)) - .055, step(.0031308, c));
         c += (fract(sin(dot(vUv + fract(uT), vec2(12.9898,78.233))) * 43758.5453) - .5) * .014;
@@ -141,7 +142,7 @@ export class Post {
    * Chasing a fast screen (90, 120, 144 Hz) may cost a quarter of the sharpness; only falling under about 52 FPS may cost more.
    */
   adapt(dt) {
-    if (G.noAdapt) return;
+    if (G.noAdapt) return; if (!S.autores) { if (this.scale !== S.res / 100) { this.scale = S.res / 100; this.stale = true; } return; }
     this.wait -= dt; if (this.wait > 0) return;
     this.ms.push(dt * 1000); if (this.ms.length < 40) return;
     const a = this.ms.sort((x, y) => x - y), ms = a.slice(4, 34).reduce((x, y) => x + y) / 30; this.ms = []; this.fps = 1000 / ms; // single hitches do not count
@@ -161,8 +162,10 @@ export class Post {
   }
   set(s) { this.scale = s; this.stale = true; this.wait = .4; if (!this.probe && !this.up) try { localStorage.setItem(this.key, s.toFixed(2)); } catch { /* fine without */ } }
   render(p) {
-    if (this.stale) this.inner(); this.bloom.strength = .13 * SKY.t.bloom; this.bloom.threshold = SKY.t.night ? 1.15 : 2.6; const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
-    this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g; this.final.u.uSharp.value = clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1; this.c.render();
+    if (this.stale) this.inner(); this.bloom.strength = .13 * SKY.t.bloom * S.bloom / 100; this.final.u.uK.value.set(S.bright / 100, S.colour / 100); this.bloom.threshold = SKY.t.night ? 1.15 : 2.6; const u = this.scene.u; u.uMB.value = p.mb * S.mblur / 100; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
+    this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g * S.gblur / 100; this.final.u.uSharp.value = clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1 * S.sharp / 100 + Math.max(0, S.sharp - 100) * .004; this.c.render();
   }
   cut() { this.scene.first = true; cutClouds(); }
+  /** A new frame-rate goal: the screen's own pace, or the limit from the settings if that is lower. */
+  pace(hz) { this.hz = S.cap ? Math.min(hz, S.cap) : hz; this.held = 0; this.probe = this.up = null; this.stuck = 0; this.rest = 0; this.ms = []; this.wait = 1; }
 }

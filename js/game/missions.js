@@ -12,9 +12,14 @@ const V = new THREE.Vector3(), v3 = (x, y, z) => new THREE.Vector3(x, y, z), pic
 const above = (x, z, h) => v3(x, surfaceAt(x, z) + h, z);
 const PAY = { air: [420, 130], cruise: [260, 80], ballistic: [700, 220], sam: [320, 90], sam2: [520, 150], tel: [600, 180], radar: [380, 110], building: [340, 100], msl: [45, 18] };
 
+/** The home base, looking north along the runway: the harbour city ahead, the mountains on the right, the hangars on the left. */
+export function runway() { const b = siteById('saqr'), at = 1080, [x, z] = siteWorld(b, at, -260), [x1, z1] = siteWorld(b, at - 1000, -260); return { base: b, pos: v3(x, surfaceAt(x, z), z), dir: v3(x1 - x, 0, z1 - z).normalize(), len: at + 1830, half: 29 }; }
+
 class Mission {
   constructor(def, tier) { this.def = def; this.tier = tier; this.k = 1 + .24 * (tier - 1); this.t = 0; this.over = null; this.kills = 0; this.credits = 0; this.xp = 0; this.city = 100; this.salvo = 1 + (tier - 1 >> 1); this.skill = clamp(.19 + tier * .1, .28, .9); this.left = 0; }
-  start() { clearJets(); clearGround(); restoreCities(); this.begin(); }
+  start() { clearJets(); clearGround(); restoreCities(); this.begin(); this.air = this.at; if (this.rwy) this.at = { rwy: runway() }; }
+  /** After losing a jet: back in from where this mission starts in the air, a little higher. */
+  back() { const p = this.air.pos.clone(); p.y = Math.max(p.y, surfaceAt(p.x, p.z) + 700); return { pos: p, dir: this.air.dir, speed: this.air.speed }; }
   /** Where the player enters: position, direction, speed. */
   entry() { return this.at; }
   pay(kind, n = 1, text) { const p = PAY[kind] || [100, 30], c = Math.round(p[0] * this.k * n), x = Math.round(p[1] * this.k * n); this.credits += c; this.xp += x; G.score += x * 4; if (text) say(`${text}  +${c}`, 'good'); }
@@ -31,7 +36,7 @@ class Mission {
   erecting(u) { say('LAUNCHER IS RAISING ITS MISSILE', 'warn'); }
   launched(u) { say('LAUNCH DETECTED', 'bad'); }
   end(win) { if (this.over !== null) return; this.over = win; this.overT = 3.2; say(win ? 'MISSION COMPLETE' : 'MISSION FAILED', win ? 'good' : 'bad'); if (win) { this.credits += Math.round(1100 * this.k); this.xp += Math.round(420 * this.k); } }
-  update(dt) { this.t += dt; if (this.over === null) { this.think(dt); if (this.city <= 0) this.end(false); } }
+  update(dt) { if (G.player?.rwy) return; this.t += dt; if (this.over === null) { this.think(dt); if (this.city <= 0) this.end(false); } }
   bandits() { let n = 0; for (const a of G.aircraft) if (a.alive && !a.isPlayer && a.team !== 0 && !a.dying) n++; return n; }
   jets(n, where, o = {}) { for (let i = 0; i < n; i++) { const [x, z, h] = where(i), p = above(x, z, h), to = G.player ? V.copy(G.player.pos).sub(p) : V.set(-1, 0, 0); to.y = 0; spawnJet(o.id || pick(this.tier < 3 ? ['su57'] : ['su57', 'su57', 'f35', 'f22']), o.team ?? 1, p, to.normalize().clone(), { skill: clamp(this.skill + rand(-.1, .08), .15, 1), basic: this.tier < 3, home: v3(x, 0, z), range: 5000, ...o }); } }
   wingmen(n, x, z, h) { for (let i = 0; i < n; i++) spawnJet(pick(['f15sa', 'f35', 'f22']), 0, above(x - 250 - i * 220, z + (i % 2 ? -1 : 1) * (260 + i * 120), h), this.at.dir.clone(), { skill: .6, home: this.home || v3(x, 0, z), range: 6000 }); }
@@ -55,7 +60,8 @@ class Intercept extends Mission { // cruise missiles hug the terrain towards the
 }
 class StrikeMission extends Mission { // hit marked buildings inside a defended weapons plant
   begin() {
-    const s = this.site = siteById(pick(['forge', 'works', 'depot'])), all = shuffle(W.targets.filter(t => t.site === s.id)), want = 3 + this.tier, must = ['factory', 'fuel farm', this.tier > 2 ? 'command bunker' : 'warehouse'], list = [];
+    const s = this.site = siteById(pick(this.rwy ? ['forge', 'works'] : ['forge', 'works', 'depot'])), // the depot is a very long way from the runway
+      all = shuffle(W.targets.filter(t => t.site === s.id)), want = 3 + this.tier, must = ['factory', 'fuel farm', this.tier > 2 ? 'command bunker' : 'warehouse'], list = [];
     for (const k of must) { const i = all.findIndex(t => t.kind === k); if (i >= 0) list.push(...all.splice(i, 1)); } while (list.length < want) list.push(all.pop()); this.targets = list.map(addStrike); this.home = v3(s.x, 0, s.z);
     this.defence(s.x, s.z, 1 + Math.round(this.tier * .7), this.tier > 3 ? 1 : 0, 3600); if (this.tier > 1) addUnit('radar', 1, s.x + 1500, s.z - 1300, 0);
     const d = v3(-1, 0, rand(-.35, .35)).normalize(), px = s.x + d.x * 17000, pz = s.z + d.z * 17000; this.at = { pos: v3(px, Math.max(surfaceAt(px, pz) + 1500, s.h + 1400), pz), dir: d.clone().negate(), speed: 265 };
@@ -99,4 +105,4 @@ export const MISSIONS = [
   { id: 'ffa', name: 'FREE FOR ALL', short: 'ARENA', cls: Arena, text: 'No wingmen, no friends. Four waves, each better than the one before.' },
   { id: 'open', name: 'OPEN THEATER', short: 'OPEN', cls: Theater, sandbox: true, text: 'The whole war at once: raids, fighters, SAM sites and every plant. No end, no failure.' },
 ];
-export function startMission(id, tier) { const d = MISSIONS.find(m => m.id === id) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.start(); return m; }
+export function startMission(id, tier, onRunway = false) { const d = MISSIONS.find(m => m.id === id) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.rwy = onRunway; m.start(); return m; }

@@ -6,5 +6,5 @@ export default {
   rcs: 1.05, radar: .7, track: .8, irShield: .45, cmDense: 2, ability: { id: 'curtain', name: 'FLARE CURTAIN', cd: 16 },
   slots: [{ cls: 'ir', opts: ['aim9m', 'aim9x'] }, { cls: 'ground', opts: ['agm65', 'gbu39'] }, { cls: 'ground', opts: ['gbu12', 'gbu32'] }, { cls: 'ground', opts: ['hydra', 'apkws'] }],
   gun: { name: 'GAU-8/A 30MM', cap: 1150, rpm: 3900, per: 2, dmg: 18, speed: 1050, cool: 6, shake: .55, spread: .0048, size: 2, armor: 2.3 },
-  model: { file: 'a10', length: 16.26, forward: '-z', tint: [.72, .75, .75], gun: [.1, -.5, -8.2], tips: [[8.7, .45, .4]], lex: [], noAB: true, exits: [[1.46, .87, 5.0], [-1.46, .87, 5.0]], burner: { r: .45, flat: 1 }, wing: { root: 1.2, tip: 8.4, y: .1, le: [-1.4, -.9], te: [1.6, 1.0] } },
+  model: { gear: { nose: [.28, -4.9, .30], main: [2.62, .75, .46], stand: 1.05 }, file: 'a10', length: 16.26, forward: '-z', tint: [.72, .75, .75], gun: [.1, -.5, -8.2], tips: [[8.7, .45, .4]], lex: [], noAB: true, exits: [[1.46, .87, 5.0], [-1.46, .87, 5.0]], burner: { r: .45, flat: 1 }, wing: { root: 1.2, tip: 8.4, y: .1, le: [-1.4, -.9], te: [1.6, 1.0] } },
 };

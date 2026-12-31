@@ -52,7 +52,7 @@ export class Input {
     a.pitch = (k.KeyS ? 1 : 0) - (k.KeyW ? 1 : 0); a.roll = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0); a.yaw = (k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0); a.thr = (k.ArrowUp || pd[12] ? 1 : 0) - (k.ArrowDown || pd[13] ? 1 : 0);
     a.ability = e.KeyQ || e.T_ability || pe(0) || pe(15); a.dodge = e.KeyG || e.T_dodge || pe(12); a.thrSet = this.thr; this.thr = undefined; a.burner = this.burner; if (this.slot !== undefined) { a.slot = this.slot; this.slot = undefined; }
     a.boost = k.ShiftLeft || k.ShiftRight || t.boost || pd[5]; a.brake = k.ControlLeft || k.KeyX || t.brake || pd[4]; a.gun = m[0] || t.gun || pd[7]; a.fire = k.Space || m[2] || t.fire || pd[6]; a.firePress = e.Space || e.Mouse2 || e.T_fire || pe(6);
-    a.flare = e.KeyF || e.T_flare || pe(1); a.target = e.KeyT || e.Tab || e.T_target || pe(3); a.next = e.KeyR || e.WheelDn || e.T_weapon || pe(2); a.prev = e.WheelUp; a.view = e.KeyV || e.T_view || pe(11); a.look = k.KeyC || pd[10]; a.pause = e.Escape || e.KeyP || e.T_pause || pe(9); a.mute = e.KeyM; a.ok = pe(0);
+    a.flare = e.KeyF || e.T_flare || pe(1); a.target = e.KeyT || e.Tab || e.T_target || pe(3); a.next = e.KeyR || e.WheelDn || e.T_weapon || pe(2); a.prev = e.WheelUp; a.view = e.KeyV || e.T_view || pe(11); a.look = k.KeyC || pd[10]; a.pause = e.Escape || e.KeyP || e.T_pause || pe(9); a.mute = e.KeyM; a.revive = e.Enter; a.ok = pe(0);
     for (let i = 1; i <= 6; i++) if (e['Digit' + i]) a.slot = i - 1;
     this.dx = this.dy = 0; this.edge = {}; return a;
   }

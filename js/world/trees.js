@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { G } from '../core/state.js';
+import { S } from '../core/settings.js';
 import { SKY_GLSL, SKYU, WX } from '../core/sky.js';
 import { W, N, CELL, SIZE, HALF } from './data.js';
 import { heightAt } from './terrain.js';
@@ -73,6 +74,6 @@ export function updateTrees() {
   const put = (x, z, s) => { if (n >= MAX) return; const mx = x + s / 2, mz = z + s / 2, y = heightAt(mx, mz); if (y < .1 && W.H && heightAt(x, z) <= 0 && heightAt(x + s, z + s) <= 0 && heightAt(x + s, z) <= 0 && heightAt(x, z + s) <= 0) return; sph.center.set(mx, y, mz); sph.radius = s * .95 + 30; if (!fr.intersectsSphere(sph)) return; A[n * 3] = x; A[n * 3 + 1] = z; A[n * 3 + 2] = s; n++; };
   let nS = 0; if (p.y < 9000) { const a = Math.floor((p.x - 1560) / C0), b = Math.floor((p.x + 1560) / C0), c = Math.floor((p.z - 1560) / C0), e = Math.floor((p.z + 1560) / C0); if (Math.abs(p.y - Math.max(0, heightAt(p.x, p.z))) < 1700) for (let j = c; j <= e; j++) for (let i = a; i <= b; i++) if (Math.hypot((i + .5) * C0 - p.x, (j + .5) * C0 - p.z) < 1620 && i * C0 >= -HALF) put(i * C0, j * C0, C0); } nS = n; const had = (x, z) => nS > 0 && Math.hypot(x + C0 / 2 - p.x, z + C0 / 2 - p.z) < 1620 && Math.abs(x + C0 / 2 - p.x) < 1700;
   if (p.y < 9000) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * C1, z = j * C1; if (x + C1 < -HALF) continue; const y = Math.max(0, heightAt(x + C0, z + C0)), dy = Math.max(0, Math.abs(p.y - y) - 220), dx = Math.max(Math.abs(p.x - x - C0) - C0, 0), dz = Math.max(Math.abs(p.z - z - C0) - C0, 0), d = Math.hypot(dx, dy, dz); if (d > R1) continue; if (d < reach[0]) for (const [u, v] of [[x, z], [x + C0, z], [x, z + C0], [x + C0, z + C0]]) if (!had(u, v)) put(u, v, C0); if (Math.hypot(dx + C1, dz + C1, dy + 100) > reach[0] * .74) put(x, z, C1); }
-  mesh.geometry.instanceCount = n; mesh.visible = n > 0; shadeM.geometry.instanceCount = nS; shadeM.visible = nS > 0 && WX.value[19] > .05; inst.clearUpdateRanges(); inst.addUpdateRange(0, n * 3); inst.needsUpdate = true; G.treeCells = n;
-  for (const l of lists) l.o.visible = p.distanceTo(l.c.center) - l.c.radius < (l.sh ? 1500 : R1 * .6) && fr.intersectsSphere(l.c);
+  mesh.geometry.instanceCount = n; mesh.visible = n > 0; shadeM.geometry.instanceCount = nS; shadeM.visible = S.shade && nS > 0 && WX.value[19] > .05; inst.clearUpdateRanges(); inst.addUpdateRange(0, n * 3); inst.needsUpdate = true; G.treeCells = n;
+  for (const l of lists) l.o.visible = p.distanceTo(l.c.center) - l.c.radius < (l.sh ? (S.shade ? 1500 : -1e9) : R1 * .6) && fr.intersectsSphere(l.c);
 }

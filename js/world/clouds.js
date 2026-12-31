@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { G, U } from '../core/state.js';
+import { S } from '../core/settings.js';
 import { SKY_GLSL, SKYU, SUN, CLOUD_VIEW, CLOUD_DIST, wx } from '../core/sky.js';
 import { SKY, cloudMap } from './weather.js';
 import { W } from './data.js';
@@ -13,7 +14,7 @@ export const PUFF_GLSL = /* glsl */`uniform sampler2D tA, tB;
   vec3 puff(vec2 uv, float cell, vec3 L){ vec2 u = (vec2(mod(floor(cell + .5), 4.), floor((cell + .5) / 4.)) + clamp(vec2(uv.x, 1. - uv.y), .01, .99)) / 4.; vec3 a = texture2D(tA, u).rgb, b = texture2D(tB, u).rgb; vec3 q = L * L; float s = (L.x > 0. ? a.r : b.r) * q.x + (L.y > 0. ? a.g : a.g * .35) * q.y + (L.z > 0. ? a.b : b.b) * q.z; return vec3(s, a.g, b.g); }`;
 export const puffUniforms = () => ({ tA: { value: W.tex.puff1 }, tB: { value: W.tex.puff2 } });
 
-let a, b, o, soft, march, quad, u, n = 0, cut = true; const M = new THREE.Matrix4(), prev = new THREE.Matrix4(), V = new THREE.Vector3(), fwd = new THREE.Vector3(), pfwd = new THREE.Vector3(), pcam = new THREE.Vector3();
+let a, b, o, blank, soft, march, quad, u, n = 0, cut = true; const M = new THREE.Matrix4(), prev = new THREE.Matrix4(), V = new THREE.Vector3(), fwd = new THREE.Vector3(), pfwd = new THREE.Vector3(), pcam = new THREE.Vector3();
 const VS = 'varying vec2 vUv; void main(){ vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 1., 1.); }';
 export async function buildClouds(q) {
   const raw = new Uint8Array(await (await fetch('world/cloud3.bin')).arrayBuffer()), t = new THREE.Data3DTexture(raw, 64, 64, 64); t.format = THREE.RGFormat; t.unpackAlignment = 1; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
@@ -62,7 +63,7 @@ export async function buildClouds(q) {
 export const cutClouds = () => { cut = true; };
 /** Before the scene is drawn: refine the cloud picture for this camera. */
 export function renderClouds(r, depth, w, h) {
-  if (!march || G.noClouds) return; const c = G.camera, d = G.q.cloud[0], cw = Math.max(8, Math.ceil(w / d)), ch = Math.max(8, Math.ceil(h / d)), s = SKY.w; if (a.width !== cw || a.height !== ch) { a.setSize(cw, ch); b.setSize(cw, ch); cut = true; } if (SKY.newMap) { SKY.newMap = false; cut = true; }
+  if (!march || G.noClouds) return; if (!S.clouds) { if (quad.visible || !blank) { blank ??= Object.assign(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), { needsUpdate: true }); quad.visible = false; CLOUD_VIEW.value = blank; cut = true; } return; } const c = G.camera, d = G.q.cloud[0], cw = Math.max(8, Math.ceil(w / d)), ch = Math.max(8, Math.ceil(h / d)), s = SKY.w; if (a.width !== cw || a.height !== ch) { a.setSize(cw, ch); b.setSize(cw, ch); cut = true; } if (SKY.newMap) { SKY.newMap = false; cut = true; }
   c.updateMatrixWorld(); M.copy(c.matrixWorldInverse); M.elements[12] = M.elements[13] = M.elements[14] = 0; u.iR.value.multiplyMatrices(c.projectionMatrix, M).invert(); c.getWorldDirection(fwd); u.cam.value.copy(c.position); if (V.copy(c.position).distanceTo(pcam) > 900) cut = true;
   const hal = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = i / b | 0; } return r - .5; }, hi = n % 16 + 1; u.uPx.value.set(hal(hi, 2) / cw, hal(hi, 3) / ch); u.uK.value.set(s.base, s.top, s.thick, s.fray); u.uS.value.set(5200, 110, 5600, s.mid > .05 ? 1 : 0); u.uJ.value.set(n++ % 64, cut ? 0 : .915, G.time % 5000, 90); const P = c.projectionMatrix.elements; u.uP.value.set(P[10], P[14]); quad.material.uniforms.uP.value.set(P[10], P[14]); u.tDep.value = depth;
   u.tH0.value = a.textures[0]; u.tH1.value = a.textures[1]; r.setRenderTarget(b); march.render(r); [a, b] = [b, a]; if (o.width !== cw || o.height !== ch) o.setSize(cw, ch); soft.material.uniforms.t.value = a.textures[0]; soft.material.uniforms.d.value = a.textures[1]; r.setRenderTarget(o); soft.render(r); CLOUD_VIEW.value = o.textures[0]; CLOUD_DIST.value = o.textures[1]; quad.visible = true;

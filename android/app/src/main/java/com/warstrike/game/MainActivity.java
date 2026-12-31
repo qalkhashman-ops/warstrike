@@ -27,6 +27,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -44,7 +45,9 @@ public class MainActivity extends Activity {
     private static final String START = "https://" + HOST + "/index.html";
     private WebView web;
     private int crashes = 0;
-    private int hz = 60;
+    private volatile int hz = 60;      // the mode in use
+    private int best = 60;    // the fastest one this screen has
+    private SurfaceHolder vote;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -52,6 +55,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         fastestScreenMode();
         // adb shell am start -n com.warstrike.game/.MainActivity --ez debug true   writes frame rate and state to the log
+        best = hz;
         open(START + "?hz=" + hz + (getIntent().getBooleanExtra("debug", false) ? "&debug=1" : ""));
     }
 
@@ -71,6 +75,35 @@ public class MainActivity extends Activity {
         Log.i("WARSTRIKE", "screen mode " + hz + " Hz");
     }
 
+    /** The settings screen calls this with the player's frame limit (0 = none). Picks the slowest screen mode the limit divides evenly, so 60 runs on a 60 Hz screen and 72 on a 144 Hz one,
+     *  or the fastest mode if none fits, and returns its refresh rate. */
+    private class Shell {
+        @JavascriptInterface public int setCap(int cap) {
+            Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+            if (d == null) return hz;
+            Display.Mode now = d.getMode(), pick = null, top = now;
+            for (Display.Mode m : d.getSupportedModes()) {
+                if (m.getPhysicalWidth() != now.getPhysicalWidth() || m.getPhysicalHeight() != now.getPhysicalHeight()) continue;
+                if (m.getRefreshRate() > top.getRefreshRate()) top = m;
+                if (cap <= 0) continue;
+                float k = m.getRefreshRate() / cap;
+                if (Math.round(k) >= 1 && Math.abs(k - Math.round(k)) < .02f * Math.round(k) && (pick == null || m.getRefreshRate() < pick.getRefreshRate())) pick = m;
+            }
+            final Display.Mode use = pick == null ? top : pick;
+            hz = Math.round(use.getRefreshRate());
+            runOnUiThread(() -> {
+                WindowManager.LayoutParams p = getWindow().getAttributes();
+                p.preferredDisplayModeId = use.getModeId();
+                p.preferredRefreshRate = use.getRefreshRate();
+                getWindow().setAttributes(p);
+                if (Build.VERSION.SDK_INT >= 35 && web != null) web.setRequestedFrameRate(hz);
+                if (vote != null) castVote(vote);
+                Log.i("WARSTRIKE", "frame limit " + cap + ", screen mode " + hz + " Hz");
+            });
+            return hz;
+        }
+    }
+
     private void open(String url) {
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(5, 11, 18));
@@ -82,6 +115,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100); // the HUD must not grow with the system font size
+        web.addJavascriptInterface(new Shell(), "Shell"); // only pages from this app are ever loaded here
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage m) { Log.i("WARSTRIKE", m.messageLevel() + " " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber()); return true; }
@@ -101,18 +135,22 @@ public class MainActivity extends Activity {
         SurfaceView v = new SurfaceView(this);
         v.getHolder().setFormat(PixelFormat.OPAQUE);
         v.getHolder().addCallback(new SurfaceHolder.Callback() {
-            @Override public void surfaceCreated(SurfaceHolder h) { }
+            @Override public void surfaceCreated(SurfaceHolder h) { vote = h; }
             @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hgt) {
-                try {
-                    if (Build.VERSION.SDK_INT >= 31) h.getSurface().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS);
-                    else if (Build.VERSION.SDK_INT >= 30) h.getSurface().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
-                    Canvas c = h.lockCanvas();
-                    if (c != null) { c.drawColor(Color.BLACK); h.unlockCanvasAndPost(c); }
-                } catch (RuntimeException e) { Log.w("WARSTRIKE", "frame rate vote failed: " + e); }
+                castVote(h);
             }
-            @Override public void surfaceDestroyed(SurfaceHolder h) { }
+            @Override public void surfaceDestroyed(SurfaceHolder h) { vote = null; }
         });
         return v;
+    }
+
+    private void castVote(SurfaceHolder h) {
+        try {
+            if (Build.VERSION.SDK_INT >= 31) h.getSurface().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ALWAYS);
+            else if (Build.VERSION.SDK_INT >= 30) h.getSurface().setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            Canvas c = h.lockCanvas();
+            if (c != null) { c.drawColor(Color.BLACK); h.unlockCanvasAndPost(c); }
+        } catch (RuntimeException e) { Log.w("WARSTRIKE", "frame rate vote failed: " + e); }
     }
 
     private class Client extends WebViewClient {
@@ -146,7 +184,7 @@ public class MainActivity extends Activity {
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             Log.w("WARSTRIKE", "renderer gone, crashed=" + d.didCrash());
             v.destroy();
-            if (crashes++ < 2) open(START + "?q=low&hz=" + hz); else finish();
+            if (crashes++ < 2) open(START + "?q=low&hz=" + best); else finish();
             return true;
         }
     }
@@ -160,6 +198,7 @@ public class MainActivity extends Activity {
         if (p.endsWith(".webp")) return "image/webp";
         if (p.endsWith(".jpg")) return "image/jpeg";
         if (p.endsWith(".mp3")) return "audio/mpeg";
+        if (p.endsWith(".woff")) return "font/woff";
         return "application/octet-stream";
     }
 

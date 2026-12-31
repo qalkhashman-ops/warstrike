@@ -17,7 +17,7 @@ export function canSee(o, t) {
   const heat = (.45 + (t.heat || 0) * .8) * clearAir(o.pos, t.pos), eyes = d < (s.das || s.irst ? 9500 : 4200) * heat && (s.das || ang < 2); // infrared and eyesight do not care about radar stealth, but fog, rain and cloud blind them
   return (radar || eyes) && lineOfSight(o.pos, t.pos, 5);
 }
-export const knows = (team, t) => !t.spec || t.team === team || G.time - (t.known?.[team] ?? -99) < MEMORY;
+export const knows = (team, t) => !t.spec || t.team === team || !t.rwy && G.time - (t.known?.[team] ?? -99) < MEMORY;
 const mark = (t, team) => { (t.known ??= {})[team] = G.time; if (t.isPlayer && team !== t.team) t.seenT = G.time; };
 let next = 0;
 /** Every jet and every radar on the ground looks around a few times a second and shares what it finds with its own side. */

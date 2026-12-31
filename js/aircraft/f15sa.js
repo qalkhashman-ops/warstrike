@@ -7,5 +7,5 @@ export default {
   rcs: 1.05, radar: 1.45, track: 1.5, ability: { id: 'aesa', name: 'APG-82 WIDE SCAN', cd: 26 },
   slots: [{ cls: 'ir', opts: ['aim9m', 'aim9x'] }, { cls: 'radar', opts: ['aim120c', 'aim120d'] }, { cls: 'ground', opts: ['gbu12', 'agm65', 'gbu39', 'gbu31'] }, { cls: 'ground', opts: ['hydra', 'agm65', 'agm158'] }],
   gun: { name: 'M61A1 20MM', cap: 510, rpm: 6000, per: 3, dmg: 8, speed: 1200, cool: 5, shake: .1, spread: .0032, size: .95 },
-  model: { file: 'f15sa', length: 19.43, forward: '-z', tint: [1.38, 1.38, 1.38], gun: [1.75, .35, -2.2], tips: [[6.22, .06, 4.5]], lex: [[1.65, .55, -2.6]], burner: { r: .5, flat: 1 }, wing: { root: 2.0, tip: 6.2, y: .22, le: [-1.6, 2.4], te: [4.3, 4.3] }, eye: [0, .98, -5.3], seat: 2 },
+  model: { gear: { nose: [0, -4.2, .28], main: [1.38, 1.35, .44], stand: 1.30 }, file: 'f15sa', length: 19.43, forward: '-z', tint: [1.38, 1.38, 1.38], gun: [1.75, .35, -2.2], tips: [[6.22, .06, 4.5]], lex: [[1.65, .55, -2.6]], burner: { r: .5, flat: 1 }, wing: { root: 2.0, tip: 6.2, y: .22, le: [-1.6, 2.4], te: [4.3, 4.3] }, eye: [0, .98, -5.3], seat: 2 },
 };

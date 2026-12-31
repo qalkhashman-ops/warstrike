@@ -47,6 +47,16 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 **Warnings:** no voices, only F/A-18 style tones and a line of small text at the bottom of the screen.
 
+## Take-off
+
+Choose between the runway of Greenfield Air Base and a start in the air. On the runway the war waits: throttle up, steer with a sideways swipe, swipe up when the bar is full. The landing gear looks after itself. There is no landing afterwards, except for the F-35B, which can set down vertically.
+
+Every jet falls to one or two missiles, yours included. Each game has three respawns, in every mode, and the mission carries on where it was.
+
+## Settings
+
+Everything is in one list, `js/core/settings.js`: picture, frame rate limit (type any number from 30 to 999), camera, controls, gun aim assist, sound, flight display and more. Add a line there and it appears in the menu, gets saved and can be read as `S.<id>`.
+
 ## Weather
 
 Clear, overcast, fog, haze, rain and thunderstorm. Active Duty rolls one per sortie and shows it as the forecast; Sandbox has a selector. Clouds are ray-marched layers that jets, missiles and infrared seekers really are hidden by. Rain wets the ground and glass, storms bring lightning and rough air.
@@ -63,7 +73,7 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 
 ## Code
 
-- `js/core`: sky and haze, shadows, post-processing, input, audio
+- `js/core`: settings, sky and haze, shadows, post-processing, input, audio
 - `js/world`: terrain, woods, buildings, weather, clouds, ground units
 - `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation, rain and lightning
 - `js/game`: missions and career

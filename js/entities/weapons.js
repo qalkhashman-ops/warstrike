@@ -5,6 +5,7 @@ import { ordnance } from './aircraftModels.js';
 import { surfaceAt, waterAt, lineOfSight } from '../world/terrain.js';
 import { hitsBuilding, roofAt } from '../world/city.js';
 import { reveal } from './sensors.js';
+import { S as Shield } from '../core/settings.js';
 
 const V = new THREE.Vector3(), D = new THREE.Vector3(), W = new THREE.Vector3(), Z = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3(), F = new THREE.Vector3(0, 0, -1), T = [], O = new THREE.Vector3();
 /** Closest distance from point p to segment a-b. */
@@ -87,11 +88,15 @@ class Missile {
 }
 function hurt(e, n, owner) { if (owner && e.kind === 'ground' && e.hard && n < 60) n *= .12; if (e.damage(n, owner) && owner?.isPlayer) G.hitMark = .25; }
 
-/** A missile against a jet. Dead centre blows it apart. A burst beside it can take a wing off. Anything else does damage. */
+/** A missile against a jet. One hit usually ends it, two always do, whoever is flying and whatever the jet weighs. A jet that survives the first is badly hurt.
+ *  Dead centre blows it apart, a burst beside it often takes a wing off, and some burn all the way down. */
 function strike(e, m) {
-  const o = m.owner, tier = G.mission?.tier || 3, tough = e.spec.irShield ? .4 : 1; V.copy(e.pos).sub(m.prev); D.copy(m.vel).normalize(); const along = V.dot(D); V.copy(m.prev).addScaledVector(D, along).sub(e.pos); const miss = V.length(), side = V.dot(e.right) + rand(-3, 3) < 0 ? -1 : 1, you = e.isPlayer;
-  if (e.shield > 0) return; const perfect = (miss < 5 ? .5 : .12) * tough * (you ? .05 * tier : 1), wing = perfect + .38 * tough * (you ? .02 + .08 * tier : 1), r = Math.random(); if (o?.isPlayer) G.hitMark = .3; if (o) e.hitBy = o;
-  if (r < perfect && !e.dying) { e.hp = 0; e.credit(); if (o?.isPlayer) say('DIRECT HIT', 'good'); e.destroy(); } else if (r < wing && !e.dying) { if (e.loseWing(side, o) && o?.isPlayer) say('WING OFF, HE IS GOING DOWN', 'good'); } else hurt(e, m.w.dmg, o);
+  const o = m.owner, tier = G.mission?.tier || 3, you = e.isPlayer; V.copy(e.pos).sub(m.prev); D.copy(m.vel).normalize(); const along = V.dot(D); V.copy(m.prev).addScaledVector(D, along).sub(e.pos); const miss = V.length(), side = V.dot(e.right) + rand(-3, 3) < 0 ? -1 : 1;
+  if (e.shield > 0) return; if (o?.isPlayer) G.hitMark = .3; if (o) e.hitBy = o; if (e.dying) { e.hp = 0; e.destroy(); return; }
+  e.struck = (e.struck || 0) + 1; const lives = you ? (Shield.hurt < .7 ? 4 : Shield.hurt > 1.5 ? 1 : 2) : 2; // how many hits it can take at the very most
+  const first = you ? (lives > 2 ? 0 : .22 + .05 * tier) : m.w.heavy || m.w.dmg > 110 ? 1 : (e.ace ? .45 : .68) + (miss < 5 ? .2 : 0);
+  if (e.struck < lives && Math.random() > first) { e.hp = Math.min(e.hp, e.maxHp * (1 - e.struck / lives) * .7); e.hurtBy(m.w.dmg, o); return; }
+  const r = Math.random(); e.hp = Math.min(e.hp, 1); if (miss < 5 ? r < .6 : r < .25) { e.hp = 0; e.credit(); if (o?.isPlayer) say('DIRECT HIT', 'good'); if (you) e.hurtBy(1, o); e.destroy(); } else if (r < .8) { if (e.loseWing(side, o) && o?.isPlayer) say('WING OFF, HE IS GOING DOWN', 'good'); } else e.fall(o);
 }
 export class Weapons {
   constructor() {
@@ -138,7 +143,7 @@ export class Weapons {
     const E = new Map(), foes = t => { let l = E.get(t); if (!l) { l = enemiesOf(t, undefined, []); for (const m of G.missiles) if (!m.strategic && m.team !== t && m.w.kind === 'air') l.push(m); E.set(t, l); } return l; }; let dirty = false;
     for (let i = 0; i < this.max; i++) {
       const b = this.b[i]; if (!b.on) continue; dirty = true; b.t -= dt; V.copy(b.p); b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); let dead = b.t <= 0;
-      if (!dead) for (const e of foes(b.o.team)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? 8.5 : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); dead = true; break; } }
+      if (!dead) for (const e of foes(b.o.team)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? (b.o.isPlayer ? 11 + Shield.aim * .03 : 8.5) : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : b.o.isPlayer ? 1.7 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); dead = true; break; } }
       if (!dead) { const h = surfaceAt(b.p.x, b.p.z); if (b.p.y < h) { b.p.y = h + .5; const wet = waterAt(b.p.x, b.p.z); if (G.camera.position.distanceToSquared(b.p) < 1.6e7) { G.fx.smoke(b.p, W.set(rand(-3, 3), rand(8, 20) * b.s, rand(-3, 3)), 1.5, 1.5, 7 * b.s, wet ? .7 : .34, wet ? .75 : .29, wet ? .8 : .23, .6); if (!wet) G.fx.fire(b.p, Z, .1, 1.5, 3.5 * b.s, 7, 3.6, 1.2, 1); } dead = true; } else if (b.p.y < 1300 && hitsBuilding(b.p)) { G.fx.sparks(b.p, 2, 30, .8); dead = true; } }
       if (dead) { b.on = false; this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; }
       const k = b.s * clamp(G.camera.position.distanceTo(b.p) / 300, 1, 6); this.mesh.setMatrixAt(i, M.compose(b.p, Q.setFromUnitVectors(F, D.copy(b.v).normalize()), S.set(k, k, 1 + b.s * .3)));

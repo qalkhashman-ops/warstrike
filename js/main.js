@@ -8,7 +8,7 @@ import { Post } from './core/post.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js';
 import { loadWorld } from './world/data.js';
-import { buildTerrain, updateTerrain } from './world/terrain.js';
+import { buildTerrain, updateTerrain, surfaceAt } from './world/terrain.js';
 import { buildCities, updateCities, viewCities } from './world/city.js';
 import { buildTraffic, updateTraffic } from './world/traffic.js';
 import { buildTrees, updateTrees } from './world/trees.js';
@@ -16,6 +16,7 @@ import { setWeather, updateWeather } from './world/weather.js';
 import { buildStorm, updateStorm, lightning } from './entities/storm.js';
 import { buildClouds } from './world/clouds.js';
 import { buildBases } from './world/bases.js';
+import { buildRamp, updateRamp } from './world/ramp.js';
 import { Effects } from './entities/effects.js';
 import { warm } from './core/warm.js';
 import { Trails } from './entities/trails.js';
@@ -29,15 +30,20 @@ import { Career, RANKS } from './game/career.js';
 import { Hud } from './ui/hud.js';
 import { Radar } from './ui/radar.js';
 import { Menu } from './ui/menu.js';
+import { Settings } from './ui/settings.js';
+import { tint, sent, title, flash, beam } from './ui/light.js';
+import { S, on, dueFrame, pace, screenRate, buzz } from './core/settings.js';
+import { AIRCRAFT } from './aircraft/index.js';
 
 const $ = id => document.getElementById(id), tick = () => new Promise(r => setTimeout(r, 16));
 const store = { get(k) { try { return localStorage[k]; } catch { return undefined; } }, set(k, v) { try { localStorage[k] = v; } catch { /* private mode */ } } };
-let post, player, hud, radar, menu, last = 0, downT = 0, hadLock = false, near = 6;
+let post, player, hud, radar, menu, sheet, last = 0, downT = 0, hadLock = false, near = 6;
 
 async function boot() {
   const params = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
-  G.debug = params.has('debug'); G.hz = +params.get('hz') || 60; G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = { ...QUALITY[G.qName] }; if (q.lite && !params.get('q') && Math.min(innerWidth, innerHeight) >= 640 && (navigator.deviceMemory || 4) >= 4) q.lite = false; // a tablet shows the difference and has the memory: full-size textures and jets even on LOW G.invert = store.get('wsInvert') === '1';
-  const bar = (p, t) => { $('loadb').style.transform = `scaleX(${p})`; if (t) $('loadt').textContent = t; }, step = async (t, p, f) => { bar(p, t); await tick(); await f(); if (G.debug) { G.renderer?.getContext().finish(); console.info('STEP', t); } };
+  G.debug = params.has('debug'); G.hz = +params.get('hz') || 60; G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = { ...QUALITY[G.qName] }; if (q.lite && !params.get('q') && Math.min(innerWidth, innerHeight) >= 640 && (navigator.deviceMemory || 4) >= 4) q.lite = false; // a tablet shows the difference and has the memory: full-size textures and jets even on LOW
+  G.hzMax = G.hz; tint('warm'); const L = $('load').style; $('tip').textContent = TIPS[Math.random() * TIPS.length | 0];
+  const bar = (p, t) => { const q = p * 3; L.setProperty('--p1', clamp(q, 0, 1)); L.setProperty('--p2', clamp(q - 1, 0, 1)); L.setProperty('--p3', clamp(q - 2, 0, 1)); if (t) $('loadt').textContent = sent(t); }, step = async (t, p, f) => { bar(p, t); await tick(); await f(); if (G.debug) { G.renderer?.getContext().finish(); console.info('STEP', t); } };
   await step('STARTING RENDERER', .04, () => {
     G.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', stencil: false }); G.renderer.toneMapping = THREE.ACESFilmicToneMapping; G.renderer.toneMappingExposure = 1.0; // applied once, in the final pass
     G.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; G.renderer.info.autoReset = false;
@@ -45,67 +51,92 @@ async function boot() {
   });
   await step('LOADING THE THEATER', .1, () => loadWorld(q, k => bar(.1 + k * .4))); await step('LOADING AIRCRAFT', .5, () => loadAircraft(q, k => bar(.5 + k * .15))); await step('MAKING MATERIALS', .66, buildTextures);
   await step('SCATTERING SUNLIGHT', .72, buildSky); await step('RAISING MOUNTAINS', .78, () => { buildTerrain(q); setWeather('clear', 4); }); await step('PLANTING FORESTS', .80, () => buildTrees(q)); await step('BUILDING CITIES', .82, () => buildCities(q)); await step('STARTING TRAFFIC', .84, () => buildTraffic(q)); await step('GATHERING CLOUDS', .85, () => buildClouds(q));
-  await step('ARMING', .88, () => { buildBases(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); buildStorm(q); });
+  await step('ARMING', .88, () => { buildBases(); buildRamp(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); buildStorm(q); });
   await step('CHECKING SYSTEMS', .92, () => {
-    G.input = new Input(); G.audio = new Audio(); post = new Post(q); player = new Player(); radar = new Radar(); hud = new Hud(); menu = new Menu(deploy, n => { store.set('wsQuality', n); const u = new URL(location.href); u.searchParams.delete('q'); u.hash = ''; location.replace(u); }); toMenu();
+    G.input = new Input(); G.audio = new Audio(); post = new Post(q); player = new Player(); radar = new Radar(); hud = new Hud(); menu = new Menu(deploy); toMenu(); G.radar = radar;
+    sheet = new Settings({ quality: n => { store.set('wsQuality', n); const u = new URL(location.href); u.searchParams.delete('q'); u.hash = ''; location.replace(u); }, resized: resize, closed: () => menu.glow() });
+    on('cap', () => { G.hz = pace.hz = screenRate(G.hzMax); post.pace(G.hz); }); on(['btn', 'btna', 'lefty'], () => { const r = document.documentElement.style, t = $('touch'); r.setProperty('--btn', S.btn / 100); r.setProperty('--btna', S.btna / 100); t.classList.toggle('lefty', S.lefty); t.dir = S.lefty ? 'rtl' : 'ltr'; }); on(['fov', 'dist'], () => { if (G.mode === 'pause' && player.p?.alive) { player.dist2 = undefined; player.cam(1); } }); on('autores', () => { if (S.autores && post.scale < .5) post.set(1); });
+    addEventListener('pointerdown', () => G.audio.start(), { once: true }); addEventListener('keydown', e => { if (e.code === 'Escape' && sheet.open) sheet.show(false); });
     addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') pause(true); });
-    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = G.mode === 'play'; else if (hadLock) { hadLock = false; if (G.mode === 'play' && !G.input.touch) pause(true); } }); $('resume').onclick = () => pause(false); $('restart').onclick = () => deploy(); $('quit').onclick = () => { settle(false); toMenu(); }; $('again').onclick = () => deploy(); $('change').onclick = toMenu;
+    document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = G.mode === 'play'; else if (hadLock) { hadLock = false; if (G.mode === 'play' && !G.input.touch) pause(true); } }); $('resume').onclick = () => pause(false); $('restart').onclick = () => { settle(false); deploy(); }; $('quit').onclick = () => { settle(false); flash(); setTimeout(toMenu, 190); }; $('respawn').onclick = $('now').onclick = respawn; $('again').onclick = () => { settle(false); deploy(); }; $('change').onclick = () => { settle(false); flash(); setTimeout(toMenu, 190); };
   });
   await step('WARMING UP THE ENGINES', .94, async () => { frame(1 / 60); await warm(post, k => bar(.94 + k * .06)); });
-  bar(1); document.body.classList.remove('loading'); G.post = post; G.pl = player; G.menu = menu; console.info('READY', G.qName); last = performance.now(); requestAnimationFrame(loop);
+  bar(1); document.body.classList.remove('loading'); G.post = post; G.pl = player; G.menu = menu; console.info('READY', G.qName); menu.glow(); last = performance.now(); requestAnimationFrame(loop);
 }
-function resize() { post.resize(); hud.resize(); radar.resize(); }
-let drawn = 0, odd = false;
+function resize() { if (document.activeElement?.id === 'cap') return; /* the keyboard is up, not the screen turned */ post.resize(); hud.resize(); radar.resize(); }
+/** Respawns in one game, the same in every mode. */
+const LIVES = 3; let lives = LIVES, offered = false;
+let drawn = 0, odd = false, intro = null; const Q = new THREE.Quaternion();
+const TIPS = ['Tap a weapon twice to lock the nearest target.', 'Turning hard costs speed. Level out to get it back.', 'Against heat seekers, cut the throttle before you drop flares.', 'Fly across a radar missile, not towards it, and it loses you.', 'Clouds and fog hide you from heat seekers.', 'The F-22 and Su-57 can stop in mid-air: press Dodge just before a missile hits.', 'Press Spec in the F-35B below 800 km/h to hover.', 'On the runway: throttle up, then swipe up when the bar is full.', 'You can type your own frame rate limit in Settings.'];
 function setMode(m) { G.mode = m; G.input?.release(); if (G.debug) console.info('MODE', m); document.body.dataset.mode = m; }
 function clearField() { G.mission = null; player.remove(); clearJets(); clearGround(); G.weapons.clear(); G.fx.clear(); }
-function toMenu() { setMode('menu'); hadLock = false; clearField(); $('pause').hidden = $('down').hidden = true; menu.show(true); G.audio?.quiet(); if (document.pointerLockElement) document.exitPointerLock(); hud.clear(); post.cut(); }
+function toMenu() { setMode('menu'); hadLock = offered = false; downT = 0; clearField(); $('pause').hidden = $('down').hidden = true; menu.show(true); G.audio?.quiet(); if (document.pointerLockElement) document.exitPointerLock(); hud.clear(); post.cut(); }
 async function deploy() {
-  G.audio.start(); menu.show(false); $('down').hidden = $('pause').hidden = true; await menu.loading?.catch(() => {}); clearField(); G.score = G.kills = 0; G.feed.length = 0; G.feedDirty = true; G.hurt = G.shake = 0; downT = 0; settled = false;
-  const m = startMission(menu.mission, menu.tier), at = m.entry(); setMode('play'); player.deploy(menu.id, menu.loadout, at.pos, at.dir, at.speed); post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined }); if (menu.mission === 'intercept') { player.thr = 1; G.input.burner = true; } G.input.lock(); radar.resize();
+  const c = G.camera, from = { p: c.position.clone(), q: c.quaternion.clone(), fov: c.fov }, near_ = G.mode === 'menu' && menu.low;
+  G.audio.start(); menu.show(false); $('down').hidden = $('pause').hidden = true; await menu.loading?.catch(() => {}); clearField(); G.score = G.kills = 0; G.feed.length = 0; G.feedDirty = true; G.hurt = G.shake = 0; downT = 0; settled = false; offered = false; lives = LIVES; $('lives').textContent = lives; $('now').hidden = true;
+  const m = startMission(menu.mission, menu.tier, menu.start === 'runway'), at = m.entry(); setMode('play'); player.deploy(menu.id, menu.loadout, at); post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined }); if (menu.mission === 'intercept' && !at.rwy) { player.thr = 1; G.input.burner = true; } G.input.lock(); radar.resize(); tint(menu.id); swoop(from, near_);
   if (G.input.touch) { try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* iPhone Safari has neither */ } }
 }
-function pause(v) { if (v && G.mode !== 'play') return; if (v) { setMode('pause'); $('pause').hidden = false; { const c = G.renderer.domElement; $('pinfo').textContent = `${G.q.label}   ${post.scene.rt.width} x ${post.scene.rt.height}   ${lastFps} FPS${post.held && post.held < G.hz * .9 ? `   HELD AT ${post.held}, SCREEN CAN DO ${G.hz}` : ''}`; } G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock(); } else { $('pause').hidden = true; setMode('play'); G.input.edge = {}; G.input.lock(); last = performance.now(); } }
-G.onPlayerDown = () => { G.audio.quiet(); downT = 3; };
+/** The camera glides from wherever it was into its place behind the jet. */
+function swoop(from, near_) {
+  const c = G.camera;
+  if (!S.calm) { const p = player.p; if (!near_) { from.p.copy(p.pos).addScaledVector(p.fwd, -150).addScaledVector(p.right, 70); from.p.y = Math.max(from.p.y + 38, surfaceAt(from.p.x, from.p.z) + 12); from.q.copy(c.quaternion); from.fov = 40; } intro = { ...from, t: 0, dur: near_ ? 2.1 : 1.7 }; document.body.classList.add('intro'); setTimeout(() => document.body.classList.remove('intro'), 2300); }
+}
+/** The jet is gone but the mission is not: everything waits while you decide. */
+function offer() { offered = true; setMode('down'); $('now').hidden = true; tint(menu.id); $('down').classList.add('lost'); $('downt').textContent = 'Aircraft lost'; const m = G.mission; $('downs').innerHTML = `<span>${sent(m.def.name)}</span><b>Level ${m.tier}</b><span>Kills</span><b>${G.kills}</b><span>Respawns left</span><b>${lives} of ${LIVES}</b>`; choices(true); $('down').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); }
+function choices(can) { $('respawn').hidden = !can; $('again').classList.toggle('main', !can); $('again').textContent = can ? 'Restart mission' : 'Fly again'; }
+/** Same mission, new jet. Kills, targets and the clock stay as they were. */
+function respawn() {
+  if (lives < 1 || !G.mission || G.mission.over !== null) return; lives--; offered = false; downT = 0; $('lives').textContent = lives; $('now').hidden = true; $('down').hidden = true; flash(); setMode('play'); player.deploy(menu.id, menu.loadout, G.mission.back()); player.p.shield = 6; G.hurt = G.shake = 0; G.slowT = 0; post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined, thr: undefined }); G.input.lock(); radar.resize(); swoop({ p: G.camera.position.clone(), q: G.camera.quaternion.clone(), fov: 50 }, false); say(lives ? `${lives} RESPAWN${lives > 1 ? 'S' : ''} LEFT` : 'LAST JET', 'warn'); buzz(40);
+}
+function pause(v) { if (v && G.mode !== 'play') return; if (v) { setMode('pause'); $('pause').hidden = false; { const c = G.renderer.domElement; $('pinfo').textContent = `${sent(G.q.label)} quality, ${post.scene.rt.width} by ${post.scene.rt.height}, ${lastFps} frames a second${S.cap ? ` (limit ${S.cap})` : ''}${post.held && post.held < post.hz * .9 ? `. Held at ${post.held}, screen can do ${G.hz}` : ''}`; } G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock(); } else { $('pause').hidden = true; setMode('play'); G.input.edge = {}; G.input.lock(); last = performance.now(); } }
+G.onPlayerDown = () => { G.audio.quiet(); downT = 2.2; };
 let settled = true;
 /** Pay out the sortie once, however it ended. A failed mission still pays for what was shot down. */
 function settle(win) { const m = G.mission; if (!m || settled) return null; settled = true; const xp = Math.round(m.xp * (win ? 1 : .7)), cr = Math.round(m.credits * (win ? 1 : .7)); return { xp, cr, up: Career.finish(m.def.id, m.tier, win, xp, cr, G.kills), kills: G.kills }; }
-function debrief(title, win) {
-  const m = G.mission, r = settle(win) || { xp: 0, cr: 0, up: 0, kills: G.kills }; setMode('down'); $('downt').textContent = title; $('down').classList.toggle('lost', !win); const row = (a, b) => `<span>${a}</span><b>${b}</b>`;
-  $('downs').innerHTML = row(m?.def.name || '', `LEVEL ${m?.tier || 1}`) + row('Kills', r.kills) + (Career.duty ? row('Experience', `+${r.xp}`) + row('Credits', `+${r.cr}`) + row('Rank', Career.rankName) + (r.up > 0 ? `<span class="up">PROMOTED TO ${RANKS[Career.rank][0]}. Level ${Career.maxTier} missions are open.</span>` : '') : ''); $('down').hidden = false; G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock();
+function debrief(head, win) {
+  const m = G.mission, r = settle(win) || { xp: 0, cr: 0, up: 0, kills: G.kills }; setMode('down'); $('downt').textContent = sent(head); tint(menu.id); $('down').classList.toggle('lost', !win); const row = (a, b) => `<span>${a}</span><b>${b}</b>`; buzz(win ? [30, 60, 30] : 80);
+  $('downs').innerHTML = row(sent(m?.def.name || ''), `Level ${m?.tier || 1}`) + row('Kills', `<i data-n="${r.kills}"></i>`) + (Career.duty ? row('Experience', `+<i data-n="${r.xp}"></i>`) + row('Credits', `+<i data-n="${r.cr}"></i>`) + row('Rank', title(Career.rankName)) + (r.up > 0 ? `<span class="up">Promoted to ${title(RANKS[Career.rank][0])}. Level ${Career.maxTier} missions are open.</span>` : '') : ''); choices(false); $('down').hidden = false; count(); G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock();
 }
+/** The numbers after a flight run up from zero. */
+function count() { const l = [...$('downs').querySelectorAll('[data-n]')], t0 = performance.now(), T = S.calm ? 1 : 900; const f = () => { const k = clamp((performance.now() - t0) / T, 0, 1), e = 1 - (1 - k) ** 3; for (const i of l) i.textContent = Math.round(+i.dataset.n * e); if (k < 1 && l[0]?.isConnected) setTimeout(f, 24); }; f(); }
 
 /** Advances the simulation. Exposed for automated tests. */
 export function sim(dt, a) {
   G.dt = dt; G.time += dt; U.time.value = G.time; if (G.mode === 'play') { player.update(dt, a); if (player.p?.alive) G.audio.engine(player.p, player.view); }
-  if (G.mission) { updateAI(dt); for (const g of G.ground) g.update(dt); if (G.mode === 'play') G.mission.update(dt); } for (let i = G.ground.length - 1; i >= 0; i--) if (!G.ground[i].alive && !G.ground[i].keep && G.ground[i].type !== 'building') G.ground.splice(i, 1);
+  if (offered) { G.fx.update(dt); G.trails.update(); return; }
+  if (G.mission) { updateAI(dt); if (!G.player?.rwy) for (const g of G.ground) g.update(dt); /* the war waits until you have taken off */ if (G.mode === 'play') G.mission.update(dt); } for (let i = G.ground.length - 1; i >= 0; i--) if (!G.ground[i].alive && !G.ground[i].keep && G.ground[i].type !== 'building') G.ground.splice(i, 1);
   G.weapons.update(dt); updateCities(dt); G.fx.update(dt); G.trails.update(); G.hurt = Math.max(0, (G.hurt || 0) - dt * .9);
-  if (G.mode === 'play') { const m = G.mission; if (downT > 0 && (downT -= dt) <= 0) return debrief(m?.over ? 'MISSION COMPLETE' : 'AIRCRAFT LOST', !!m?.over); if (m && m.over !== null && !(downT > 0) && (m.overT -= dt) <= 0) debrief(m.over ? 'MISSION COMPLETE' : 'MISSION FAILED', m.over); }
+  { const n = $('now'), show = G.mode === 'play' && !!player.p?.dying && lives > 0 && G.mission?.over === null; if (n.hidden === show) n.hidden = !show; } // falling out of the sky: no need to wait for the ground
+  if (G.mode === 'play') { const m = G.mission; if (downT > 0 && (downT -= dt) <= 0) return lives > 0 && m?.over === null ? offer() : debrief(m?.over ? 'MISSION COMPLETE' : 'AIRCRAFT LOST', !!m?.over); if (m && m.over !== null && !(downT > 0) && (m.overT -= dt) <= 0) debrief(m.over ? 'MISSION COMPLETE' : 'MISSION FAILED', m.over); }
 }
 let warp = 1;
 function loop(now) {
-  requestAnimationFrame(loop); const real = (now - last) / 1000; last = now; if (real <= 0) return; const slow = G.mode === 'play' && G.slowT > 0; if (slow) G.slowT -= real; warp += ((slow ? .32 : 1) - warp) * Math.min(1, real * (slow ? 14 : 4)); const dt = Math.min(real, .05) * warp, /* a stall dodge plays in slow motion while it saves you */ a = G.input.read();
-  if (a.mute) say(G.audio.toggle() ? 'SOUND ON' : 'SOUND OFF'); if (G.mode === 'pause') { if (a.pause || a.ok) pause(false); } else if (a.pause && G.mode === 'play') return pause(true); if ((G.mode === 'down' || G.mode === 'menu') && a.ok) return deploy();
+  requestAnimationFrame(loop); if (!dueFrame(now)) return; const real = (now - last) / 1000; last = now; if (real <= 0) return; const slow = G.mode === 'play' && G.slowT > 0; if (slow) G.slowT -= real; warp += ((slow ? .32 : 1) - warp) * Math.min(1, real * (slow ? 14 : 4)); const dt = Math.min(real, .05) * warp, /* a stall dodge plays in slow motion while it saves you */ a = G.input.read();
+  if (a.mute) say(G.audio.toggle() ? 'SOUND ON' : 'SOUND OFF'); if (sheet.open) a.pause = a.ok = false; if (G.mode === 'pause') { if (a.pause || a.ok) pause(false); } else if (a.pause && G.mode === 'play') return pause(true); if ((G.mode === 'down' || G.mode === 'menu') && a.ok) return G.mode === 'menu' ? menu.go() : offered ? respawn() : deploy(); if (a.revive && !$('now').hidden) respawn();
   if (G.mode !== 'pause') sim(dt, a); frame(G.mode === 'pause' ? 0 : dt); if (real < .2 || G.debug) post.adapt(Math.min(real, .2)); fps(real);
 }
 /** Frame rate in the status panel. With ?debug it also goes to the log, plus the average brightness of the 3D picture. */
 let fN = 0, fT = 0, lastFps = 0;
 function fps(real) {
-  fN++; fT += real; if (fT < 1) return; const r = lastFps = Math.round(fN / fT); $('fps').textContent = r + ' FPS';
+  fN++; fT += real; if (fT < 1) return; const r = lastFps = Math.round(fN / fT); if (S.showfps) $('fps').textContent = r + ' FPS';
   if (G.debug) { const gl = G.renderer.getContext(), px = new Uint8Array(4), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let sum = 0; for (let i = 0; i < 25; i++) { gl.readPixels((i % 5 + .5) * w / 5 | 0, ((i / 5 | 0) + .5) * h / 5 | 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; } const p = G.player; console.info('FRAME', G.mode, `fps=${(fN / fT).toFixed(1)}`, `hz=${Math.round(post.hz)}`, `size=${w}x${h}`, `light=${(sum / 75).toFixed(0)}`, `gl=${gl.getError()}`, p ? `speed=${p.speed | 0} alt=${p.pos.y | 0} alive=${p.alive}` : ''); }
   fN = fT = 0;
 }
 let blur = 0;
 export function frame(dt) {
   let dof = 0, focus = 14000, mask = 60; const p = player.p, playing = G.mode !== 'menu' && p;
-  if (playing) player.cam(dt); else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
-  G.camera.updateMatrixWorld(); updateWeather(dt); updateStorm(dt); updateShadows(); updateTerrain(); viewCities(); updateTrees(); updateTraffic(post ? post.scene.rt.height : innerHeight); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
+  if (playing) { player.cam(dt); if (intro && p.alive) { const c = G.camera, k = Math.min(1, (intro.t += dt) / intro.dur), e = k * k * k * (k * (6 * k - 15) + 10); c.position.lerpVectors(intro.p, c.position, e); Q.copy(c.quaternion); c.quaternion.copy(intro.q).slerp(Q, e); c.fov = intro.fov + (c.fov - intro.fov) * e; c.updateProjectionMatrix(); const g = surfaceAt(c.position.x, c.position.z) + 1.4; if (c.position.y < g) c.position.y = g; if (k >= 1) { intro = null; player.fov += .1; } } else intro = null; } else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
+  G.lamp = !playing ? (menu.low ? 1.5 : .9) : p.pos.y < 700 ? 1.3 * smooth(110, 12, p.pos.y - surfaceAt(p.pos.x, p.pos.z)) * (p.rwy || p.off < 20 ? 1 : 0) : 0; // floodlights of the base, at night
+  { const c = G.camera, n = (playing ? p.rwy || p.off < 8 && p.pos.y - surfaceAt(p.pos.x, p.pos.z) < 60 : menu.low) ? 2.2 : near; if (c.near !== n) { c.near = n; c.updateProjectionMatrix(); post?.cut(); } } // close to the ground the camera must not cut into it
+  G.camera.updateMatrixWorld(); updateWeather(dt); updateStorm(dt); updateShadows(); updateTerrain(); viewCities(); updateRamp(); updateTrees(); updateTraffic(post ? post.scene.rt.height : innerHeight); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
   if (G.debug && drawn < 3) console.info('DRAW', ++drawn);
   G.renderer.info.reset(); post.render({ mb: playing ? .05 + blur * .05 + kick * .5 : .2, radial: playing && p.alive ? blur * .006 + kick * .04 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
   if (G.mode === 'play' && p?.alive) { odd = !odd; const fast = dt < .0105; if (!fast || odd) hud.draw(player); if (!fast || !odd) radar.draw(p, player); } /* above 95 frames a second the two take turns */ else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
 }
 /** Android back button. Returns false when there is nothing left to close, and the app may exit. */
 function back() {
-  if (!$('creditbox').hidden) { $('creditbox').hidden = true; return true; }
+  if (sheet?.open) { sheet.show(false); return true; }
   if (G.mode === 'play') { pause(true); return true; } if (G.mode === 'pause' || G.mode === 'down') { settle(false); toMenu(); return true; } return false;
 }
 window.WARSTRIKE = { G, sim, frame, back, Career, setWeather, lightning };
