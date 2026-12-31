@@ -33,6 +33,12 @@ Missions: Cruise Missile Intercept, Factory Strike, Launcher Hunt (SEAD / TEL), 
 
 Radar missiles are beaten by flying at right angles to them for a few seconds (notching), by chaff while you do that, or by a mountain.
 
+**Hits:** a missile that bursts beside a jet can tear a wing off: it spins down, out of control, and explodes on the ground. A perfect hit destroys it on the spot.
+
+**Stealth:** nobody can see, lock or fire at a jet their side has not detected. An F-22 or F-35 is picked up by radar at about a sixth of the normal distance nose-on, further away from the side or just after it opens its weapon bays. Infrared sensors and eyes still work up close. Mountains hide everyone. The HUD says UNSEEN or DETECTED.
+
+**F-35B hover:** slow below 540 km/h and press SPEC. Swipe up or down to move forward or back, sideways to turn; the throttle climbs above its middle and sinks below it. Land to repair. SPEC again returns to normal flight.
+
 **G:** the airframe is safe to 9 G. The outer part of the aim circle's travel pulls more: you black out, lose speed and damage the jet.
 
 ## Adding an aircraft
@@ -59,7 +65,7 @@ Aircraft models from Sketchfab, [CC BY 4.0](https://creativecommons.org/licenses
 - [F 15 C (Pixy)](https://sketchfab.com/3d-models/f-15-c-pixy-b31c02e554f74ab68aa8610334c744c3) by Uxman. Changed into an F-15SA: smoothed, repainted, conformal tanks, second seat and weapons added, landing gear removed
 - [F22 Raptor FREE](https://sketchfab.com/3d-models/f22-raptor-free-2a64abf0866a405c865466c7642ca689) by NLM
 - [su57](https://sketchfab.com/3d-models/su57-469b7d36d6254c30b96d78563a054977) by Collaro_Show
-- [F-35A Lightning II](https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4) by shangus930
+- [F-35A Lightning II](https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4) by shangus930, flown here as an F-35B with a lift-fan door and simple landing gear added in code
 - [A10 Thunderbolt II](https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade) by blarg
 
 The last four were reduced and repacked, with the landing gear removed. Engine: [three.js](https://threejs.org) (MIT). Voices: [CMU Flite](https://github.com/festvox/flite). All places and enemy forces are fictional.

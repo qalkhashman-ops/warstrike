@@ -4,6 +4,7 @@ import { WEAPONS, WORLD } from '../config.js';
 import { AIRCRAFT } from '../aircraft/index.js';
 import { Aircraft, steer, lockRange } from './aircraft.js';
 import { flareOdds } from './weapons.js';
+import { knows, sense } from './sensors.js';
 import { surfaceAt, lineOfSight } from '../world/terrain.js';
 import { roofAt } from '../world/city.js';
 
@@ -15,7 +16,7 @@ class Pilot {
   choose() {
     const p = this.p; let best = 1e9; this.tgt = null; this.inbound = null;
     for (const e of enemiesOf(p.team, 'air', T)) {
-      let c = e.pos.distanceTo(p.pos); if (c > this.reach) continue; if (e.strategic) { if (p.team === 1 || e.type === 'ballistic') continue; c = c * .8 + 800; }
+      let c = e.pos.distanceTo(p.pos); if (c > this.reach || !knows(p.team, e)) continue; if (e.strategic) { if (p.team === 1 || e.type === 'ballistic') continue; c = c * .8 + 800; }
       if (e.fwd) { const n = G.aircraft.filter(a => a.alive && a !== p && a.pilot?.tgt === e).length; c += n * (e.isPlayer ? 3800 - (G.mission?.salvo || 1) * 700 : 2600); if (e.isPlayer && e.age < 6) c += 9000; } if (e.dying) c += 9000; D.copy(e.pos).sub(p.pos).normalize(); c *= 1.35 - D.dot(p.fwd) * .35; if (c < best) { best = c; this.tgt = e; }
     }
     let near = 1e9; for (const m of G.missiles) if (m.alive && m.target === p && !m.decoy && !m.strategic) { const d = m.pos.distanceTo(p.pos); if (d < 9000 && d < near) { near = d; this.inbound = m; } }
@@ -60,5 +61,5 @@ export function spawnJet(id, team, pos, dir, o = {}) {
   const p = new Aircraft(id, team, false, o.basic ? AIRCRAFT[id].slots.map(s => s.opts[0]) : null); new Pilot(p, o); p.ace = !!o.ace; if (p.ace) { p.label = o.name || 'ACE'; p.maxHp *= 1.35; } if (o.hp) p.maxHp *= o.hp; const g = surfaceAt(pos.x, pos.z) + 500; if (pos.y < g) pos.y = g; p.spawn(pos, dir); G.aircraft.push(p); return p;
 }
 export function clearJets() { for (const a of G.aircraft) if (!a.isPlayer) a.dispose(); for (let i = G.aircraft.length - 1; i >= 0; i--) if (!G.aircraft[i].isPlayer) G.aircraft.splice(i, 1); }
-export function updateAI(dt) { const A = G.aircraft; for (let i = A.length - 1; i >= 0; i--) { const p = A[i]; if (p.isPlayer) continue; if (!p.alive) { p.dispose(); A.splice(i, 1); continue; } p.pilot.update(dt); p.update(dt); G.weapons.cool(p, dt); G.weapons.reload(p, dt); } }
+export function updateAI(dt) { sense(); const A = G.aircraft; for (let i = A.length - 1; i >= 0; i--) { const p = A[i]; if (p.isPlayer) continue; if (!p.alive) { p.dispose(); A.splice(i, 1); continue; } p.pilot.update(dt); p.update(dt); G.weapons.cool(p, dt); G.weapons.reload(p, dt); } }
 

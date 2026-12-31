@@ -6,6 +6,7 @@ import { lightCone } from './effects.js';
 import { surfaceAt, heightAt, lineOfSight } from '../world/terrain.js';
 import { roofAt, hitsBuilding, collapse, wreck, buildings } from '../world/city.js';
 import { W as WD } from '../world/data.js';
+import { signature } from './sensors.js';
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), F = new THREE.Vector3(0, 0, -1);
 const HP = { sam: 130, sam2: 190, tel: 170, cruise: 150, radar: 240 }, NAME = { sam: 'SAM SITE', sam2: 'LONG RANGE SAM', tel: 'MISSILE LAUNCHER', cruise: 'CRUISE BATTERY', radar: 'EARLY WARNING RADAR' };
@@ -62,7 +63,7 @@ export class Unit {
   constructor(type, team, x, z, face = 0) {
     this.kind = 'ground'; this.type = type; this.team = team; this.label = NAME[type]; this.pos = new THREE.Vector3(x, heightAt(x, z), z); this.vel = null; this.radius = type === 'radar' ? 24 : 17; this.maxHp = this.hp = HP[type]; this.w = type; this.alive = true; this.lock = 0; this.raise = 0;
     const m = unitModel(type); this.root = m.root; this.turret = m.turret; this.root.position.copy(this.pos); this.root.rotation.y = face; this.face = face; G.scene.add(this.root); this.pos.y += type === 'radar' ? 24 : 6;
-    if (type === 'radar') this.root.traverse(o => { o.frustumCulled = true; }); this.cool = { sam: rand(3, 9), sam2: rand(5, 12), tel: rand(55, 100), cruise: rand(20, 45), radar: 0 }[type];
+    if (type === 'radar') this.root.traverse(o => { o.frustumCulled = true; }); this.scanR = { radar: 55000, sam: 16000, sam2: 30000 }[type] || 0; this.cool = { sam: rand(3, 9), sam2: rand(5, 12), tel: rand(55, 100), cruise: rand(20, 45), radar: 0 }[type];
   }
   dispose() { this.alive = false; G.scene.remove(this.root); }
   damage(n, src) {
@@ -83,9 +84,9 @@ export class Unit {
   }
   sam(dt) {
     const net = G.ground.some(g => g.type === 'radar' && g.team === this.team && g.alive), far = this.type === 'sam2', range = (far ? 17000 : 9500) * (net ? 1 : .6);
-    if (!this.target?.alive || (this.scan = (this.scan || 0) - dt) < 0) { this.scan = 1; let b = 1e9; this.target = null; for (const a of G.aircraft) if (a.alive && !a.dying && a.team !== this.team) { const d = a.pos.distanceTo(this.pos); if (d < range * Math.min(1.1, a.rcs) && d < b && lineOfSight(this.pos, a.pos, 0)) { b = d; this.target = a; } } }
+    if (!this.target?.alive || (this.scan = (this.scan || 0) - dt) < 0) { this.scan = 1; let b = 1e9; this.target = null; for (const a of G.aircraft) if (a.alive && !a.dying && a.team !== this.team) { const d = a.pos.distanceTo(this.pos); if (d < range * Math.min(1.1, signature(a, this.pos) * 1.3) && d < b && lineOfSight(this.pos, a.pos, 0)) { b = d; this.target = a; } } }
     const t = this.target; if (!t) { this.lock = Math.max(0, this.lock - dt); return; } D.copy(t.pos).sub(this.pos); const yaw = Math.atan2(-D.x, -D.z) - this.face; let dy = yaw - this.turret.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.turret.rotation.order = 'YXZ'; this.turret.rotation.y += dy * damp(3, dt); this.turret.rotation.x = clamp(Math.atan2(D.y, Math.hypot(D.x, D.z)), .15, 1.2);
-    this.lock = Math.min(1, this.lock + dt / (far ? 5 : 3.6) * Math.min(1, .4 + t.rcs * .6)); const salvo = G.mission?.salvo || 1; if (this.cool <= 0 && this.lock >= 1 && G.missiles.filter(m => m.target === t && m.w.sam).length < salvo && !(t.isPlayer && t.age < 6)) { this.cool = rand(8, 14) * (far ? 1.5 : 1); G.weapons.sam(this, t); if (t.isPlayer) G.audio?.voice('r_sam', 14, 2); }
+    this.lock = Math.min(1, this.lock + dt / (far ? 5 : 3.6) * Math.min(1, .35 + signature(t, this.pos) * .7)); const salvo = G.mission?.salvo || 1; if (this.cool <= 0 && this.lock >= 1 && G.missiles.filter(m => m.target === t && m.w.sam).length < salvo && !(t.isPlayer && t.age < 6)) { this.cool = rand(8, 14) * (far ? 1.5 : 1); G.weapons.sam(this, t); if (t.isPlayer) G.audio?.voice('r_sam', 14, 2); }
   }
 }
 const TOUGH = { factory: 460, powerplant: 400, warehouse: 260, depot: 210, bunker: 480, 'command bunker': 560, 'fuel farm': 280 }, BLAST = { factory: 72, powerplant: 62, warehouse: 60, depot: 66, bunker: 58, 'command bunker': 60, 'fuel farm': 84 };

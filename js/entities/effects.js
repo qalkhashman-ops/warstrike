@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { G, U, rand, clamp } from '../core/state.js';
 import { SKY_GLSL, SUN, CLOUD_SHADOW } from '../core/sky.js';
 import { PUFF_GLSL, puffUniforms } from '../world/clouds.js';
-import { W } from '../world/data.js';
+import { W, N, SIZE } from '../world/data.js';
 import { TEX } from '../core/textures.js';
 import { lit } from '../core/shadows.js';
 import { surfaceAt, heightAt } from '../world/terrain.js';
@@ -19,20 +19,20 @@ class Particles {
     g.instanceCount = max;
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, toneMapped: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, defines: additive ? { ADD: 1 } : {},
-      uniforms: { uT: U.time, t: { value: TEX.puff }, tCl: CLOUD_SHADOW, ...puffUniforms() },
-      vertexShader: /* glsl */`attribute vec4 aP, aV, aT, aC; uniform float uT; varying vec2 vU; flat varying vec3 vL; flat varying float vT; varying vec4 vC; varying vec3 vO; varying float vK;
+      uniforms: { uT: U.time, t: { value: TEX.puff }, tCl: CLOUD_SHADOW, tH: { value: W.tex.height }, ...puffUniforms() },
+      vertexShader: /* glsl */`precision highp sampler2D; attribute vec4 aP, aV, aT, aC; uniform float uT; uniform sampler2D tH; varying vec2 vU; flat varying vec3 vL; flat varying float vT; varying vec4 vC; varying vec3 vO; varying float vK, vG;
         void main(){ float age = uT - aT.x, k = age / max(aT.y, .001); if (aT.y < 0. || k > 1. || k < 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
           float dr = aV.w; vec3 w = aP.xyz + aV.xyz * (1. - exp(-age * dr)) / dr; // drag integrates in closed form
           float s = mix(aT.z, aT.w, 1. - pow(1. - k, 2.2)), r = aP.w + age * (fract(aP.w * 7.3) - .5) * .5;
-          vec4 mv = viewMatrix * vec4(w, 1.); float c = cos(r), n = sin(r); vec2 q = mat2(c, n, -n, c) * position.xy; vU = position.xy * .5 + .5; vec3 Lv = (viewMatrix * vec4(vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)}), 0.)).xyz; vL = normalize(vec3(c * Lv.x + n * Lv.y, -n * Lv.x + c * Lv.y, -Lv.z)); vT = 8. + floor(fract(aP.w * 3.7) * 7.99); vK = k; vC = aC; vO = w - cameraPosition;
-          mv.xy += q * s; gl_Position = projectionMatrix * mv; vC.a *= smoothstep(s * .15, s * .9, -mv.z); }`,
-      fragmentShader: SKY_GLSL + PUFF_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; flat varying vec3 vL; flat varying float vT; varying vec4 vC; varying vec3 vO; varying float vK;
+          vec4 mv = viewMatrix * vec4(w, 1.); float c = cos(r), n = sin(r); vec2 q = mat2(c, n, -n, c) * position.xy; vU = position.xy * .5 + .5; vec3 Lv = (viewMatrix * vec4(vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)}), 0.)).xyz; vL = normalize(vec3(c * Lv.x + n * Lv.y, -n * Lv.x + c * Lv.y, -Lv.z)); vT = 8. + floor(fract(aP.w * 3.7) * 7.99); vK = k; vC = aC;
+          vec2 gi = clamp((w.xz / ${SIZE.toFixed(1)} + .5) * ${(N - 1).toFixed(1)}, 0., ${(N - 1).toFixed(1)}); float gy = max(texelFetch(tH, ivec2(gi + .5), 0).r, 0.); mv.xy += q * s; vO = (vec4(mv.xyz, 0.) * viewMatrix).xyz; vG = (vO.y + cameraPosition.y - gy) / max(s * .55, .5); gl_Position = projectionMatrix * mv; vC.a *= smoothstep(s * .15, s * .9, -mv.z); }`,
+      fragmentShader: SKY_GLSL + PUFF_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; flat varying vec3 vL; flat varying float vT; varying vec4 vC; varying vec3 vO; varying float vK, vG;
         void main(){
         #ifdef ADD
           vec4 k = texture2D(t, vU); float a = k.r * vC.a * (1. - vK) * (1. - vK * .6); if (a < .003) discard; vec3 c = vC.rgb * (.55 + k.g) ; c = mix(c, c * vec3(1., .42, .16), vK);
           gl_FragColor = vec4(c * a * (1. - wsHaze(vO, cameraPosition.y)), 1.);
         #else
-          vec3 p = puff(vU, vT, vL); float a = smoothstep(vK * .55, .75 + vK * .25, p.z) * vC.a * smoothstep(0., .04, vK) * pow(1. - vK, 1.15); if (a < .005) discard; float s = max(dot(normalize(vO), WS_SUN), 0.);
+          vec3 p = puff(vU, vT, vL); float a = smoothstep(vK * .55, .75 + vK * .25, p.z) * vC.a * smoothstep(0., .04, vK) * pow(1. - vK, 1.15); if (a < .005) discard; a *= smoothstep(-.05, 1., vG); float s = max(dot(normalize(vO), WS_SUN), 0.); // fade out into the ground instead of being cut by it
           vec3 c = vC.rgb * (WS_SUNC * .31831 * (p.x * 1.35 + .03) + WS_AMB * (.8 + p.y * .9) + .03) + vC.rgb * WS_SUNC * pow(s, 8.) * .12 * (1. - p.z); gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), a);
         #endif
         }`,
@@ -106,6 +106,8 @@ export class Effects {
     this.flash(p, size * 26000, .35 + size / 200, .22);
     const k = clamp(1 - near / (size * 30), 0, 1); G.shake = Math.max(G.shake, k * k * 2.4); G.blurKick = Math.max(G.blurKick, k * k * 1.4); G.audio?.boom(p, size);
   }
+  /** A big torn-off part: tumbles, trails fire, hits the ground. */
+  wreckage(root, vel, side) { G.scene.add(root); (this.wrecks ??= []).push({ root, v: vel.clone(), w: new THREE.Vector3(rand(-2, 2), rand(-3, 3), side * rand(4, 9)), t: 0, e: 0 }); }
   /** A burning wreck: a leaning smoke column, with ammunition cooking off for the first part if `cook` is set. */
   column(p, size, dur, cook = 0) { if (this.columns.length > 14) this.columns.shift(); this.columns.push({ p: new THREE.Vector3().copy(p), size, t: 0, dur, cook, next: rand(.5, 1.4), e: 0 }); }
   /** One press of the button: a pair of flares and a puff of chaff thrown down and out. */
@@ -115,6 +117,11 @@ export class Effects {
     return this.flares[this.flares.length - 1];
   }
   update(dt) {
+    for (let i = (this.wrecks || []).length - 1; i >= 0; i--) {
+      const k = this.wrecks[i]; k.t += dt; k.v.y -= 9.8 * dt; k.v.multiplyScalar(1 - .32 * dt); k.root.position.addScaledVector(k.v, dt); const l = k.w.length(); k.root.quaternion.multiply(Q.setFromAxisAngle(V.copy(k.w).divideScalar(l), l * dt)); k.e += dt;
+      if (k.e > .045 && k.t < 7) { k.e = 0; V.copy(k.root.position); this.smoke(V, V2.set(0, 2, 0), rand(1.6, 3), 1, rand(4, 7), .12, .11, .10, .6); this.fire(V, V2.copy(k.v).multiplyScalar(.7), .2, 1.6, .5, 8, 3.4, 1, .8); }
+      if (k.root.position.y < surfaceAt(k.root.position.x, k.root.position.z) + 1 || k.t > 40) { this.explode(k.root.position, 7, { ground: true, debris: 6 }); G.scene.remove(k.root); this.wrecks.splice(i, 1); }
+    }
     for (let i = this.columns.length - 1; i >= 0; i--) {
       const c = this.columns[i]; c.t += dt; if (c.t > c.dur) { this.columns.splice(i, 1); continue; } const f = clamp(1.2 - c.t / c.dur, 0, 1); c.e += dt * (2.6 + f * 2.4);
       while (c.e > 1) { c.e--; const s = c.size; this.smoke(V.set(c.p.x + rand(-.4, .4) * s, c.p.y + rand(0, .3) * s, c.p.z + rand(-.4, .4) * s), V2.set(5 + rand(-2, 2), rand(11, 17) * (.6 + f * .5), 2 + rand(-2, 2)), rand(15, 24), s * .5, s * rand(2.4, 3.8), .10, .094, .09, .72 * (.35 + f * .65), .07); }
@@ -143,7 +150,7 @@ export class Effects {
     if (this.gl && G.terrain) { this.gl.k = Math.max(0, this.gl.k - dt * 1.6); G.terrain.material.uniforms.uFl.value.set(this.gl.p.x, this.gl.p.y + this.gl.r * .5, this.gl.p.z, this.gl.k * this.gl.k * this.gl.r); }
     this.smokeP.flush(); this.fireP.flush();
   }
-  clear() { this.columns.length = 0; this.flares.length = 0; for (const p of [this.smokeP, this.fireP]) { p.a[2].array.fill(-1); p.n = p.max; } this.booms.a[1].array.fill(-1e3); this.booms.a[1].needsUpdate = true; for (const d of this.deb) d.t = 0; }
+  clear() { for (const k of this.wrecks || []) G.scene.remove(k.root); if (this.wrecks) this.wrecks.length = 0; this.columns.length = 0; this.flares.length = 0; for (const p of [this.smokeP, this.fireP]) { p.a[2].array.fill(-1); p.n = p.max; } this.booms.a[1].array.fill(-1e3); this.booms.a[1].needsUpdate = true; for (const d of this.deb) d.t = 0; }
 }
 /** Additive volumetric cone used for searchlights, radar sweeps, afterburners and launch plumes. Apex at origin, opens along +Y. */
 export function lightCone(len, r0, r1, color, { power = 1, sweep = false } = {}) {

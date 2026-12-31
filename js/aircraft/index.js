@@ -4,7 +4,8 @@
  *   vmax, vmil    top speed at sea level with and without afterburner, m/s      ab, idle   full and idle thrust as acceleration, m/s2 (9.81 = thrust equals weight)
  *   gsafe, gpeak  structural limit and what a hard pull can reach               clA, aMax  lift per radian at 250 m/s, stall angle in radians
  *   ki            energy lost to lift: higher bleeds more speed in a turn       tv         nozzle travel [pitch, yaw]
- *   rcs           how far away radars see it (stealth), radar/track: its own sensor reach and lock speed
+ *   rcs           radar range factor seen nose-on: 1 is a normal fighter, .14 means picked up at 14% of the distance.  radar/track: its own sensor reach and lock speed
+ *   model.vtol    landing gear [x, z, wheel radius], leg length, belly height and lift fan position, for jets that can hover
  * model: mesh nodes named elevL/R, flapL/R, ailL/R, rudL/R, finL/R, nozL/R move; materials named skin, dark, metal, store, glass get their surface treatment. */
 import f15sa from './f15sa.js';
 import a10 from './a10.js';

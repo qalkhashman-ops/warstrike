@@ -32,7 +32,7 @@ let post, player, hud, radar, menu, last = 0, downT = 0, hadLock = false, near =
 async function boot() {
   const params = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
   G.debug = params.has('debug'); G.hz = +params.get('hz') || 60; G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = QUALITY[G.qName]; G.invert = store.get('wsInvert') === '1';
-  const bar = (p, t) => { $('loadb').style.transform = `scaleX(${p})`; if (t) $('loadt').textContent = t; }, step = async (t, p, f) => { bar(p, t); await tick(); await f(); };
+  const bar = (p, t) => { $('loadb').style.transform = `scaleX(${p})`; if (t) $('loadt').textContent = t; }, step = async (t, p, f) => { bar(p, t); await tick(); await f(); if (G.debug) { G.renderer?.getContext().finish(); console.info('STEP', t); } };
   await step('STARTING RENDERER', .04, () => {
     G.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance', stencil: false }); G.renderer.toneMapping = THREE.ACESFilmicToneMapping; G.renderer.toneMappingExposure = 1.0; // applied once, in the final pass
     G.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; G.renderer.info.autoReset = false;
@@ -49,6 +49,7 @@ async function boot() {
   bar(1); document.body.classList.remove('loading'); G.post = post; G.pl = player; G.menu = menu; console.info('READY', G.qName); last = performance.now(); requestAnimationFrame(loop);
 }
 function resize() { post.resize(); hud.resize(); radar.resize(); }
+let drawn = 0;
 function setMode(m) { G.mode = m; if (G.debug) console.info('MODE', m); document.body.dataset.mode = m; }
 function clearField() { G.mission = null; player.remove(); clearJets(); clearGround(); G.weapons.clear(); G.fx.clear(); }
 function toMenu() { setMode('menu'); hadLock = false; clearField(); $('pause').hidden = $('down').hidden = true; menu.show(true); G.audio?.quiet(); if (document.pointerLockElement) document.exitPointerLock(); hud.clear(); post.cut(); }
@@ -91,6 +92,7 @@ export function frame(dt) {
   let dof = .10, focus = 14000, mask = 60; const p = player.p, playing = G.mode !== 'menu' && p;
   if (playing) player.cam(dt); else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
   G.camera.updateMatrixWorld(); updateShadows(); updateTerrain(); updateClouds(); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
+  if (G.debug && drawn < 3) console.info('DRAW', ++drawn);
   G.renderer.info.reset(); post.render({ mb: playing ? .30 + blur * .25 + kick * .7 : .25, radial: playing && p.alive ? blur * .014 + smooth(1.05, 1.8, p.mach) * .012 + kick * .05 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
   if (G.mode === 'play' && p?.alive) { hud.draw(player); radar.draw(p, player); } else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
 }

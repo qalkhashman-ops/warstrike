@@ -40,9 +40,9 @@ class Mission {
 
 class Intercept extends Mission { // cruise missiles hug the terrain towards the coast; stop them before they arrive
   begin() {
-    const b = siteById('saqr'), [x, z] = siteWorld(b, 1500, -260); this.at = { pos: v3(x, b.h + 260, z), dir: v3(1, .12, -.35).normalize(), speed: 235 }; this.waves = 2 + (this.tier >> 1); this.wave = 0; this.next = 2; this.down = 0; this.total = 0; this.hit = 26 - this.tier; for (let i = 0; i < this.waves; i++) this.total += this.size(i); G.audio?.voice('r_scramble', 0, 3); say('CRUISE MISSILES INBOUND, STAY LOW AND LOOK EAST', 'warn');
+    const b = siteById('saqr'), [x, z] = siteWorld(b, 1500, -260); this.at = { pos: v3(x, b.h + 260, z), dir: v3(1, .12, -.35).normalize(), speed: 235 }; this.waves = Math.min(4, 2 + Math.floor(this.tier / 3)); this.wave = 0; this.next = 2; this.down = 0; this.total = 0; this.hit = 26 - this.tier; for (let i = 0; i < this.waves; i++) this.total += this.size(i); if (this.tier > 2) this.wingmen(this.tier > 4 ? 2 : 1, x, z, 500); G.audio?.voice('r_scramble', 0, 3); say('CRUISE MISSILES INBOUND, STAY LOW AND LOOK EAST', 'warn');
   }
-  size(i) { return 2 + this.tier + i; }
+  size(i) { return 3 + Math.round(this.tier * .7) + (i >> 1); }
   think(dt) {
     this.live = G.missiles.filter(m => m.alive && m.strategic && m.team === 1); if ((this.next -= dt) < 0 && this.wave < this.waves) {
       const n = this.size(this.wave), z0 = rand(-9000, 15000), city = [siteById('marsa'), siteById('marsa'), siteById('saqr')]; for (let i = 0; i < n; i++) { const x = rand(9500, 13500), z = clamp(z0 + (i - n / 2) * 900 + rand(-300, 300), -16000, 22000), p = above(x, z, 90); cruiseMissile(p, aimAt(pick(city), .5), 215 + this.tier * 9 + rand(-8, 8)); }

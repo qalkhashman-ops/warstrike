@@ -3,6 +3,7 @@ import { G, clamp, damp, lerp, enemiesOf, say, UP } from '../core/state.js';
 import { WEAPONS, WORLD } from '../config.js';
 import { Aircraft, steer, outOfBounds, lockRange } from './aircraft.js';
 import { surfaceAt, lineOfSight } from '../world/terrain.js';
+import { knows } from './sensors.js';
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), U2 = new THREE.Vector3(), T = [];
 const CIRCLE = .50; // how far from the crosshair the aim circle can go, in radians
@@ -23,6 +24,10 @@ export class Player {
     const p = this.p, c = p.ctl; this.frame(); const k = this.fov * .01745 / innerHeight, inv = G.invert ? -1 : 1, stick = a.stickX || a.stickY;
     const place = () => { const l = Math.hypot(this.off.x, this.off.y); if (l > CIRCLE) { this.off.x *= CIRCLE / l; this.off.y *= CIRCLE / l; } this.aim.copy(this.camDir).addScaledVector(R, Math.tan(this.off.x)).addScaledVector(U2, Math.tan(this.off.y)).normalize(); };
     const read = () => { const z = Math.max(this.aim.dot(this.camDir), .05); this.off.x = Math.atan2(this.aim.dot(R), z); this.off.y = Math.atan2(this.aim.dot(U2), z); };
+    if (p.hovering) { // hover: the circle is a lever. Sideways turns, up and down moves forward and back, the throttle climbs and sinks around its middle.
+      if (stick) { this.off.x = a.stickX * CIRCLE; this.off.y = -a.stickY * CIRCLE; } else if (a.drag || a.mx || a.my) { this.off.x += (a.drag ? a.dx : a.mx) * k * 1.5; this.off.y -= (a.drag ? a.dy : a.my) * k * 1.5; } if (!a.drag && !stick) { const f = 1 - damp(a.mx || a.my ? 0 : G.input?.touch ? 7 : 1.2, dt); this.off.x *= f; this.off.y *= f; } place(); const dz = v => Math.abs(v) < .09 ? 0 : (v - Math.sign(v) * .09) / .91, u = this.thr * 2 - 1;
+      c.hv = { turn: clamp(dz(this.off.x / CIRCLE) + (a.roll || 0), -1, 1), move: a.brake ? 0 : clamp(dz(this.off.y / CIRCLE) - (a.pitch || 0), -1, 1), climb: Math.abs(u) < .14 ? 0 : (u - Math.sign(u) * .14) / .86 }; c.pitch = c.roll = 0; this.dragging = a.drag; return;
+    }
     if (stick) { this.off.x = a.stickX * CIRCLE; this.off.y = -a.stickY * CIRCLE * inv; place(); }
     else if (a.drag) { if (!this.dragging) read(); this.off.x += a.dx * k * 1.5; this.off.y -= a.dy * k * 1.5 * inv; place(); }
     else if (a.mx || a.my) { read(); this.off.x += a.mx * k * .9; this.off.y -= a.my * k * .9 * inv; place(); }
@@ -31,9 +36,9 @@ export class Player {
     if (manual) { c.pitch += (a.pitch - c.pitch) * damp(10, dt); c.roll += (a.roll - c.roll) * damp(10, dt); if (!cobra) this.aim.lerp(p.fwd, damp(9, dt)).normalize(); } else steer(p, this.aim, 1.12); if (a.yaw) c.yaw = a.yaw; else if (manual) c.yaw = 0;
   }
   update(dt, a) {
-    const p = this.p, c = p.ctl; if (!p.alive) { this.deadT += dt; return; } this.steerInput(dt, a);
+    const p = this.p, c = p.ctl; if (!p.alive) { this.deadT += dt; return; } this.steerInput(dt, a); if (p.dying) { this.lead = this.target = null; this.threats.length = 0; this.rwr = 0; p.update(dt); return; }
     if (a.thrSet !== undefined) this.thr = a.thrSet; this.thr = clamp(this.thr + (a.thr || 0) * dt * .7, 0, 1); c.boost = !!(a.boost || a.burner); c.brake = !!a.brake && !c.boost; c.thr = this.thr;
-    if (a.ability) { const r = p.useAbility(); if (r) say(r, 'warn'); else if (r === null) { say(p.spec.ability.name, 'good'); G.audio?.whoosh(); } }
+    if (a.ability) { const r = p.useAbility(); if (r) say(r, 'warn'); else if (r === null) { const v = p.spec.ability.id === 'vtol'; if (v) { this.thr = p.hovering ? .5 : 1; this.off.x = this.off.y = 0; this.aim.copy(p.fwd); G.input.burner = false; if (p.hovering && !this.said.hover) { this.said.hover = true; say('SWIPE UP: FORWARD  SIDE: TURN  THROTTLE: UP / DOWN', 'warn'); } } say(v ? (p.hovering ? 'HOVER MODE' : 'WINGBORNE FLIGHT') : p.spec.ability.name, 'good'); G.audio?.whoosh(); } }
     if (outOfBounds(p.pos)) { this.oob += dt; if (this.oob > 8) { D.set(-p.pos.x, 0, -p.pos.z).normalize(); D.y = p.pos.y > WORLD.ceiling ? -.4 : 0; this.aim.lerp(D.normalize(), damp(1.6, dt)).normalize(); } } else this.oob = 0;
     // ---- weapons. A new button selects that weapon; the same button again is the smart lock.
     const n = p.weapons.length; if (a.slot !== undefined && a.slot < n) { if (a.slot === this.slot) this.smartLock(); else this.swap(a.slot); } if (a.next) this.swap((this.slot + 1) % n); if (a.prev) this.swap((this.slot + n - 1) % n); if (a.target) this.smartLock();
@@ -53,12 +58,12 @@ export class Player {
     for (const m of G.missiles) if (m.alive && m.target === p && !m.decoy && !m.strategic) { const d = m.pos.distanceTo(p.pos), t = d / Math.max(60, V.copy(m.vel).sub(p.vel).dot(D.copy(p.pos).sub(m.pos).normalize())); m.tti = t; tti = Math.min(tti, t); this.threats.push({ e: m, level: 2, tti: t }); }
     for (const e of G.aircraft) if (e.alive && e.pilot?.tgt === p && e.pilot.lock > .12 && (!e.pilot.silent || p.spec.das)) this.threats.push({ e, level: 1 }); for (const g of G.ground) if (g.alive && g.target === p && g.lock > .1) this.threats.push({ e: g, level: 1 });
     this.rwr = tti < 99 ? 2 : this.threats.length ? 1 : 0; this.tti = tti; A?.rwr(this.rwr, tti); if (this.rwr === 2 && tti < 12) A?.voice('missile', tti < 5 ? 2.3 : 4.5, 4); if (w.lock && this.target) A?.lockTone(this.lock, w.cls);
-    let sink = 99; for (const k of [.8, 1.6, 2.6, 3.8]) { W.copy(p.pos).addScaledVector(p.vel, k); W.y += Math.min(k * k * 14 * clamp(p.up.y, 0, 1), 60); if (W.y < surfaceAt(W.x, W.z) + 12) { sink = k; break; } } this.pull = sink < 3; if (this.pull) A?.voice('pullup', 1.9, 5); else if (p.stall) A?.voice('stall', 2.6, 3); else if (p.pos.y - surfaceAt(p.pos.x, p.pos.z) < 45 && p.vel.y < -3) A?.voice('altitude', 5, 1);
+    let sink = 99; for (const k of [.8, 1.6, 2.6, 3.8]) { W.copy(p.pos).addScaledVector(p.vel, k); W.y += Math.min(k * k * 14 * clamp(p.up.y, 0, 1), 60); if (W.y < surfaceAt(W.x, W.z) + 12) { sink = k; break; } } this.pull = sink < 3 && !p.hover; if (this.pull) A?.voice('pullup', 1.9, 5); else if (p.stall) A?.voice('stall', 2.6, 3); else if (!p.hover && p.pos.y - surfaceAt(p.pos.x, p.pos.z) < 45 && p.vel.y < -3) A?.voice('altitude', 5, 1);
     if (this.lead && this.lead.angleTo(p.fwd) < .02 && this.gunD < 1100) A?.voice('shoot', 6, 1);
   }
   swap(i) { if (i === this.slot) return; const k = this.weapon.kind; this.slot = i; this.lock = 0; if (this.weapon.kind !== k) this.target = null; if (!this.target) this.target = this.nearest(false); G.audio?.click(); }
   /** Everything the selected weapon could be fired at. Air-to-air weapons may also go after missiles that are coming for you or your side. */
-  candidates() { const l = enemiesOf(0, this.weapon.kind, T); if (this.weapon.kind === 'air') for (const m of G.missiles) if (m.alive && !m.strategic && m.team !== 0 && m.w.kind === 'air' && m.target && (m.target.isPlayer || m.target.team === 0)) l.push(m); return l; }
+  candidates() { const l = enemiesOf(0, this.weapon.kind, T).filter(e => knows(0, e)); if (this.weapon.kind === 'air') for (const m of G.missiles) if (m.alive && !m.strategic && m.team !== 0 && m.w.kind === 'air' && m.target && (m.target.isPlayer || m.target.team === 0)) l.push(m); return l; }
   nearest(strict) { const p = this.p, w = this.weapon, cone = p.cueT > 0 ? 3.2 : Math.max(w.cone, .9); let b = 1e9, t = null; for (const e of this.candidates()) { const d = e.pos.distanceTo(p.pos); if (e.dying) continue; const a = V.copy(e.pos).sub(p.pos).angleTo(p.fwd); if (a > cone || d > Math.max(w.range * 1.6, 9000)) continue; const reach = lockRange(p, w, e), c = a + (d > reach ? .35 + d / reach * .1 : 0) + (strict && !lineOfSight(p.pos, e.pos, 5) ? .5 : 0); if (c < b) { b = c; t = e; } } return t; }
   /** Second tap on a weapon: lock whatever enemy jet, incoming missile or ground target is closest to the crosshair, at once. */
   smartLock() {
@@ -68,18 +73,19 @@ export class Player {
   /** After releasing a small bomb, move on to the nearest target that has none on its way, keeping the lock. */
   ripple(w) { const p = this.p, busy = new Set(G.missiles.filter(m => m.owner === p).map(m => m.target)); let b = 1e9, t = null; for (const e of enemiesOf(0, 'ground', T)) { const d = e.pos.distanceTo(p.pos); if (busy.has(e) || d > w.range || V.copy(e.pos).sub(p.pos).angleTo(p.fwd) > w.cone) continue; const k = e.pos.distanceTo(this.target.pos); if (k < b) { b = k; t = e; } } if (t) this.target = t; }
   track(dt) {
-    const p = this.p, w = this.weapon; this.flashT = Math.max(0, (this.flashT || 0) - dt); if (this.target && (!this.target.alive || this.target.pos.distanceTo(p.pos) > 48000)) { this.target = null; this.lock = 0; } if (!this.target && (this.findT = (this.findT || 0) - dt) < 0) { this.findT = .4; this.target = this.nearest(true); }
+    const p = this.p, w = this.weapon; this.flashT = Math.max(0, (this.flashT || 0) - dt); if (this.target && (!this.target.alive || !knows(0, this.target) || this.target.pos.distanceTo(p.pos) > 48000)) { this.target = null; this.lock = 0; } if (!this.target && (this.findT = (this.findT || 0) - dt) < 0) { this.findT = .4; this.target = this.nearest(true); }
     const t = this.target; if (!t || !w.lock) { this.lock = 0; this.inRange = !!t && t.pos.distanceTo(p.pos) < w.range; return; } const d = t.pos.distanceTo(p.pos), ang = V.copy(t.pos).sub(p.pos).angleTo(p.fwd), cue = p.cueT > 0 && w.kind === 'air'; this.reach = lockRange(p, w, t); this.dist = d; this.inRange = d < this.reach; if ((this.losT = (this.losT || 0) - dt) < 0) { this.losT = .25; this.sight = lineOfSight(p.pos, t.pos, 5); }
     this.inEnv = this.inRange && this.sight && (ang < w.cone || cue); this.lock = clamp(this.lock + (this.inEnv ? dt / w.lock * (p.spec.track || 1) * (cue || p.scanT > 0 ? 1.8 : 1) : -dt * (this.sight ? 1.2 : 2.5)), 0, 1);
   }
   /** Gun sight, separate from the missile target: the nearest enemy jet or cruise missile inside cannon range, and the direction the nose must point to hit it. */
   gunSight() {
-    this.lead = null; this.gunT = null; const p = this.p; let b = 2200; for (const e of enemiesOf(0, 'air', T)) { const d = e.pos.distanceTo(p.pos); if (d < b && V.copy(e.pos).sub(p.pos).angleTo(p.fwd) < .8) { b = d; this.gunT = e; } } let t = this.gunT; const rk = this.weapon.dumb && this.weapon.kind === 'ground';
+    this.lead = null; this.gunT = null; const p = this.p; let b = 2200; for (const e of enemiesOf(0, 'air', T)) { const d = e.pos.distanceTo(p.pos); if (d < b && knows(0, e) && V.copy(e.pos).sub(p.pos).angleTo(p.fwd) < .8) { b = d; this.gunT = e; } } let t = this.gunT; const rk = this.weapon.dumb && this.weapon.kind === 'ground';
     if (!t) { const g = this.target; if (g?.kind === 'ground' && g.pos.distanceTo(p.pos) < 3200) t = g; else return; } const s = rk && t.kind === 'ground' ? 760 : p.spec.gun.speed; const l = (this.leadV ??= new THREE.Vector3()); let tt = b / s; for (let i = 0; i < 4; i++) { l.copy(t.pos).sub(p.pos); if (t.vel) l.addScaledVector(t.vel, tt); if (!rk || t.kind !== 'ground') l.addScaledVector(p.vel, -tt); tt = l.length() / s; } l.y += 4.9 * tt * tt; this.gunD = t.pos.distanceTo(p.pos); this.lead = l.normalize();
   }
   cam(dt, snap = false) {
     const c = G.camera, p = this.p, M = p.mach; this.fov = lerp(this.fov, !p.alive ? 55 : p.ctl.boost ? 68 : p.ctl.brake ? 55 : 59 + clamp(M - .8, 0, 1) * 5, damp(2.4, dt)); const narrow = c.aspect < 1 ? 1.25 : 1; if (Math.abs(c.fov - this.fov * narrow) > .02) { c.fov = this.fov * narrow; c.updateProjectionMatrix(); }
     if (!p.alive) { const t = this.deadT * .22; V.set(Math.cos(t) * 150, 60, Math.sin(t) * 150).add(p.pos); V.y = Math.max(V.y, surfaceAt(V.x, V.z) + 25); c.position.lerp(V, snap ? 1 : damp(1.6, dt)); c.up.copy(UP); c.lookAt(p.pos); this.shake(dt); return; }
+    if (p.dying) { V.copy(p.vel).normalize(); this.lag.lerp(V, snap ? 1 : damp(1.8, dt)).normalize(); c.position.copy(p.pos).addScaledVector(this.lag, -52).add(W.set(0, 15, 0)); const g = surfaceAt(c.position.x, c.position.z) + 8; if (c.position.y < g) c.position.y = g; c.up.copy(UP); c.lookAt(p.pos); this.shake(dt); return; } // out of control: watch it from outside
     // carry the camera's up along with the turn, so loops stay smooth, and let it drift back to the horizon
     this.camDir.copy(p.fwd); const dot = this.camUp.dot(this.camDir); this.camUp.addScaledVector(this.camDir, -dot).normalize(); const steep = Math.abs(this.camDir.y); W.copy(UP).lerp(p.up, .16).addScaledVector(this.camDir, -W.dot(this.camDir)); if (W.lengthSq() > .02) this.camUp.lerp(W.normalize(), snap ? 1 : damp(2.6 * clamp((.97 - steep) / .3, 0, 1), dt)).normalize();
     this.lag.lerp(p.fwd, snap ? 1 : damp(5.5, dt)).normalize(); const big = p.model.length / 24;

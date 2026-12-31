@@ -4,10 +4,11 @@ import { WEAPONS, WORLD, MACH } from '../config.js';
 import { AIRCRAFT } from '../aircraft/index.js';
 import { aircraftModel } from './aircraftModels.js';
 import { Vapor } from './vapor.js';
-import { surfaceAt } from '../world/terrain.js';
+import { surfaceAt, heightAt } from '../world/terrain.js';
 import { hitsBuilding } from '../world/city.js';
+import { signature } from './sensors.js';
 
-const Q = new THREE.Quaternion(), V = new THREE.Vector3(), L = new THREE.Vector3(), A = new THREE.Vector3(), D = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 0);
+const Q = new THREE.Quaternion(), V = new THREE.Vector3(), L = new THREE.Vector3(), A = new THREE.Vector3(), D = new THREE.Vector3(), X = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 0), E = new THREE.Euler();
 const GRAV = 9.81;
 
 /** Six-degree-of-freedom rigid body behind a fly-by-wire system. Lift, drag, thrust and gravity are real forces, so speed and height trade like they should. */
@@ -26,7 +27,7 @@ export class Aircraft {
   show(v) { this.root.visible = v; this.root.userData.on = v; }
   spawn(pos, dir, speed = this.spec.cruise) {
     this.pos.copy(pos); this.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(Z, dir, UP)); this.vel.copy(dir).normalize().multiplyScalar(speed); this.omega.set(0, 0, 0);
-    this.hp = this.maxHp; this.alive = true; this.dying = 0; this.heat = .3; this.g = 1; this.aoa = 0; this.speed = speed; this.shield = this.isPlayer ? 3 : 0; this.age = 0; this.hitBy = null; this.stall = false; this.credited = false; this.overT = 0; this.tunnel = 0; this.gStrain = 0;
+    this.hp = this.maxHp; this.alive = true; this.dying = 0; this.heat = .3; this.g = 1; this.aoa = 0; this.speed = speed; this.shield = this.isPlayer ? 3 : 0; this.age = 0; this.hitBy = null; this.stall = false; this.credited = false; this.overT = 0; this.tunnel = 0; this.gStrain = 0; this.wing = 0; this.hovering = false; this.hover = 0; this.landed = false; this.bayT = 0; this.known = {}; this.seenT = -99;
     this.show(true); Object.assign(this.ctl, { boost: false, brake: false, pitch: 0, roll: 0, yaw: 0, thr: null }); this.gun.ammo = this.spec.gun.cap; this.gun.jam = false; this.cmT = 0; this.sat = 0; this.abilityCd = 0; this.special = null; this.cueT = 0; this.scanT = 0; this.wasHit = 0; this.vapor.stop();
     for (const w of this.weapons) { w.n = WEAPONS[w.id].cap; w.t = w.gap = w.idle = 0; } this.axes(); this.sync();
   }
@@ -39,6 +40,7 @@ export class Aircraft {
     const a = this.spec.ability, sp = this.speed; if (!this.alive || this.dying) return ''; if (this.abilityCd > 0) return `${a.name} RECHARGING`;
     if (a.id === 'cobra') { if (sp > 330) return 'TOO FAST FOR COBRA'; if (sp < 90) return 'TOO SLOW FOR COBRA'; this.special = { id: 'cobra', t: 3.2, phase: 0, pt: 0 }; }
     else if (a.id === 'snap') { if (sp < 85) return 'TOO SLOW'; this.special = { id: 'snap', t: 1.35 }; }
+    else if (a.id === 'vtol') { if (!this.hovering && sp > 150) return 'SLOW DOWN TO 540 KM/H TO HOVER'; this.hovering = !this.hovering; if (this.hovering) this.hoverHead = Math.atan2(-this.fwd.x, -this.fwd.z); }
     else if (a.id === 'das') this.cueT = 9; else if (a.id === 'aesa') this.scanT = 12; else if (a.id === 'curtain') G.weapons.curtain(this);
     this.abilityCd = a.cd; return null;
   }
@@ -48,7 +50,7 @@ export class Aircraft {
     const aoa = cobra ? Math.atan2(-L.y, -L.z) : Math.atan2(-L.y, Math.max(-L.z, .001)), beta = Math.atan2(L.x, Math.max(-L.z, .001)), aMax = snap ? .85 : s.aMax;
     // --- rotation. The computer turns the stick into a pitch rate, limited by the wing at low speed and by G at high speed. A full pull may exceed the safe limit.
     const bite = clamp(Math.sqrt(qd) / .62, s.tvc * .8, 1), gl = lerp(s.gsafe - .4, s.gpeak, smooth(.86, 1, c.pitch)), rate = Math.min(s.pitch * bite * (snap ? 1.9 : 1), (snap ? 16 : gl) * GRAV / Math.max(sp, 70)), lim = clamp(1 - (Math.abs(aoa) - aMax * .92) / .14, 0, 1);
-    let wx = dying ? -.18 : clamp(c.pitch, -.6, 1) * rate * (c.pitch * aoa > 0 ? lim : 1), wz = -(dying ? this.spin : c.roll * s.roll * (1 - .45 * clamp(Math.abs(aoa) / aMax, 0, 1))) * bite, wy = -c.yaw * s.yaw * bite, resp = snap ? 9 : 5.5;
+    let wx = dying ? (this.wing ? .35 * Math.sin(this.age * 1.7) - .3 : -.18) : clamp(c.pitch, -.6, 1) * rate * (c.pitch * aoa > 0 ? lim : 1), wz = -(dying ? this.spin : c.roll * s.roll * (1 - .45 * clamp(Math.abs(aoa) / aMax, 0, 1))) * bite, wy = dying && this.wing ? -this.wing * .55 + (this.tumble || 0) : -c.yaw * s.yaw * bite, resp = snap ? 9 : 5.5;
     if (cobra) { // nose past the vertical while the flight path hardly changes, then back down onto the target
       sx.pt += dt; resp = 9; wz *= .25; wy *= .4; if (sx.phase === 0) { wx = 3.1; if (aoa > 1.42 || sx.pt > 1.1) { sx.phase = 1; sx.pt = 0; } } else if (sx.phase === 1) { wx = .15; if (sx.pt > .28) { sx.phase = 2; sx.pt = 0; } } else { wx = -clamp(aoa * 2.1, .1, 2.5); if (aoa < .16 || sx.pt > 2) { sx.t = 0; this.omega.x *= .25; } }
     }
@@ -57,24 +59,36 @@ export class Aircraft {
     const w = this.omega.length(); if (w > 1e-5) this.quat.multiply(Q.setFromAxisAngle(X.copy(this.omega).divideScalar(w), w * dt)).normalize(); this.axes();
     // --- forces, as accelerations
     D.copy(v).divideScalar(sp); const slope = qd * s.clA, trim = dying ? 0 : clamp(GRAV * this.up.y / Math.max(slope, 1), -.1, aMax * .7); let al = cobra ? Math.sin(2 * aoa) * .16 : aoa + trim; const aa = Math.abs(al); if (!cobra && aa > aMax) al = Math.sign(al) * aMax * Math.max(.3, 1 - (aa - aMax) * 2.2); // past the stall angle the lift collapses
-    const gm = (snap ? 15 : s.gpeak * 1.04) * GRAV, lift = clamp(slope * al, -gm * .4, gm), n = lift / GRAV; A.crossVectors(this.right, D).normalize().multiplyScalar(lift); A.addScaledVector(this.right, -clamp(beta * slope * .45, -40, 40));
+    const gm = (snap ? 15 : s.gpeak * 1.04) * GRAV, lift = clamp(slope * al, -gm * .4, gm) * (this.wing ? .10 : dying ? .45 : 1), n = lift / GRAV; A.crossVectors(this.right, D).normalize().multiplyScalar(lift); A.addScaledVector(this.right, -clamp(beta * slope * .45, -40, 40));
     const M = sp / MACH, wave = lerp(lerp(.6, this.peak, smooth(.88, 1.05, M)), 1, smooth(1.2, s.vmax / MACH, M));
-    const drag = this.cd0 * wave * qd + s.ki * n * n / Math.max(qd, .14) * (snap ? .4 : 1) + (!cobra && aa > aMax ? 40 * qd * (aa - aMax) : 0) + (c.brake ? 15 * qd + 1.5 : 0) + (cobra ? 62 * qd * Math.sin(aoa) ** 2 : 0); A.addScaledVector(D, -drag);
-    const ab = c.boost && !cobra, dry = c.thr === null ? clamp(this.cd0 * wave * qd + (c.speed - sp) * .35, s.idle, this.mil) : s.idle + (this.mil - s.idle) * c.thr, thrust = dying ? 1 : ab ? s.ab : c.brake ? s.idle : dry; this.power = thrust / s.ab;
-    A.addScaledVector(this.fwd, thrust * Math.pow(rho, .72)); A.y -= GRAV; v.addScaledVector(A, dt); this.pos.addScaledVector(v, dt);
+    const drag = this.cd0 * wave * qd + s.ki * n * n / Math.max(qd, .14) * (snap ? .4 : 1) + (!cobra && aa > aMax ? 40 * qd * (aa - aMax) : 0) + (c.brake ? 15 * qd + 1.5 : 0) + (this.wing ? 3.4 * qd : 0) + (cobra ? 62 * qd * Math.sin(aoa) ** 2 : 0); A.addScaledVector(D, -drag);
+    const ab = c.boost && !cobra && !dying, dry = c.thr === null ? clamp(this.cd0 * wave * qd + (c.speed - sp) * .35, s.idle, this.mil) : s.idle + (this.mil - s.idle) * c.thr, thrust = dying ? 1 : ab ? s.ab : c.brake ? s.idle : dry; this.power = thrust / s.ab;
+    A.addScaledVector(this.fwd, thrust * Math.pow(rho, .72)); A.y -= GRAV; if (dying) { const h = Math.exp(-dt * .10); v.x *= h; v.z *= h; if (this.wing && v.y > -20) A.y -= 5; } v.addScaledVector(A, dt); this.pos.addScaledVector(v, dt);
     this.speed = sp; this.aoa = aoa; const felt = cobra ? 4 + 5 * Math.sin(Math.min(Math.abs(aoa), 1.57)) * Math.min(qd, 1) : n; this.g += (clamp(felt, -9, 16) - this.g) * damp(7, dt);
     this.heat += ((s.noAB ? .2 + this.power * .35 : ab || snap ? 1 : .08 + this.power * .72) - this.heat) * damp(ab ? 5 : 2.6, dt);
     if (sx && (sx.t -= dt) <= 0) this.special = null;
   }
+  /** Vertical flight on the lift fan and the swivelled nozzle. c.hv: turn -1..1, move -1..1 (forward is +), climb -1..1. Flight control keeps it level and on the spot when nothing is asked. */
+  hoverFlight(dt) {
+    const c = this.ctl, h = c.hv || { turn: 0, move: 0, climb: 0 }, v = this.vel, ground = heightAt(this.pos.x, this.pos.z), floor = Math.max(ground, 0), feet = this.spec.model.vtol.leg * this.root.scale.x + .9, agl = this.pos.y - floor - feet;
+    this.hoverHead -= h.turn * .85 * dt; const sn = Math.sin(this.hoverHead), cs = Math.cos(this.hoverHead); D.set(-sn, 0, -cs); X.set(cs, 0, -sn); const out = !this.hovering, vf = v.dot(D), vs = v.dot(X), want = out ? 130 : h.move > 0 ? h.move * 62 : h.move * 16;
+    const af = clamp((want - vf) * .7, -7.5, out ? 11 : 6.5), as = clamp(-vs * .9, -6, 6); let climb = out ? 5 : h.climb > 0 ? h.climb * 22 : h.climb * Math.max(3, Math.min(16, agl * .35 + 1.5)); const av = clamp((climb - v.y) * 1.8, -7, 8);
+    if (this.landed && h.climb < .15 && !out) { v.set(0, 0, 0); this.pos.y = floor + feet; } else { this.landed = false; v.addScaledVector(D, af * dt).addScaledVector(X, as * dt); v.y += av * dt; this.pos.addScaledVector(v, dt); }
+    if (this.pos.y <= floor + feet + .02 && v.y <= .01 && !this.landed) { const hard = -v.y > 7.5 || Math.hypot(vf, vs) > 16; if (ground < 0 || hard) { this.crash(floor); return; } this.pos.y = floor + feet; if (h.climb <= .15) { this.landed = true; v.set(0, 0, 0); if (this.isPlayer) say('LANDED', 'good'); } else v.y = Math.max(v.y, 0); }
+    const tilt = this.landed ? 0 : clamp(-af * .028, -.24, .20), lean = this.landed ? 0 : clamp(-as * .02 - h.turn * Math.max(vf, 0) * .004, -.3, .3); Q.setFromEuler(E.set(tilt, this.hoverHead, lean, 'YXZ')); this.quat.slerp(Q, damp(3.2, dt)); this.axes(); this.omega.set(0, 0, 0);
+    this.speed = Math.max(v.length(), .01); this.aoa = 0; this.stall = false; this.g += (1 + av / GRAV - this.g) * damp(5, dt); this.power = .8; this.heat += ((this.landed ? .3 : .72) - this.heat) * damp(2, dt);
+    if (out && vf > 88) { this.hover = 0; return; } const near = G.camera.position.distanceTo(this.pos); if (agl < 45 && near < 1500 && Math.random() < dt * 26 * (1 - agl / 45)) { const a = rand(6.283), sp = rand(16, 34), wet = ground < 0; G.fx.smoke(V.set(this.pos.x + Math.cos(a) * 5, floor + 1.5, this.pos.z + Math.sin(a) * 5), X.set(Math.cos(a) * sp, rand(1, 4), Math.sin(a) * sp), rand(1.4, 2.8), 2.5, rand(8, 14), wet ? .75 : .62, wet ? .8 : .50, wet ? .85 : .37, .2, 1.6); } // downwash
+    if (this.isPlayer && this.landed) { this.hp = Math.min(this.maxHp, this.hp + this.maxHp * .10 * dt); for (const w of this.weapons) w.idle += dt * 3; } if (this.isPlayer) G.shake = Math.max(G.shake, .05);
+  }
   update(dt) {
-    if (!this.alive) return;
-    const n = dt > .022 ? 2 : 1; for (let i = 0; i < n; i++) this.physics(dt / n);
+    if (!this.alive) return; const vt = this.spec.ability.id === 'vtol'; if (vt) this.hover = clamp(this.hover + (this.hovering ? dt / 2.4 : this.speed > 88 ? -dt / 1.6 : 0), 0, 1); this.bayT = Math.max(0, this.bayT - dt);
+    if (vt && (this.hovering || this.hover > 0) && !this.dying) { this.hoverFlight(dt); if (!this.alive) return; if (this.hover === 0 && !this.hovering) this.omega.set(0, 0, 0); } else { const n = dt > .022 ? 2 : 1; for (let i = 0; i < n; i++) this.physics(dt / n); }
     for (const k of ['shield', 'cmT', 'wasHit', 'abilityCd', 'cueT', 'scanT']) this[k] = Math.max(0, (this[k] || 0) - dt); this.sat = Math.max(0, this.sat - dt * .42); this.age += dt;
     if (this.isPlayer) this.strain(dt);
     const ground = surfaceAt(this.pos.x, this.pos.z);
-    if (this.pos.y < ground + 3) return this.crash(ground); if (hitsBuilding(this.pos, 2)) return this.crash(this.pos.y);
+    if (this.pos.y < ground + (this.hover > 0 ? 0 : 3)) return this.crash(ground); if (hitsBuilding(this.pos, 2)) return this.crash(this.pos.y);
     this.sync(); const near = G.camera.position.distanceTo(this.pos); this.model.lod(near); const c = this.ctl, sx = this.special;
-    if (near < 2500) this.model.pose(sx ? { ...c, pitch: sx.id === 'cobra' ? (sx.phase < 2 ? 1 : -1) : 1 } : c, this.heat, this.aoa, this.spec.tv);
+    if (near < 2500) this.model.pose(sx ? { ...c, pitch: sx.id === 'cobra' ? (sx.phase < 2 ? 1 : -1) : 1 } : c, this.heat, this.aoa, this.spec.tv, this.hover);
     this.vapor.update(dt, near); this.smoke(near, dt); this.boom(near, dt);
     if (this.dying > 0) { this.dying -= dt; if (this.dying <= 0) this.destroy(); }
   }
@@ -92,13 +106,19 @@ export class Aircraft {
     if (near < 260 && G.time > (this.fly || 0)) { this.fly = G.time + 3; G.audio?.flyby(this.pos, this.speed); }
   }
   smoke(near, dt) {
-    const f = this.hp / this.maxHp, bad = f < .5 || this.dying > 0; if (bad && near < 9000) { V.copy(this.pos).addScaledVector(this.fwd, -8); if (!this.dt) this.dt = G.trails.open('damage', V); else G.trails.move(this.dt, V, clamp(1.15 - f * 1.6, .25, 1)); if ((f < .28 || this.dying > 0) && Math.random() < dt * 45) G.fx.fire(V, X.copy(this.vel).multiplyScalar(.8), .28, 2.8, 1.2, 9, 4, 1.2, .9); }
+    const f = this.hp / this.maxHp, bad = f < .5 || this.dying > 0; if (bad && near < 9000) { V.copy(this.pos).addScaledVector(this.fwd, this.wing ? -2 : -8); if (this.wing) V.addScaledVector(this.right, this.wing * this.model.wing.root * 1.5 * this.root.scale.x); if (!this.dt) this.dt = G.trails.open('damage', V); else G.trails.move(this.dt, V, clamp(1.15 - f * 1.6, .25, 1)); if ((f < .28 || this.dying > 0) && Math.random() < dt * 45) G.fx.fire(V, X.copy(this.vel).multiplyScalar(.8), .3, this.isPlayer ? 1.1 : 2, .6, 6, 2.7, .8, .8); }
     else if (this.dt) { G.trails.close(this.dt); this.dt = null; }
+  }
+  /** A missile took a wing. Nothing the pilot does matters any more: the jet rolls towards the missing side and falls until it hits the ground. */
+  loseWing(side, src) {
+    if (!this.alive || this.wing || this.shield > 0) return false; if (src) this.hitBy = src; this.wing = side; this.dying = 90; this.hovering = false; this.special = null; this.hp = Math.min(this.hp, this.maxHp * .2); this.spin = side * rand(2.6, 4.6); this.tumble = rand(-.5, .5); this.wasHit = 1;
+    const t = this.model.tear(side); t.free && (this.freeWing = t.free); t.root.position.copy(this.root.position); t.root.quaternion.copy(this.root.quaternion); G.fx.wreckage(t.root, V.copy(this.vel).multiplyScalar(.86).addScaledVector(this.right, side * rand(12, 26)).addScaledVector(this.up, rand(6, 22)), side); X.copy(this.right).multiplyScalar(side * this.model.wing.root * 1.4 * this.root.scale.x).add(this.pos); G.fx.explode(X, 9, { vel: this.vel, debris: 14 }); G.fx.sparks(X, 24, 60, 1);
+    if (this.isPlayer) { say('WING GONE, NO CONTROL', 'bad'); G.shake = 2; G.audio?.clank(); G.audio?.voice('damage', 0, 6); } this.credit(); return true;
   }
   damage(n, src) {
     if (!this.alive || this.shield > 0 || (this.isPlayer && G.mode !== 'play')) return false; if (this.isPlayer) n *= .40 + .06 * (G.mission?.tier || 4); this.hp -= n; this.wasHit = .5; this.calm = 0; if (src) this.hitBy = src;
     if (this.isPlayer) { G.hurt = Math.min(1, (G.hurt || 0) + n / 45); G.shake = Math.max(G.shake, Math.min(1.4, n / 34)); G.audio?.clank(); if (this.hp < this.maxHp * .3) G.audio?.voice('damage', 9, 2); }
-    if (this.hp <= 0 && !this.dying) { this.credit(); if (this.isPlayer || Math.random() < .5) this.destroy(); else { this.dying = rand(2, 5); this.spin = rand(-4, 4); this.special = null; G.fx.explode(this.pos, 14, { vel: this.vel, debris: 5 }); } }
+    if (this.dying) return true; if (this.hp <= 0) { this.credit(); const r = Math.random(); if (r < .4) this.destroy(); else if (r < .7) { this.credited = true; this.loseWing(Math.random() < .5 ? -1 : 1, src); } else { this.dying = 90; this.spin = rand(-3, 3); this.special = null; this.hovering = false; G.fx.explode(this.pos, 13, { vel: this.vel, debris: 6 }); } }
     return true;
   }
   credit() { const s = this.hitBy; if (this.credited) return; this.credited = true; if (this.isPlayer) say(`SHOT DOWN BY ${s?.label || 'GROUND FIRE'}`, 'bad'); G.mission?.killed(this, s); }
@@ -107,7 +127,7 @@ export class Aircraft {
     if (!this.alive) return; this.alive = false; this.show(false); this.vapor.stop(); if (this.dt) { G.trails.close(this.dt); this.dt = null; } this.hp = 0;
     G.fx.explode(this.pos, ground ? 34 : 25, { vel: ground ? null : this.vel, ground, debris: 22, ring: ground }); if (ground) G.fx.column(this.pos, 12, 60); if (this.isPlayer) G.onPlayerDown?.();
   }
-  dispose() { this.alive = false; this.vapor.stop(); if (this.dt) G.trails.close(this.dt); G.scene.remove(this.root); }
+  dispose() { this.alive = false; this.freeWing?.(); this.vapor.stop(); if (this.dt) G.trails.close(this.dt); G.scene.remove(this.root); }
 }
 /** Autopilot shared by the aim circle and the AI: rolls the lift vector onto a world direction and pulls. */
 export function steer(p, dir, gain = 1) {
@@ -123,5 +143,5 @@ export const outOfBounds = p => Math.max(Math.abs(p.x), Math.abs(p.z)) > WORLD.l
 /** How far away `p` can lock `t` with weapon `w`. Stealth shrinks radar range; infrared seekers see hot, afterburning tails further and cold noses less. */
 export function lockRange(p, w, t) {
   if (w.cls === 'ground') return w.range; if (w.cls === 'ir') { if (!t.fwd) return t.strategic ? w.range * .8 : w.range * .7; const tail = V.copy(t.pos).sub(p.pos).normalize().dot(t.fwd); return w.range * clamp(.5 + t.heat * .4 + tail * .22, .4, 1.15); }
-  const r = w.range * Math.min(1.25, (p.spec.radar || 1) * (p.scanT > 0 ? 1.4 : 1)); if (!t.spec) return Math.min(w.range, r * (t.strategic ? .8 : .5)); return Math.min(w.range * 1.2, Math.max(r * Math.min(1, t.rcs), Math.min(p.spec.irst || 0, w.range)));
+  const r = w.range * Math.min(1.25, (p.spec.radar || 1) * (p.scanT > 0 ? 1.4 : 1)); if (!t.spec) return Math.min(w.range, r * (t.strategic ? .8 : .5)); return Math.min(w.range * 1.15, r * Math.min(1.1, signature(t, p.pos) * 1.25)); // a missile seeker suffers from stealth like any other radar
 }

@@ -4,6 +4,7 @@ import { WEAPONS } from '../config.js';
 import { ordnance } from './aircraftModels.js';
 import { surfaceAt, heightAt, lineOfSight } from '../world/terrain.js';
 import { hitsBuilding, roofAt } from '../world/city.js';
+import { reveal } from './sensors.js';
 
 const V = new THREE.Vector3(), D = new THREE.Vector3(), W = new THREE.Vector3(), Z = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3(), F = new THREE.Vector3(0, 0, -1), T = [], O = new THREE.Vector3();
 /** Closest distance from point p to segment a-b. */
@@ -75,7 +76,7 @@ class Missile {
   }
   detonate(direct, ground = false) {
     const w = this.w, r = w.blast; G.fx.explode(this.pos, w.kind === 'air' ? 13 : clamp(r * .5, 15, 74), { ground, debris: r > 70 ? 16 : 4, ring: r > 70 }); if (ground && r > 40) G.fx.column(this.pos, clamp(r * .1, 4, 12), 18);
-    if (direct) hurt(direct, w.dmg, this.owner);
+    if (direct?.fwd) strike(direct, this); else if (direct) hurt(direct, w.dmg, this.owner);
     for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct) { const d = e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * .7 * (1 - Math.max(d, 0) / r), this.owner); }
     this.end();
   }
@@ -85,6 +86,12 @@ class Missile {
 }
 function hurt(e, n, owner) { if (owner && e.kind === 'ground' && e.hard && n < 60) n *= .12; if (e.damage(n, owner) && owner?.isPlayer) G.hitMark = .25; }
 
+/** A missile against a jet. Dead centre blows it apart. A burst beside it can take a wing off. Anything else does damage. */
+function strike(e, m) {
+  const o = m.owner, tier = G.mission?.tier || 3, tough = e.spec.irShield ? .4 : 1; V.copy(e.pos).sub(m.prev); D.copy(m.vel).normalize(); const along = V.dot(D); V.copy(m.prev).addScaledVector(D, along).sub(e.pos); const miss = V.length(), side = V.dot(e.right) + rand(-3, 3) < 0 ? -1 : 1, you = e.isPlayer;
+  if (e.shield > 0) return; const perfect = (miss < 5 ? .5 : .12) * tough * (you ? .10 + .05 * tier : 1), wing = perfect + .38 * tough * (you ? .16 + .08 * tier : 1), r = Math.random(); if (o?.isPlayer) G.hitMark = .3; if (o) e.hitBy = o;
+  if (r < perfect && !e.dying) { e.hp = 0; e.credit(); if (o?.isPlayer) say('DIRECT HIT', 'good'); e.destroy(); } else if (r < wing && !e.dying) { if (e.loseWing(side, o) && o?.isPlayer) say('WING OFF, HE IS GOING DOWN', 'good'); } else hurt(e, m.w.dmg, o);
+}
 export class Weapons {
   constructor() {
     this.max = 900; this.b = Array.from({ length: this.max }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, d: 0, o: null, s: 1 })); this.i = 0;
@@ -112,7 +119,7 @@ export class Weapons {
     if (!this.ready(p, slot)) return null; const w = p.weapons[slot], d = WEAPONS[w.id]; w.n--; w.gap = d.gap; w.idle = 0; w.t = 0;
     w.side = w.side ? 0 : 1; const wide = d.type === 'rocket' ? 5.6 : p.id === 'a10' ? 3.6 + (w.n % 3) * 1.6 : p.id === 'f15sa' ? 4 : d.seeker === 'ir' ? 3 : 1.4, pos = V.set((w.side ? 1 : -1) * wide, -1.6, 0).applyQuaternion(p.quat).add(p.pos), vel = S.copy(p.vel);
     if (d.type === 'rocket') vel.addScaledVector(W.copy(p.fwd).addScaledVector(p.right, rand(-.008, .008)).addScaledVector(p.up, rand(-.006, .01)), 300); else vel.addScaledVector(p.up, -7);
-    const m = new Missile(d, p, target, pos, p.fwd, vel); G.missiles.push(m); if (p.isPlayer && d.type !== 'rocket') G.shake = Math.max(G.shake, .16); return m;
+    const m = new Missile(d, p, target, pos, p.fwd, vel); G.missiles.push(m); p.bayT = 2.4; reveal(p, target); if (p.isPlayer && d.type !== 'rocket') G.shake = Math.max(G.shake, .16); return m;
   }
   sam(site, target) { const w = WEAPONS[site.w || 'sam'], p = V.copy(site.pos); p.y += 7; const dir = W.copy(target.pos).sub(p).normalize(); dir.y = Math.max(dir.y, .55); dir.normalize(); const m = new Missile(w, site, target, p, dir, S.copy(dir).multiplyScalar(120)); G.missiles.push(m); for (let i = 0; i < 14; i++) G.fx.smoke(p, V.set(rand(-16, 16), rand(0, 5), rand(-16, 16)), rand(3, 7), 2.5, rand(10, 17), .62, .52, .40, .6); return m; }
   /** One flare press. Mashing the button saturates the air and makes each further flare worth less; one well-timed pair in a hard break is worth more than ten. */
