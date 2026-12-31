@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { G, U, clamp } from '../core/state.js';
-import { SKY_GLSL } from '../core/sky.js';
+import { SKY_GLSL, CLOUD_SHADOW } from '../core/sky.js';
 import { TEX } from '../core/textures.js';
 
 /* Continuous smoke ribbons. Each trail is a row of a float texture holding (x, y, z, birth time) samples.
@@ -27,7 +27,7 @@ export class Trails {
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(I); g.instanceCount = 0;
     this.att = ['iA', 'iB', 'iC', 'iD'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; });
     const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: { uT: U.time, tP: { value: this.tex }, t: { value: TEX.noise } }, defines: { K },
+      transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: { uT: U.time, tCl: CLOUD_SHADOW, tP: { value: this.tex }, t: { value: TEX.noise } }, defines: { K },
       vertexShader: /* glsl */`precision highp sampler2D; attribute vec4 iA, iB, iC, iD; uniform sampler2D tP; uniform float uT; varying vec2 vU; varying vec3 vO, vS; varying vec4 vC; varying float vK, vHot, vW;
       // iA: row, head, count, life   iB: rgb, alpha   iC: w0, w1, swirl, rate   iD: hot, seed, metres per noise tile
       const vec3 WIND = vec3(5.5, .6, 2.);
@@ -46,7 +46,7 @@ export class Trails {
         float a = vC.a * body * smoothstep(.12, .75, n + body * .35 - vK * .22); if (a < .004) discard;
         vec3 vd = normalize(vO), up = normalize(cross(vS, vd)); vec3 nrm = normalize(vS * y - vd * sqrt(max(1. - y * y, 0.)) + up * (n2 - .5) * 1.3 + vS * (n3 - .5) * .9);
         float l = clamp(dot(nrm, WS_SUN) * .5 + .5, 0., 1.), fs = pow(max(dot(vd, WS_SUN), 0.), 5.);
-        vec3 c = vC.rgb * (vec3(.27, .33, .45) + vec3(1.25, .98, .74) * l * l * (.55 + n * .8) + vec3(1.1, .72, .42) * fs * (1. - body * .5));
+        vec3 c = vC.rgb * (WS_AMB * 1.5 + .05 + WS_SUNC * .31831 * l * l * (.4 + n * .75) * .9 + WS_SUNC * .10 * fs * (1. - body * .5));
         c += vec3(7., 2.9, .8) * vHot * body; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, 1.)); }`,
     });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; G.scene.add(mesh); this.dirty = false;

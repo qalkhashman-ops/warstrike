@@ -22,45 +22,45 @@
 <div id="load"><h1>WARSTRIKE</h1><div class="track"><u id="loadb"></u></div><p id="loadt">LOADING ENGINE</p></div>
 
 <main id="menu">
-  <header><h1>WARSTRIKE</h1><div id="opts"><div id="quality" role="group" aria-label="Graphics quality"></div><button id="invert"></button><button id="credits">CREDITS</button></div></header>
+  <header><h1>WARSTRIKE</h1><div id="modes" role="group" aria-label="Game mode"><button data-mode="duty">ACTIVE DUTY</button><button data-mode="sandbox">SANDBOX</button></div><div id="opts"><div id="quality" role="group" aria-label="Graphics quality"></div><button id="invert"></button><button id="credits">CREDITS</button></div></header>
   <section id="bottom">
-    <div id="loadout" class="glass"></div>
-    <div id="cards"></div>
-    <div id="launch"><button id="deploy">DEPLOY</button>
-      <p class="keys">MOUSE aim &nbsp; LMB cannon &nbsp; SPACE / RMB fire &nbsp; 1-4 or wheel weapon &nbsp; T target &nbsp; F flares &nbsp; Q special<br>UP / DOWN throttle &nbsp; SHIFT afterburner &nbsp; X brake &nbsp; WASD direct control &nbsp; LEFT / RIGHT yaw &nbsp; V view &nbsp; C look back &nbsp; ESC pause</p></div>
+    <div id="career"></div>
+    <div id="bar"><div id="tabs" role="group" aria-label="Hangar"><button data-tab="mission">MISSION</button><button data-tab="aircraft">AIRCRAFT</button><button data-tab="weapons">WEAPONS</button></div><button id="deploy">DEPLOY</button></div>
+    <div id="panel"></div>
+    <p class="keys">MOUSE steer &nbsp; LMB cannon &nbsp; SPACE / RMB fire &nbsp; 1-4 weapon, same key again: smart lock &nbsp; F flares &nbsp; Q special &nbsp; UP / DOWN throttle &nbsp; SHIFT burner &nbsp; X brake &nbsp; V view &nbsp; C look back &nbsp; ESC pause</p>
   </section>
 </main>
 
 <div id="ui">
-  <div id="status" class="glass">
+  <div id="status">
     <div class="st"><span>HULL</span><em><u id="hpb"></u></em><b id="hpv">100%</b></div>
-    <div class="st"><span>CITY</span><em class="bl"><u id="cityb"></u></em><b id="cityv">100%</b></div>
-    <div class="st"><span>ENEMY</span><em class="rd"><u id="enemyb"></u></em><b id="enemyv">100%</b></div>
-    <div class="sc"><span id="score">00000</span><span id="fps"></span><span>KILLS <b id="kills">0</b></span></div>
+    <div class="st"><span>CITY</span><em><u id="cityb"></u></em><b id="cityv">100%</b></div>
+    <div class="sc"><span id="score">0 CR</span><span>KILLS <b id="kills">0</b></span><span id="fps"></span></div>
   </div>
   <div id="feed" aria-live="polite"></div>
   <canvas id="radar" title="Change range"></canvas>
-  <div id="weapons" class="glass"></div>
+  <div id="weapons"></div>
 </div>
 
 <div id="touch">
   <div id="thr" role="slider" aria-label="Throttle" aria-orientation="vertical"><i></i><b id="thrk"></b></div>
-  <div id="stick"><div id="stickbase"><div id="knob"></div></div></div>
-  <div id="pads">
-    <button data-btn="gun" class="big">GUN</button><button data-btn="fire" class="big fire">FIRE</button><button data-btn="flare">FLARE</button><button data-btn="target">TGT</button><button data-btn="weapon">WPN</button><button data-btn="ability" class="spec">SPEC</button><button data-btn="boost">BOOST</button><button data-btn="brake">BRAKE</button>
-  </div>
+  <button data-btn="brake" id="tbrake">BRAKE</button>
+  <div id="pads"><button data-btn="gun" class="big gun">GUN</button><button data-btn="fire" class="big fire">FIRE</button><button data-btn="flare" class="fl">FLARE</button><button data-btn="ability" class="spec">SPEC</button></div>
   <button data-btn="pause" id="tpause" aria-label="Pause">II</button><button data-btn="view" id="tview">VIEW</button>
 </div>
 
-<div id="pause" class="modal" hidden><div class="glass"><h2>PAUSED</h2><button id="resume">RESUME</button><button id="quit" class="alt">HANGAR</button></div></div>
-<div id="down" class="modal" hidden><div class="glass"><h2 id="downt">AIRCRAFT LOST</h2><p id="downs"></p><button id="again">REDEPLOY</button><button id="change" class="alt">CHANGE AIRCRAFT</button></div></div>
-<div id="creditbox" class="modal" hidden><div class="glass"><h2>CREDITS</h2><p class="cr">Aircraft models from Sketchfab, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+<div id="pause" class="modal" hidden><div class="box"><h2>PAUSED</h2><button id="resume">RESUME</button><button id="restart" class="alt">RESTART MISSION</button><button id="quit" class="alt">HANGAR</button></div></div>
+<div id="down" class="modal" hidden><div class="box"><h2 id="downt">AIRCRAFT LOST</h2><div id="downs"></div><button id="again">FLY AGAIN</button><button id="change" class="alt">HANGAR</button></div></div>
+<div id="creditbox" class="modal" hidden><div class="box"><h2>CREDITS</h2><p class="cr">Aircraft models from Sketchfab, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
 Modified: reduced, repacked, landing gear removed.
 
+<a href="https://sketchfab.com/3d-models/f-15-c-pixy-b31c02e554f74ab68aa8610334c744c3" target="_blank" rel="noopener">F 15 C (Pixy)</a> by Uxman, turned into an F-15SA: smoothed, repainted, conformal tanks and weapons added
 <a href="https://sketchfab.com/3d-models/f22-raptor-free-2a64abf0866a405c865466c7642ca689" target="_blank" rel="noopener">F22 Raptor FREE</a> by NLM
 <a href="https://sketchfab.com/3d-models/su57-469b7d36d6254c30b96d78563a054977" target="_blank" rel="noopener">su57</a> by Collaro_Show
 <a href="https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4" target="_blank" rel="noopener">F-35A Lightning II</a> by shangus930
-<a href="https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade" target="_blank" rel="noopener">A10 Thunderbolt II</a> by blarg</p><button id="creditx">CLOSE</button></div></div>
+<a href="https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade" target="_blank" rel="noopener">A10 Thunderbolt II</a> by blarg
+
+Voices: CMU Flite (slt and rms). Engine: three.js.</p><button id="creditx">CLOSE</button></div></div>
 <noscript>WARSTRIKE needs JavaScript.</noscript>
 <script type="module" src="js/main.js"></script>
 </body>

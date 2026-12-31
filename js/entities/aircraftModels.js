@@ -3,30 +3,29 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, U, clamp } from '../core/state.js';
 import { WORLD } from '../config.js';
+import { AIRCRAFT } from '../aircraft/index.js';
 import { TEX } from '../core/textures.js';
 import { lit } from '../core/shadows.js';
 
 /* Real aircraft models. Each .glb is measured on load and normalised: scaled to `length` metres, centred, nose turned to -Z.
  * Mesh material names pick the surface treatment: skin, metal, dark, store, glass.
  * Node names pick the moving parts: elevL/R, flapL/R, ailL/R, rudL/R (hinged), finL/R (all-moving), pitL/R, nozL/R or noz.
- * To swap in your own model, change `file` and `forward` ('-z', '+z', '+x' or '-x'). Unknown names still render, they just stay fixed. */
-const MODEL = {
-  f22: { file: 'f22', length: 18.9, forward: '-z', tint: [.78, .84, .92], gun: [1.35, .55, -3.2], tips: [[6.75, .05, 5.0]], lex: [[1.75, .45, -3.4]], burner: { r: .5, flat: .62 }, wing: { root: 1.9, tip: 6.7, y: .22, le: [-1.6, 3.6], te: [4.8, 5.2] } },
-  su57: { file: 'su57', length: 20.1, forward: '-z', tint: [.8, .84, .9], gun: [.9, .35, -5.2], tips: [[7.15, -.02, 5.2]], lex: [[2.3, .25, -3.8]], burner: { r: .47, flat: 1 }, wing: { root: 2.6, tip: 7.1, y: .3, le: [-2.2, 4.0], te: [5.4, 5.5] } },
-  f35: { file: 'f35', length: 15.7, forward: '-z', tint: [.86, .9, .96], gun: [-1.05, .75, -2.2], tips: [[5.4, -.02, 2.2]], lex: [[1.5, .4, -2.6]], burner: { r: .5, flat: 1 }, wing: { root: 1.8, tip: 5.3, y: .3, le: [-1.4, 1.9], te: [3.6, 3.4] } },
-  a10: { file: 'a10', length: 16.26, forward: '-z', tint: [.6, .63, .63], gun: [.1, -.5, -8.2], tips: [[8.7, .45, .4]], lex: [], noAB: true, exits: [[1.46, .87, 5.0], [-1.46, .87, 5.0]], burner: { r: .45, flat: 1 }, wing: { root: 1.2, tip: 8.4, y: .1, le: [-1.4, -.9], te: [1.6, 1.0] } },
-};
+ * Measurements for each jet are in js/aircraft/. `forward` may be '-z', '+z', '+x' or '-x'. Unknown names still render, they just stay fixed.
+ * Every jet loads in its small version; the one you fly is upgraded to the full model when it is picked. */
+const MODEL = Object.fromEntries(Object.values(AIRCRAFT).map(a => [a.id, a.model]));
 const lib = {}, mats = {}, V = new THREE.Vector3();
 const YAW = { '-z': 0, '+z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
 
+const loader = new GLTFLoader(), full = {}; let wantFull = false;
 export async function loadAircraft(q, onProgress) {
-  const loader = new GLTFLoader(), ids = Object.keys(MODEL), prog = {}; let done = 0;
-  await Promise.all(ids.map(async id => {
-    const url = `models/${MODEL[id].file}${q.lite ? '.lite' : ''}.glb`; let g;
-    try { g = await loader.loadAsync(url, e => { if (e.total) { prog[id] = e.loaded / e.total; onProgress?.(ids.reduce((s, k) => s + (prog[k] || 0), 0) / ids.length); } }); }
-    catch (e) { throw new Error(`could not load ${url}. Check that the models folder was uploaded.`); }
-    lib[id] = normalise(id, g.scene); onProgress?.(++done / ids.length);
-  }));
+  wantFull = !q.lite; const ids = Object.keys(MODEL); let done = 0;
+  await Promise.all(ids.map(async id => { const url = `models/${MODEL[id].file}.lite.glb`; let g; try { g = await loader.loadAsync(url); } catch { throw new Error(`could not load ${url}. Check that the models folder was uploaded.`); } lib[id] = normalise(id, g.scene); onProgress?.(++done / ids.length); }));
+}
+/** Loads the full-detail model of one jet. Only one is kept, so memory stays flat however many jets the roster has. */
+export async function loadHero(id) {
+  if (!wantFull || full[id]) return !!full[id]; try { const g = await loader.loadAsync(`models/${MODEL[id].file}.glb`); full[id] = normalise(id, g.scene); } catch { return false; }
+  for (const k in full) if (k !== id) { const o = full[k]; delete full[k]; for (const p of o.parts) p.g.dispose(); for (const t of [o.tex.map, o.tex.normalMap, o.tex.orm]) t?.dispose(); for (const m in mats) if (m.startsWith(k) && m.endsWith('F')) { mats[m].dispose(); delete mats[m]; } }
+  return true;
 }
 function normalise(id, scene) {
   const c = MODEL[id], root = new THREE.Group(); root.add(scene); scene.rotation.y = YAW[c.forward]; root.updateMatrixWorld(true);
@@ -48,16 +47,16 @@ function normalise(id, scene) {
 
 // ---------- materials ----------
 /** Matte composite skin. Roughness and metalness maps are kept but squeezed into a realistic band, so nothing reads as plastic. */
-function surface(id, team, cls, hero) {
-  const key = id + team + cls + (hero ? 'h' : ''); if (mats[key]) return mats[key]; const { tex, c, exits } = lib[id];
+function surface(id, team, cls, hero, L) {
+  const key = id + team + cls + (hero ? 'h' : '') + (L === full[id] ? 'F' : ''); if (mats[key]) return mats[key]; const { tex, c, exits } = L;
   const base = { map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.orm, metalnessMap: tex.orm, roughness: 1, metalness: 1 };
   const band = (r0, r1, m0, m1) => s => { s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(${r0}, ${r1}, smoothstep(.05, .95, roughnessFactor));`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor = mix(${m0}, ${m1}, metalnessFactor);`); };
   let m;
-  if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: id === 'su57' ? 0x2a2620 : id === 'a10' ? 0x20262a : 0x4a3512, transparent: true, opacity: id === 'a10' ? .5 : .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: 1.7, depthWrite: false }), 'canopy'); m.userData.glass = true; return mats[key] = m; }
-  if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1.25 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4); });
-  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .8 : 1), envMapIntensity: 1.7, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : ''), s => { band('.58', '.76', '.22', '.4')(s); if (hero) glow(s, m, exits, 1); });
-  else if (cls === 'store') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0xb4b8b8, envMapIntensity: 1 }), 'ac-store', band('.5', '.75', '.1', '.3'));
-  else m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a9a9a, envMapIntensity: .3 }), 'ac-dark', band('.5', '.85', '.05', '.5'));
+  if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: id === 'su57' ? 0x2a2620 : id === 'a10' || id === 'f15sa' ? 0x1b2226 : 0x4a3512, transparent: true, opacity: id === 'a10' ? .5 : id === 'f15sa' ? .38 : .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: 1.1, depthWrite: false }), 'canopy'); m.userData.glass = true; return mats[key] = m; }
+  if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4); });
+  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1); });
+  else if (cls === 'store') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0xffffff, envMapIntensity: .9 }), 'ac-store', band('.5', '.75', '.1', '.3'));
+  else m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a9a9a, envMapIntensity: .5 }), 'ac-dark', band('.5', '.85', '.05', '.5'));
   return mats[key] = m;
 }
 /** Afterburner light spilling onto the tail surfaces. Only the player's jet has it, so its materials are separate instances. */
@@ -79,7 +78,7 @@ const FLAME_FS = /* glsl */`varying vec3 vN, vE; varying float h; varying vec2 v
     float a = pow(f, 1.4) * smoothstep(1., .1, h) * smoothstep(.15, .9, k); vec3 c = mix(vec3(.55, .75, 1.35), vec3(1.2, .75, .5), smoothstep(0., .7, h)) * (1. + d * 3.2);
     gl_FragColor = vec4(c * a * 2.3 * (.9 + .1 * sin(uT * 97.)), 1.);
   #else
-    float a = pow(f, 2.1) * pow(1. - h, 1.6) * (.1 + k * .9); vec3 c = mix(vec3(1., .5, .2), vec3(.5, .24, .62), smoothstep(.1, .75, h));
+    float a = pow(f, 2.1) * pow(max(1. - h, 0.), 1.6) * k; vec3 c = mix(vec3(1., .5, .2), vec3(.5, .24, .62), smoothstep(.1, .75, h));
     gl_FragColor = vec4(c * a * 1.15, 1.);
   #endif
   }`;
@@ -89,14 +88,14 @@ function flames(b, exits, noAB) {
   const u = { k: { value: .2 }, uT: U.time, uLen: { value: 1 } }, uc = { k: u.k, uT: U.time, uLen: { value: 1 } }, mk = (un, d) => new THREE.ShaderMaterial({ uniforms: un, vertexShader: FLAME_VS, fragmentShader: FLAME_FS, defines: d, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
   const mo = mk(u, {}), mc = mk(uc, { CORE: 1 }), md = new THREE.MeshBasicMaterial({ color: 0 }), list = [];
   for (const e of exits) { const g = new THREE.Group(); g.position.copy(e); const o = new THREE.Mesh(coneG, mo), c = new THREE.Mesh(coreG, mc), d = new THREE.Mesh(discG, md); o.scale.set(b.r * 1.02, b.r * b.flat, 1); c.scale.set(b.r * .62, b.r * .62 * b.flat, 1); d.scale.set(b.r * .92, b.r * b.flat * .92, 1); d.position.z = -.55; o.renderOrder = c.renderOrder = 8; g.add(d); if (!noAB) g.add(o, c); list.push(g); }
-  return { list, set(heat) { const h = clamp((heat - .5) / .5, 0, 1); u.k.value = heat; u.uLen.value = 1.6 + heat * 1.6 + h * 5.2; uc.uLen.value = 1 + h * 5.4; md.color.setRGB(.22 + heat * .9 + h * 3.6, .06 + heat * .3 + h * 1.7, .02 + heat * .08 + h * .75); } };
+  return { list, set(heat) { const h = clamp((heat - .55) / .45, 0, 1); u.k.value = h; u.uLen.value = 1.2 + h * 6.4; uc.uLen.value = .8 + h * 5.6; md.color.setRGB(.05 + heat * .55 + h * 4.2, .02 + heat * .16 + h * 2, .01 + heat * .04 + h * .9); } };
 }
 const Q = new THREE.Quaternion(), QY = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), XA = new THREE.Vector3(1, 0, 0);
 /** hero: the jet the camera follows. It gets burner light on its tail and never drops to the distant model. */
 export function aircraftModel(id, team = 0, hero = false) {
-  const L = lib[id], root = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), moving = [], heats = [], noz = []; root.add(near, far); far.visible = false;
+  const L = hero && full[id] || lib[id], root = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), moving = [], heats = [], noz = []; root.add(near, far); far.visible = false;
   for (const p of L.parts) {
-    const m = surface(id, team, p.cls, hero && (p.cls === 'skin' || p.cls === 'metal')), k = new THREE.Mesh(p.g, m); k.position.copy(p.pivot);
+    const m = surface(id, team ? 1 : 0, p.cls, hero && (p.cls === 'skin' || p.cls === 'metal'), L), k = new THREE.Mesh(p.g, m); k.position.copy(p.pivot);
     k.castShadow = p.cls !== 'glass'; k.receiveShadow = p.cls !== 'glass'; if (p.cls === 'glass') k.renderOrder = 4; if (m.userData.heat || (hero && p.cls !== 'glass')) heats.push(m);
     if (p.name === 'lod1') { far.add(k); continue; } near.add(k); if (p.name !== 'body') moving.push([k, p.name, p.axis, p.name.endsWith('L') ? 1 : -1]);
   }

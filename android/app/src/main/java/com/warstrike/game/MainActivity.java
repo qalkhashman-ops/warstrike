@@ -98,7 +98,8 @@ public class MainActivity extends Activity {
                     h.put("Content-Length", Long.toString(f.getLength()));
                     return new WebResourceResponse(type, null, 200, "OK", h, f.createInputStream());
                 }
-                return new WebResourceResponse(type, "utf-8", 200, "OK", h, getAssets().open("www" + path));
+                boolean text = type.startsWith("text/") || type.endsWith("json");
+                return new WebResourceResponse(type, text ? "utf-8" : null, 200, "OK", h, getAssets().open("www" + path));
             } catch (IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
             }
@@ -124,6 +125,10 @@ public class MainActivity extends Activity {
         if (p.endsWith(".js")) return "text/javascript";
         if (p.endsWith(".css")) return "text/css";
         if (p.endsWith(".glb")) return "model/gltf-binary";
+        if (p.endsWith(".json")) return "application/json";
+        if (p.endsWith(".webp")) return "image/webp";
+        if (p.endsWith(".jpg")) return "image/jpeg";
+        if (p.endsWith(".mp3")) return "audio/mpeg";
         return "application/octet-stream";
     }
 

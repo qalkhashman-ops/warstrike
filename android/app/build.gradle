@@ -14,14 +14,14 @@ android {
     signingConfigs { sideload { storeFile file('../sideload.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
     buildTypes { release { signingConfig signingConfigs.sideload; minifyEnabled false } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    androidResources { noCompress 'glb' }
+    androidResources { noCompress 'glb', 'bin', 'webp', 'jpg', 'mp3' }
     lint { checkReleaseBuilds false }
     sourceSets.main.assets.srcDirs = [layout.buildDirectory.dir('web')]
 }
 
 // The app is the same game as the website: copy it into the APK's assets on every build.
 def webFiles = tasks.register('webFiles', Sync) {
-    from('../..') { include 'index.html', 'css/**', 'js/**', 'lib/**', 'models/**' }
+    from('../..') { include 'index.html', 'css/**', 'js/**', 'lib/**', 'models/**', 'world/**', 'sound/**' }
     into layout.buildDirectory.dir('web/www')
 }
 tasks.named('preBuild') { dependsOn webFiles }

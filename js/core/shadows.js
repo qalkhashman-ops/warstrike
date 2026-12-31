@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { G, U } from './state.js';
-import { SUN } from './sky.js';
+import { SUN, SUN_RGB } from './sky.js';
 // Cascaded shadow maps. The sun is one light per cascade, so EVERY lit material has to go through lit().
 const FAR = 7000; let csm = null, lastFov = 0, lastAspect = 0;
 export function buildShadows(q) {
@@ -9,11 +9,11 @@ export function buildShadows(q) {
   const far = q.splits.at(-1);
   csm = new CSM({
     camera: G.camera, parent: G.scene, cascades: q.splits.length, maxFar: far, mode: 'custom', customSplitsCallback: (n, near, f, out) => q.splits.forEach(d => out.push(d / far)),
-    shadowMapSize: q.shadow, shadowBias: -.0001, lightDirection: SUN.clone().negate(), lightIntensity: 4.1, lightNear: 1, lightFar: FAR, lightMargin: 1500,
+    shadowMapSize: q.shadow, shadowBias: -.0001, lightDirection: SUN.clone().negate(), lightIntensity: Math.max(...SUN_RGB), lightNear: 1, lightFar: FAR, lightMargin: 1500,
   });
   csm.fade = q.splits.length > 1;
-  G.scene.add(new THREE.HemisphereLight(0x4a6b94, 0x2a241f, 2.7)); // cool sky bounce against the warm key
-  for (const l of csm.lights) { l.color.set(0xffd2a6); l.shadow.radius = 2; }
+  G.scene.add(new THREE.HemisphereLight(0xc4d4e8, 0xd2b087, 1.0)); // a little extra fill; most sky light comes from the environment map
+  for (const l of csm.lights) { l.color.setRGB(...SUN_RGB.map(v => v / Math.max(...SUN_RGB))); l.shadow.radius = 2; }
 }
 /** Bias follows the size of a shadow texel in each cascade: big enough to kill acne, small enough that nothing floats. */
 function fitBias() { for (const l of csm.lights) { const c = l.shadow.camera, texel = (c.right - c.left) / l.shadow.mapSize.x; l.shadow.normalBias = texel * 1.6; l.shadow.bias = -texel * .9 / FAR; } }

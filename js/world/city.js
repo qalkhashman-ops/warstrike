@@ -1,125 +1,101 @@
 import * as THREE from 'three';
-import { G, U, rng, clamp, rand } from '../core/state.js';
-import { SITES } from '../config.js';
+import { G, U, clamp, rand } from '../core/state.js';
+import { SKY_GLSL, CLOUD_SHADOW } from '../core/sky.js';
 import { TEX } from '../core/textures.js';
-import { lit } from '../core/shadows.js';
-import { BLOCK, ROAD } from './terrain.js';
+import { W } from './data.js';
 
-const M = new THREE.Matrix4(), Z0 = new THREE.Quaternion(), P = new THREE.Vector3(), SC = new THREE.Vector3(), col = new THREE.Color();
-const cells = new Map(), falling = [];
-const key = (x, z) => Math.floor(x / BLOCK) * 4096 + Math.floor(z / BLOCK);
+/* 14,000 buildings in a handful of draw calls. The facades are computed per pixel in metres: window bays, floors, mullions, stains.
+ * type: 0 villa  1 mid-rise  2 glass box  3 stone tower  4 octagon  5 round tower  6 metal hall  7 tank  8 earth bunker  9 concrete  10 stack  11 mast */
+const GEO = [0, 0, 0, 0, 1, 2, 3, 2, 4, 0, 2, 2], CS = 160; // spatial hash cell
+let B = [], hash = new Map(); const groups = [], falling = [], V = new THREE.Vector3();
+export const buildings = () => B;
 
-/** Facade UVs come from real metres (position x instance scale), so every tower gets correctly sized windows. */
-function facade(mat, key, tile, roof, emis) {
-  return lit(mat, key, s => {
-    s.uniforms.tCon = { value: TEX.concrete.map };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRoof; varying vec3 vB; flat varying float vId;')
-      .replace('#include <uv_vertex>', /* glsl */`#include <uv_vertex>
-      { mat3 im = mat3(instanceMatrix); vec3 sc = vec3(length(im[0]), length(im[1]), length(im[2])); vec3 b = position * sc; vRoof = step(.5, normal.y); vec2 tg = normalize(vec2(-normal.z * sc.x, normal.x * sc.z) + 1e-6); vec2 fu = vec2(dot(b.xz, tg), b.y); if (abs(normal.y) > .5) fu = b.xz; // works for any number of sides
-        fu /= ${tile.toFixed(1)}; vB = b; vId = fract(dot(instanceMatrix[3].xyz, vec3(.0137, .0071, .0193)));
-        vMapUv = fu; vNormalMapUv = fu; vRoughnessMapUv = fu; vMetalnessMapUv = fu; vEmissiveMapUv = fu; }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRoof; varying vec3 vB; flat varying float vId; uniform float uT; uniform sampler2D tCon;')
-      .replace('#include <map_fragment>', `#include <map_fragment>\n if (vRoof > .5) { float g = texture2D(tCon, vB.xz / 23.).r; diffuseColor.rgb = vec3(${roof}) * (.5 + g * 1.3); }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (vRoof > .5) roughnessFactor = .9;')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n if (vRoof > .5) metalnessFactor = 0.;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n if (vRoof > .5) material.clearcoat = 0.;\n#endif')
-      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
-      { vec2 t = floor(vEmissiveMapUv * vec2(1., 2.)); float h = fract(sin(dot(t, vec2(41.3, 289.1)) + vId * 91.7) * 43758.5453), hf = fract(sin(floor(vEmissiveMapUv.y * 8.) * 17.17 + vId * 53.1) * 4375.85);
-        totalEmissiveRadiance *= (1. - vRoof) * step(.5, h * .6 + hf * .55) * (.35 + h * .8) * ${emis.toFixed(2)};
-        float street = exp(-vB.y / 9.); diffuseColor.rgb *= 1. - street * .35; } // grime and shade at street level`);
-  });
+function prism(n, cap = 1) { // unit footprint, height 0..1, with a facade coordinate that runs around the outside
+  const P = [], Nn = [], F = [], I = []; const quad = (a, b, na, nb, u0, u1) => { const k = P.length / 3; P.push(a[0], 0, a[1], b[0], 0, b[1], b[0], 1, b[1], a[0], 1, a[1]); Nn.push(na[0], 0, na[1], nb[0], 0, nb[1], nb[0], 0, nb[1], na[0], 0, na[1]); F.push(u0, u1, u1, u0); I.push(k, k + 2, k + 1, k, k + 3, k + 2); };
+  const pt = n === 4 ? [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]] : Array.from({ length: n }, (_, i) => { const a = (i + .5) / n * 6.28318, r = n === 8 ? .5412 : .5; return [Math.cos(a) * r, Math.sin(a) * r]; });
+  for (let i = 0; i < n; i++) { const a = pt[i], b = pt[(i + 1) % n], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = Math.hypot(...m), f = [m[0] / l, m[1] / l]; const sm = n > 8, la = Math.hypot(...a), lb = Math.hypot(...b); quad(a, b, sm ? [a[0] / la, a[1] / la] : f, sm ? [b[0] / lb, b[1] / lb] : f, n === 4 ? -.5 : i / n * 3.14, n === 4 ? .5 : (i + 1) / n * 3.14); }
+  const k = P.length / 3; if (cap === 1) { for (const p of pt) { P.push(p[0], 1, p[1]); Nn.push(0, 1, 0); F.push(0); } for (let i = 1; i < n - 1; i++) I.push(k, k + i + 1, k + i); }
+  if (cap === 2) { // pitched roof along z
+    const q = [[-.5, 1, -.5], [.5, 1, -.5], [.5, 1, .5], [-.5, 1, .5], [0, 1.18, -.5], [0, 1.18, .5]], t = (a, b, c, nn) => { const m = P.length / 3; for (const e of [a, b, c]) { P.push(...q[e]); Nn.push(...nn); F.push(q[e][2]); } I.push(m, m + 1, m + 2); };
+    const s = [.34, .94, 0], r = [-.34, .94, 0]; t(0, 3, 4, r); t(3, 5, 4, r); t(1, 4, 2, s); t(2, 4, 5, s); t(0, 4, 1, [0, 0, -1]); t(2, 5, 3, [0, 0, 1]); }
+  return [P, Nn, F, I];
 }
-const flat = g => { g = g.toNonIndexed(); g.computeVertexNormals(); return g; };
-const boxGeo = () => { const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, .5, 0); return g; };
-const prism = (n, turn) => { const g = new THREE.CylinderGeometry(.5, .5, 1, n, 1); g.rotateY(turn); g.scale(1 / Math.cos(Math.PI / n) * (n === 8 ? 1 : .985), 1, 1 / Math.cos(Math.PI / n) * (n === 8 ? 1 : .985)); g.translate(0, .5, 0); return flat(g); };
+function mound() { const g = new THREE.SphereGeometry(.62, 20, 8, 0, 6.2832, 0, 1.5708), p = g.attributes.position, F = []; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / .62; p.setXYZ(i, clamp(p.getX(i) * 1.25, -.62, .62), Math.min(1, y * 1.35), clamp(p.getZ(i) * 1.25, -.62, .62)); F.push(0); } g.computeVertexNormals(); return [[...p.array], [...g.attributes.normal.array], F, [...g.index.array]]; }
 
 export function buildCities(q) {
-  const low = q.lite && q.splits.length === 1, Mat = low ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial, t = TEX.glass, b = TEX.block;
-  const gm = new Mat({ map: t.map, normalMap: t.normalMap, roughnessMap: t.orm, metalnessMap: t.orm, emissiveMap: t.emissiveMap, emissive: 0xffffff, roughness: 1, metalness: 1, envMapIntensity: 1.5 });
-  if (!low) { gm.clearcoat = 1; gm.clearcoatRoughness = .04; gm.reflectivity = .9; } // clearcoat supplies the grazing-angle Fresnel layer
-  facade(gm, 'glass' + low, 32, '.13,.13,.135', .62);
-  const pt = TEX.pier, pm = facade(new THREE.MeshStandardMaterial({ map: pt.map, normalMap: pt.normalMap, roughnessMap: pt.orm, metalnessMap: pt.orm, emissiveMap: pt.emissiveMap, emissive: 0xffffff, roughness: 1, metalness: 1, envMapIntensity: 1.2 }), 'pier', 30, '.14,.135,.13', .6);
-  const bm = facade(new THREE.MeshStandardMaterial({ map: b.map, normalMap: b.normalMap, roughnessMap: b.orm, metalnessMap: b.orm, emissiveMap: b.emissiveMap, emissive: 0xffffff, roughness: 1, metalness: 1 }), 'block', 28, '.15,.14,.13', .55);
-  const box = boxGeo(), oct = prism(8, Math.PI / 8), round = prism(28, 0), beacons = [], tints = [[.92, .97, 1], [.78, .9, 1], [.95, .9, .82], [.6, .66, .7], [.72, .86, .84], [.45, .5, .56]];
-  const world = { buildings: [], meshes: [] };
-  for (const c of SITES) {
-    if (c.type !== 'city') continue;
-    const r = rng(c.seed), glass = [], block = [], pier = [], octs = [], rounds = [], n = Math.ceil(c.r / BLOCK), inner = BLOCK - ROAD - 8;
-    const add = (list, x, z, w, d, y, h, tint, parent) => {
-      const i = list.length; list.push([x, y, z, w, h, d, tint]);
-      if (parent) { parent.parts.push([list, i]); parent.h = Math.max(parent.h, y + h); return parent; }
-      const o = { x, z, w: w / 2, d: d / 2, base: c.h, h: y + h, parts: [[list, i]], dead: false, city: c }; world.buildings.push(o);
-      const k = key(x, z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); return o;
-    };
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      const x = c.x + i * BLOCK, z = c.z + j * BLOCK, d = Math.hypot(i, j) * BLOCK; if (d > c.r - 110) continue;
-      const core = Math.exp(-((d / (c.r * .42)) ** 2)), roll = r(); if (roll < .05) continue; // plazas
-      if (r() < core * .95 + .08) {
-        const H = 60 + (90 + 330 * r()) * core + r() * 50, w = 52 + r() * 34, dd = 52 + r() * 34, tint = tints[r() * tints.length | 0];
-        const pod = add(block, x, z, inner, inner, c.h, 12 + r() * 14, [.8, .8, .85]);
-        const style = r(); let y = c.h, top = y + H, ax = x; const main = r() < .38 ? pier : glass, st = main === pier ? [.8 + r() * .3, .8 + r() * .25, .78 + r() * .22] : tint;
-        if (style < .28) { add(main, x, z, w, dd, y, H, st, pod); add(block, x, z, w * .72, dd * .72, y + H, 5 + r() * 6, [.45, .46, .48], pod); }
-        else if (style < .55) { add(main, x, z, w, dd, y, H * .55, st, pod); add(main, x, z, w * .78, dd * .78, y, H * .82, st, pod); add(main, x, z, w * .55, dd * .55, y, H, st, pod); }
-        else if (style < .7) { add(main, x - w * .28, z, w * .5, dd, y, H, st, pod); add(glass, x + w * .28, z + 4, w * .5, dd * .85, y, H * .86, tint, pod); ax = x - w * .28; }
-        else if (style < .86) { const q = Math.min(w, dd); add(octs, x, z, q, q, y, H, tint, pod); add(octs, x, z, q * .7, q * .7, y + H, 9, [.4, .42, .45], pod); }
-        else { const q = Math.min(w, dd) * .95; add(rounds, x, z, q, q, y, H * .92, tint, pod); add(rounds, x, z, q * .8, q * .8, y, H, tint, pod); }
-        for (let i = 0; i < 3; i++) add(block, ax + (r() - .5) * w * .3, z + (r() - .5) * dd * .4, 5 + r() * 8, 5 + r() * 8, top - .5, 3 + r() * 4, [.4, .41, .43], pod); // plant rooms and cooling units
-        if (H > 190) { const s = 24 + r() * 50; add(block, ax, z, 2.2, 2.2, top, s, [.3, .3, .32], pod); beacons.push(ax, top + s + 2, z, r()); }
-        else if (H > 110) beacons.push(ax + w * .1, top + 3, z + dd * .2, r());
-      } else {
-        const k = inner / 2 - 3;
-        for (const [a, e] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (r() > .12) { const hh = 12 + r() * 36 + core * 40, v = .7 + r() * .5; add(r() < .15 ? glass : block, x + a * k * .52, z + e * k * .52, k * (.75 + r() * .2), k * (.75 + r() * .2), c.h, hh, [v, v * .97, v * .92]); if (r() < .6) { const o = world.buildings.at(-1); add(block, o.x + (r() - .5) * o.w, o.z + (r() - .5) * o.d, 4 + r() * 5, 4 + r() * 5, c.h + hh, 2.5 + r() * 2.5, [.4, .4, .4], o); } }
-      }
-    }
-    for (const [list, mat, geo] of [[glass, gm, box], [pier, pm, box], [octs, gm, oct], [rounds, gm, round], [block, bm, box]]) {
-      if (!list.length) continue; const im = new THREE.InstancedMesh(geo, mat, list.length); im.castShadow = im.receiveShadow = true;
-      list.forEach((e, i) => { im.setMatrixAt(i, M.compose(P.set(e[0], e[1] - 1, e[2]), Z0, SC.set(e[3], e[4], e[5]))); im.setColorAt(i, col.setRGB(...e[6])); });
-      im.computeBoundingSphere(); list.mesh = im; G.scene.add(im); world.meshes.push(im);
-    }
+  const d = new DataView(W.buildings), n = d.getUint32(0, true); B = new Array(n);
+  for (let i = 0, o = 4; i < n; i++, o += 18) {
+    const s = W.sites[d.getUint8(o)], b = B[i] = { i, site: s, type: d.getUint8(o + 1), tint: d.getUint8(o + 2), shade: d.getUint8(o + 3) / 255, x: s.x + d.getInt16(o + 4, true) / 10, z: s.z + d.getInt16(o + 6, true) / 10, w: d.getInt16(o + 8, true) / 10, d: d.getInt16(o + 10, true) / 10, h: d.getInt16(o + 12, true) / 10, rot: d.getInt16(o + 14, true) / 5000, base: d.getUint16(o + 16, true) / 10, dead: false };
+    b.y = s.h + b.base; b.top = b.y + b.h; b.c = Math.cos(b.rot); b.s = Math.sin(b.rot); const r = Math.hypot(b.w, b.d) / 2;
+    for (let cz = Math.floor((b.z - r) / CS); cz <= Math.floor((b.z + r) / CS); cz++) for (let cx = Math.floor((b.x - r) / CS); cx <= Math.floor((b.x + r) / CS); cx++) { const k = cx * 4096 + cz; let l = hash.get(k); if (!l) hash.set(k, l = []); l.push(b); }
   }
-  G.cityWorld = world; G.scene.add(beaconPoints(beacons));
-}
-/** Blinking red obstruction lights. */
-export function beaconPoints(a, color = '1.0,.08,.04') {
-  const n = a.length / 4, pos = new Float32Array(n * 3), ph = new Float32Array(n); for (let i = 0; i < n; i++) { pos.set(a.slice(i * 4, i * 4 + 3), i * 3); ph[i] = a[i * 4 + 3]; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('ph', new THREE.BufferAttribute(ph, 1));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: U.time }, toneMapped: false,
-    vertexShader: 'attribute float ph; uniform float uT; varying float b; void main(){ vec4 v = modelViewMatrix * vec4(position,1.); float k = fract(uT*.55+ph); b = smoothstep(0.,.08,k)*smoothstep(.5,.2,k); gl_Position = projectionMatrix*v; gl_PointSize = clamp(5200./-v.z, 2., 26.); b *= smoothstep(12000.,3000.,-v.z)*.8+.2; }',
-    fragmentShader: `varying float b; void main(){ float d = length(gl_PointCoord-.5)*2.; float a = pow(max(1.-d,0.),2.); gl_FragColor = vec4(vec3(${color})*(a*1.4+step(d,.22)*4.)*b, 1.); }` });
-  const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 8; return p;
-}
-/** Height of the roof above (x,z), or -1 when there is no building. */
-export function roofAt(x, z, pad = 0) {
-  for (const s of SITES) {
-    if (s.type !== 'city' || Math.abs(x - s.x) > s.r + 80 || Math.abs(z - s.z) > s.r + 80) continue;
-    let h = -1; const kx = Math.floor(x / BLOCK), kz = Math.floor(z / BLOCK);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get((kx + i) * 4096 + kz + j); if (l) for (const b of l) if (Math.abs(x - b.x) < b.w + pad && Math.abs(z - b.z) < b.d + pad && b.h > h) h = b.h; }
-    return h;
+  const shapes = [prism(4), prism(8), prism(20), prism(4, 2), mound()], mat = material(q);
+  for (const s of W.sites) for (const vil of [0, 1]) for (let g = 0; g < 5; g++) {
+    const l = B.filter(b => b.site === s && GEO[b.type] === g && (b.type === 0 || (b.h < 6 && b.type === 9)) === !!vil); if (!l.length) continue; const [P, Nn, F, I] = shapes[g], ge = new THREE.InstancedBufferGeometry();
+    ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); ge.setAttribute('aF', new THREE.Float32BufferAttribute(F, 1)); ge.setIndex(I); ge.instanceCount = l.length;
+    const A = new Float32Array(l.length * 4), S = new Float32Array(l.length * 4), K = new Float32Array(l.length * 4); l.forEach((b, i) => { A.set([b.x, b.y - (b.base ? 0 : 2), b.z, b.rot], i * 4); S.set([b.w, b.h + (b.base ? 0 : 2), b.d, b.type], i * 4); K.set([b.tint, b.shade, 0, (b.i * 7.13) % 97], i * 4); });
+    const a = [['iA', A], ['iS', S], ['iK', K]].map(([k, v]) => { const at = new THREE.InstancedBufferAttribute(v, 4); ge.setAttribute(k, at); return at; }); const m = new THREE.Mesh(ge, mat); m.frustumCulled = false; G.scene.add(m);
+    const gr = { m, l, a, s, vil, c: new THREE.Sphere(new THREE.Vector3(s.x, s.h + 100, s.z), s.S * .62) }; groups.push(gr); l.forEach((b, i) => { b.g = gr; b.k = i; });
   }
-  return -1;
 }
-/** Finer test against the individual tower volumes, so the podium's footprint does not act as an invisible wall. */
-export function hitsBuilding(p, pad = 0) {
-  if (p.y > 620 || roofAt(p.x, p.z, pad) < p.y) return null;
-  const kx = Math.floor(p.x / BLOCK), kz = Math.floor(p.z / BLOCK);
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = cells.get((kx + i) * 4096 + kz + j); if (l) for (const b of l) for (const [list, k] of b.parts) { const e = list[k]; if (e[3] > 4 && Math.abs(p.x - e[0]) < e[3] / 2 + pad && Math.abs(p.z - e[2]) < e[5] / 2 + pad && p.y < e[1] + e[4]) return b; } }
-  return null;
+function material(q) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uT: U.time, tCl: CLOUD_SHADOW, tR: { value: W.tex.rock }, tN: { value: TEX.noise }, uFar: { value: q.lite ? 5200 : 8000 } },
+    vertexShader: /* glsl */`attribute float aF; attribute vec4 iA, iS, iK; uniform float uFar; varying vec3 vW, vN; varying vec4 vF; flat varying vec4 vK; flat varying float vTy, vLen;
+      void main(){ vec3 p = position, n = normal; float c = cos(iA.w), s = sin(iA.w), ty = iS.w; float far = length(iA.xyz - cameraPosition);
+        float keep = iS.y < 13. ? smoothstep(uFar, uFar * .8, far) : 1.; if (keep <= 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+        float hh = iS.y * keep * mix(1., .34, iK.z); if (iK.z > .5) { p.y *= .55 + .9 * fract(sin(dot(position.xz, vec2(12.9, 78.2)) + iK.w) * 437.5); } // broken shell
+        if (ty > 9.5) p.xz *= mix(1., ty > 10.5 ? .25 : .66, p.y);
+        vec3 l = vec3(p.x * iS.x, p.y * hh, p.z * iS.z); vW = iA.xyz + vec3(l.x * c - l.z * s, l.y, l.x * s + l.z * c); vN = vec3(n.x * c - n.z * s, n.y, n.x * s + n.z * c);
+        vLen = ty == 4. || ty == 5. || ty == 7. || ty == 10. ? iS.x : (abs(n.x) > .5 ? iS.z : iS.x); vF = vec4(n.y > .5 ? l.xz : vec2(aF * vLen, l.y), hh, l.y / max(iS.y, 1.)); vK = iK; vTy = ty; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+    fragmentShader: SKY_GLSL + /* glsl */`precision highp float; varying vec3 vW, vN; varying vec4 vF; flat varying vec4 vK; flat varying float vTy, vLen; uniform sampler2D tR, tN; uniform float uT;
+      float h1(vec2 p){ p = fract(p * vec2(.1031, .1137) + .11); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y * 7.3); }
+      float bar(float x, float p, float w){ float f = fwidth(x) / p + 1e-4, q = abs(fract(x / p) - .5), h = .5 - w / p * .5; return mix(smoothstep(h - f * .75, h + f * .75, q), w / p, smoothstep(.3, .8, f)); } // anti-aliased line on every multiple of p
+      vec3 glassTint(float t){ return t < 3. ? vec3(.62, .80, .95) : t < 6. ? vec3(.72, .78, .82) : t < 9. ? vec3(.80, .68, .52) : t < 12. ? vec3(.60, .82, .78) : vec3(.86, .90, .94); }
+      vec3 mirror(vec3 v, vec3 n, float seed){ vec3 r = reflect(v, n); // sky above, a hazy skyline and hot ground below
+        float az = atan(r.x, r.z) * 14.; float sk = .05 + .20 * h1(vec2(floor(az), 3.)) * step(.35, h1(vec2(floor(az), 9.))); vec3 up = r; up.y = max(r.y, 0.); vec3 g = mix(vec3(.46, .36, .25), wsSky(vec3(r.x, .01, r.z)), exp(-abs(r.y) * 5.)); vec3 c = mix(g, wsSky(up), smoothstep(-.01, .01, r.y));
+        c = mix(c, mix(vec3(.30, .27, .24), vec3(.60, .56, .50), h1(vec2(floor(az), 5.))), step(r.y, sk) * step(0., r.y) * .55); return c + WS_SUNC * smoothstep(.9985, .9997, dot(r, WS_SUN)) * 7.; }
+      void main(){
+        vec3 n = normalize(vN), off = vW - cameraPosition; float dist = length(off); vec3 v = off / dist; float y = vF.y, H = vF.z, seed = vK.w, tint = vK.x; vec3 alb; float refl = 0., gl = 0.; vec3 gc = vec3(0.); float lift = 0.;
+        float st = texture2D(tR, vec2(vF.x + seed * 7., y) / 34.).b, gr = texture2D(tR, vec2(vF.x * 1.7 + seed, y * .31) / 60.).b;
+        float sun = smoothstep(-.5, 1.5, vF.w * H - vK.y * H + (n.y > .5 ? 1e3 * step(vK.y, .98) : 0.)); 
+        if (n.y > .5) { // roofs: gravel, parapet, plant rooms
+          vec2 p = vF.xy; alb = vTy == 6. ? mix(vec3(.25, .27, .29), vec3(.38, .37, .34), h1(vec2(tint, 2.))) * (.80 + .25 * bar(p.y, 1.1, .5)) : mix(vec3(.33, .29, .24), vec3(.50, .46, .40), h1(vec2(seed, 1.))) * (.85 + st * .3); vec2 id = floor(p / 7.), q = abs(fract(p / 7.) - .5) * 7.; 
+          float ac = vTy < 4. && h1(id + seed) > .72 ? smoothstep(2.1, 1.9, max(q.x, q.y)) * smoothstep(3., .4, fwidth(p.x)) : 0.; alb = mix(alb, vec3(.52, .52, .50), ac * .8); if (vTy == 8.) alb = vec3(.40, .315, .22) * (.7 + st * .6); if (vTy == 7.) alb = vec3(.46, .44, .40) * (.8 + st * .3);
+        } else if (vTy == 2. || vTy == 4. || vTy == 5.) { // curtain wall
+          float P = tint > 9. ? 1.5 : 3., Fh = 3.9, ribs = bar(vF.x, P, .09), fl = bar(y, Fh, .13), sp = bar(y + .55, Fh, 1.15); vec2 id = floor(vec2(vF.x / P + .5, y / Fh + .5)); float pn = h1(id + seed), aa = smoothstep(5., .8, fwidth(y));
+          vec3 pt = normalize(n + (vec3(h1(id + 3.7), h1(id + 8.1), h1(id + 1.3)) - .5) * .022 * aa + (texture2D(tN, vec2(vF.x, y) / 90. + seed).xyz - .5) * .012); gc = glassTint(tint); gc *= mix(1., .82 + .3 * pn, aa); gl = 1. - max(ribs, fl) * .85; float crown = smoothstep(H - 4.2, H - 4., y);
+          alb = mix(vec3(.030, .034, .040), vec3(.10, .11, .12), sp); float room = step(.86, h1(id * 1.7 + seed)) * (1. - sp) * aa; alb = mix(alb, vec3(.26, .22, .17), room * .7); alb = mix(alb, vec3(.42, .43, .44), max(ribs, fl)); alb = mix(alb, vec3(.5, .5, .5), crown * .6); gl *= 1. - sp * .35; gl *= 1. - crown * .5;
+          refl = mix(.30, 1., pow(1. - max(dot(-v, pt), 0.), 4.)); n = pt; if (y < 7.) { alb = mix(alb, vec3(.42, .38, .33), .6); gl *= .6; }
+        } else if (vTy == 3.) { // stone piers with recessed glazing
+          float P = 3.6, pier = bar(vF.x, P, 1.35), sp = bar(y, 3.8, 1.0); vec3 stn = mix(vec3(.47, .39, .30), vec3(.55, .51, .45), h1(vec2(tint, 4.))) * (.86 + gr * .24); alb = mix(mix(vec3(.05), stn * .55, sp), stn, pier); gl = (1. - pier) * (1. - sp); gc = vec3(.62, .68, .74); refl = mix(.16, .9, pow(1. - max(dot(-v, n), 0.), 4.));
+          if (WS_SUN.y > 0.) sun *= mix(1., smoothstep(.15, .6, fract(vF.x / P)), (1. - pier) * .6); if (y > H - 5.) { alb = stn; gl = 0.; }
+        } else if (vTy < 1.5) { // rendered walls with punched windows
+          float P = vTy < .5 ? 3.4 : 3.1, Fh = 3.35; float wx = 1. - bar(vF.x, P, P - 1.45), wy = 1. - bar(y + (vTy < .5 ? .1 : 0.), Fh, Fh - 1.55); vec2 id = floor(vec2(vF.x / P, y / Fh)); float win = wx * wy * step(1., y) * step(y, H - .9); if (vTy < .5 && h1(id + seed) < .35) win = 0.;
+          vec3 pl = mix(mix(vec3(.50, .42, .32), vec3(.62, .57, .49), h1(vec2(seed, 7.))), vec3(.47, .34, .24), step(.80, h1(vec2(seed, 3.)))); pl *= .82 + gr * .30; pl *= 1. - .30 * smoothstep(1.8, .2, y - 2.) - .16 * smoothstep(.55, .7, texture2D(tR, vec2(vF.x, y * .12) / 9. + seed).b); // splash-back dirt and drip marks
+          float balc = vTy > .5 && h1(vec2(floor(vF.x / (P * 3.)), seed)) > .45 ? bar(y - .4, Fh, 1.0) : 0.; alb = mix(pl, pl * .72, balc * .8); alb = mix(alb, vec3(.045, .05, .055), win * (1. - balc * .6)); gl = win; gc = vec3(.55, .62, .68); refl = mix(.10, .8, pow(1. - max(dot(-v, n), 0.), 4.)); alb *= 1. - smoothstep(H - .5, H - .45, y) * .12;
+        } else if (vTy == 6.) { float cor = bar(vF.x, .9, .35); alb = mix(vec3(.46, .47, .46), tint < 1.5 ? vec3(.38, .44, .48) : tint < 2.5 ? vec3(.52, .47, .38) : vec3(.44, .45, .44), .8) * (.78 + .22 * cor) * (.8 + gr * .35); float door = step(abs(vF.x), min(9., vLen * .22)) * step(y, min(11., H * .6)); alb = mix(alb, vec3(.20, .21, .22) * (.8 + .3 * bar(y, 1.2, .3)), door); alb = mix(alb, vec3(.08, .10, .12), step(H * .78, y) * step(y, H * .86) * .8); alb = mix(alb, vec3(.33, .20, .12), smoothstep(.6, .8, gr) * .35);
+        } else if (vTy == 7.) { alb = vec3(.52, .50, .46) * (.85 + gr * .2) * (1. - .25 * bar(y, 2.6, .12)); alb = mix(alb, vec3(.36, .22, .13), smoothstep(.62, .85, gr) * .45);
+        } else if (vTy == 8.) { alb = vec3(.40, .315, .22) * (.7 + st * .6); float f = step(.80, abs(dot(n.xz, normalize(vec2(.3, 1.))))) ; alb = mix(alb, vec3(.42, .40, .37), step(y, 5.) * f * .8); }
+        else if (vTy < 9.5) { alb = mix(vec3(.38, .34, .29), vec3(.49, .46, .41), h1(vec2(seed, 5.))) * (.8 + gr * .34); alb *= 1. - .35 * bar(y, 4., .5) * step(vLen, 400.) * step(9., H); alb = mix(alb, vec3(.05, .06, .07), step(9., H) * step(.35, h1(floor(vec2(vF.x / 6., 1.)) + seed)) * bar(y - 2., 4., 1.5) * .7); }
+        else { alb = vTy > 10.5 ? vec3(.5) : mix(vec3(.56, .53, .49) * (.8 + gr * .3), vec3(.52, .13, .09), step(H * .8, y) * step(.5, fract(y / 14.))); alb *= 1. - smoothstep(H - 6., H, y) * .6; }
+        if (vK.z > .01) { float ch = smoothstep(.2, .7, st + gr * .4 + vK.z * .5 - .3); alb = mix(alb, vec3(.028, .025, .023), ch * min(vK.z * 1.3, 1.)); gl *= 1. - vK.z; }
+        float ao = mix(.45, 1., smoothstep(0., 16., vF.y)); if (vF.y != y || n.y > .5) ao = 1.; sun *= wsCloud(vW); vec3 c = wsLight(alb, n, sun, ao); if (gl > .01) { vec3 m = mirror(v, n, seed) * gc; c = mix(c, c * (1. - refl) + m * refl, gl) ; }
+        gl_FragColor = vec4(wsApplyHaze(c, off, cameraPosition.y), 1.); }`,
+  });
 }
-/** Bring down the towers closest to a blast. */
-export function collapse(pos, radius, max = 3) {
-  let n = 0;
-  for (const b of G.cityWorld.buildings) {
-    if (b.dead || Math.abs(b.x - pos.x) > radius || Math.abs(b.z - pos.z) > radius) continue;
-    b.dead = true; falling.push({ b, t: 0, d: 3 + b.h / 160, h0: b.h }); if (++n >= max) break;
-  }
-  return n;
-}
+const cell = (x, z) => hash.get(Math.floor(x / CS) * 4096 + Math.floor(z / CS)), inside = (b, x, z, r) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.c + dz * b.s) < b.w / 2 + r && Math.abs(dz * b.c - dx * b.s) < b.d / 2 + r; };
+/** Highest rooftop within `r` metres. */
+export function roofAt(x, z, r = 0) { const l = cell(x, z); let t = 0; if (l) for (const b of l) if (b.top > t && !b.dead && inside(b, x, z, r)) t = b.top; return t; }
+export function hitsBuilding(p, r = 0) { const l = cell(p.x, p.z); if (l) for (const b of l) if (p.y < b.top + r && p.y > b.y - 3 && !b.dead && inside(b, p.x, p.z, r)) return b; return null; }
+function setDamage(b, k) { b.g.a[2].array[b.k * 4 + 2] = k; b.g.a[2].needsUpdate = true; }
+/** Knock a building down: it sinks into its own dust. */
+export function wreck(b) { if (!b || b.dead) return; b.dead = true; falling.push({ b, t: 0 }); }
+/** Everything small enough inside a blast is wrecked. Returns how many fell. */
+export function collapse(p, r, max = 6) { const R = Math.ceil(r / CS); let n = 0; for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (const b of cell(p.x + i * CS, p.z + j * CS) || []) if (n < max && !b.dead && !b.target && b.type !== 11 && Math.hypot(b.x - p.x, b.z - p.z) < r + Math.max(b.w, b.d) * .3 && b.base === 0) { wreck(b); n++; } return n; }
+export function restoreCities() { falling.length = 0; for (const b of B) if (b.dead) { b.dead = false; setDamage(b, 0); } }
+const fr = new THREE.Frustum(), pm = new THREE.Matrix4();
 export function updateCities(dt) {
-  for (let i = falling.length - 1; i >= 0; i--) {
-    const f = falling[i], b = f.b; f.t += dt; const k = clamp(f.t / f.d, 0, 1), s = 1 - k * k * .9;
-    b.h = b.base + (f.h0 - b.base) * s;
-    for (const [list, j] of b.parts) { const e = list[j], y = b.base + (e[1] - b.base) * s; list.mesh.setMatrixAt(j, M.compose(P.set(e[0], y - 1, e[2]), Z0, SC.set(e[3], Math.max(e[4] * s, .5), e[5]))); list.mesh.instanceMatrix.needsUpdate = true; }
-    if (Math.random() < dt * 14) G.fx.smoke(P.set(b.x + rand(-b.w, b.w), b.base + rand(4, 25), b.z + rand(-b.d, b.d)), SC.set(rand(-14, 14), rand(3, 14), rand(-14, 14)), rand(5, 9), 22, 85, .32, .29, .26, .75);
-    if (k >= 1) { for (const [list, j] of b.parts) { const e = list[j]; e[4] = Math.max(e[4] * .1, .5); e[1] = b.base + (e[1] - b.base) * .1; } falling.splice(i, 1); }
-  }
+  const c = G.camera; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); for (const g of groups) { const d = c.position.distanceTo(g.c.center) - g.c.radius; g.m.visible = d < (g.vil ? 8000 : 30000) && fr.intersectsSphere(g.c); }
+  for (let i = falling.length - 1; i >= 0; i--) { const f = falling[i], b = f.b; f.t += dt; setDamage(b, Math.min(1, f.t / (.5 + b.h / 45))); if (f.t < 2.6 && Math.random() < dt * 22) { const s = Math.max(b.w, b.d); G.fx?.smoke(V.set(b.x + rand(-.5, .5) * s, b.y + rand(.1, .5) * b.h, b.z + rand(-.5, .5) * s), { x: rand(-9, 9), y: rand(2, 9), z: rand(-9, 9) }, rand(6, 12), s * .25, s * rand(.6, 1), .55, .46, .36, .75, .7); } if (f.t > 3) falling.splice(i, 1); }
 }

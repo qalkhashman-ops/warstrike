@@ -1,0 +1,10 @@
+export default {
+  id: 'f35', name: 'F-35A LIGHTNING II', short: 'F-35', role: 'STEALTH STRIKE', price: 9000, rank: 2,
+  blurb: 'No tricks in a turn, but it sees everything around it and strikes before it is seen.',
+  bars: { SPEED: .74, AGILITY: .7, STEALTH: .95, PAYLOAD: .8 },
+  hp: 115, vmax: 525, vmil: 330, cruise: 255, ab: 10.8, idle: .6, gsafe: 9, gpeak: 10.6, clA: 420, aMax: .5, ki: .235, pitch: .98, roll: 3.3, yaw: .35, tvc: 0, tv: [0, 0],
+  rcs: .42, radar: 1.35, track: 1.4, das: true, ability: { id: 'das', name: 'DAS 360 CUEING', cd: 18 },
+  slots: [{ cls: 'ir', opts: ['aim9m', 'aim9x'] }, { cls: 'radar', opts: ['aim120c', 'aim120d'] }, { cls: 'ground', opts: ['gbu39', 'gbu31'] }, { cls: 'ground', opts: ['gbu32', 'agm158'] }],
+  gun: { name: 'GAU-22/A 25MM', cap: 180, rpm: 3300, per: 2, dmg: 12, speed: 1200, cool: 4.5, shake: .14, spread: .0035, size: 1.1 },
+  model: { file: 'f35', length: 15.7, forward: '-z', tint: [.86, .9, .96], gun: [-1.05, .75, -2.2], tips: [[5.4, -.02, 2.2]], lex: [[1.5, .4, -2.6]], burner: { r: .5, flat: 1 }, wing: { root: 1.8, tip: 5.3, y: .3, le: [-1.4, 1.9], te: [3.6, 3.4] } },
+};

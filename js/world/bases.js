@@ -1,12 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { G, rng } from '../core/state.js';
-import { SITES } from '../config.js';
 import { TEX } from '../core/textures.js';
 import { lit } from '../core/shadows.js';
-import { heightAt } from './terrain.js';
-import { beaconPoints } from './city.js';
-import { lightCone } from '../entities/effects.js';
 
 export const MAT = {};
 export function baseMaterials() {
@@ -39,34 +34,14 @@ const KITS = {
   sam: [k => truck(k, 'olive', 9, 3).cyl('steel', 1.3, 1.5, .6, 0, 2.5, 1), k => { k.box('olive', 3.4, .5, 5.2, 0, .1, 0); for (const x of [-1.2, 0, 1.2]) k.cyl('white', .28, .28, 5.4, x, .7, -.3, Math.PI / 2).cyl('steel', .02, .28, .9, x, .7, -3.4, -Math.PI / 2); }],
   radar: [k => { k.box('concrete', 9, 5, 9, 0, 2.5, 0).cyl('steel', 1.3, 2.4, 22, 0, 15, 0); for (let i = 0; i < 4; i++) k.box('steel', .35, 21, .35, Math.cos(i * 1.571 + .785) * 3, 15, Math.sin(i * 1.571 + .785) * 3); k.box('steel', 7, .6, 7, 0, 25.5, 0); }, k => { k.box('steel', 14, 4.6, .5, 0, 3, 0).box('olive', 13, 3.8, .3, 0, 3, -.4).box('steel', 1.2, 3, 2, 0, 1.4, .9); for (let i = -6; i <= 6; i++) k.box('steel', .12, 4.4, .7, i, 3, .4); }],
 };
+let shadowM, shadowG; const shadowTex = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 6, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(.55, '#aaa'); r.addColorStop(1, '#000'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
 /** Returns {root, turret}. Turret is the moving part: launcher rails, missile tube or radar dish. */
 export function unitModel(type) {
-  const e = KITS[type]; if (!e.k) { e.k = [new Kit(), new Kit()]; e[0](e.k[0]); e[1](e.k[1]); }
+  const e = KITS[type === 'sam2' ? 'sam' : type]; if (!e.k) { e.k = [new Kit(), new Kit()]; e[0](e.k[0]); e[1](e.k[1]); }
   const root = new THREE.Group(), body = e.k[0].build(), turret = e.k[1].build(); root.add(body, turret);
-  if (type === 'tel') turret.position.set(0, 2.4, 6.6); if (type === 'cruise') { turret.position.set(0, 3.4, 1.4); turret.rotation.x = .55; } if (type === 'sam') turret.position.set(0, 3, 1); if (type === 'radar') turret.position.set(0, 26, 0);
-  root.scale.setScalar(type === 'radar' ? 1.6 : 1.9); return { root, turret };
+  if (type === 'tel') turret.position.set(0, 2.4, 6.6); if (type === 'cruise') { turret.position.set(0, 3.4, 1.4); turret.rotation.x = .55; } if (type === 'sam' || type === 'sam2') turret.position.set(0, 3, 1); if (type === 'radar') turret.position.set(0, 26, 0);
+  root.scale.setScalar(type === 'radar' ? 1.4 : type === 'sam2' ? 1.8 : 1.45);
+  { // contact shadow, stretched away from the sun
+    shadowM ??= new THREE.MeshBasicMaterial({ color: 0x120d08, transparent: true, opacity: .62, depthWrite: false, alphaMap: shadowTex(), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); const k = new THREE.Mesh(shadowG ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowM), h = type === 'radar' ? 34 : 9; k.scale.set(9 + h * 1.6, 1, 15 + h); k.position.set(h * 1.1, .7, -h * .65); root.add(k); } return { root, turret };
 }
-const spinners = [];
-export function buildBases() {
-  baseMaterials(); const beacons = [], lampG = new THREE.SphereGeometry(1.1, 8, 6);
-  for (const s of SITES) {
-    if (s.type === 'base') {
-      const k = new Kit(), r = rng(s.x | 0), at = (x, z) => [x + s.x, z + s.z];
-      for (let i = 0; i < 7; i++) { // barrel hangars facing the apron
-        const x = -520 + i * 172, g = new THREE.CylinderGeometry(42, 42, 74, 28, 1, false, Math.PI / 2, Math.PI); g.rotateX(Math.PI / 2);
-        k.put('steel', g, x, 0, 560).box('concrete', 92, 4, 80, x, 0, 560).box('rubber', 58, 24, 1, x, 13, 522.4).box('white', 64, 1.6, 2, x, 26, 522).box('concrete', 5, 28, 3, x - 32, 13, 522).box('concrete', 5, 28, 3, x + 32, 13, 522);
-      }
-      k.box('concrete', 40, 14, 40, -760, 7, 420).cyl('concrete', 8, 10, 52, -760, 34, 420).cyl('glass', 17, 12, 10, -760, 64, 420).cyl('steel', 18, 17.5, 2, -760, 70, 420).cyl('steel', .5, .7, 26, -760, 84, 420); // control tower
-      k.cyl('concrete', 12, 14, 24, 820, 12, 470); const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(21, 3), MAT.dome); dome.position.set(s.x + 820, s.h + 40, s.z + 470); dome.castShadow = true; G.scene.add(dome);
-      for (let i = 0; i < 8; i++) { const x = 760 + (i % 4) * 44, z = 640 + (i / 4 | 0) * 48; k.cyl('white', 15, 15, 16, x, 8, z).cyl('steel', 4, 15.4, 3, x, 17, z); }
-      for (let i = 0; i < 16; i++) k.box(r() < .5 ? 'concrete' : 'olive', 22 + r() * 24, 7 + r() * 10, 16 + r() * 22, -1000 + i * 118 + r() * 30, 5, 760 + r() * 160);
-      for (let i = 0; i < 9; i++) { const x = -640 + i * 160; k.cyl('steel', .5, .8, 34, x, 17, 600 - 260 + (i % 2) * 6); const l = new THREE.Mesh(lampG, MAT.lamp); const [wx, wz] = at(x, 340 + (i % 2) * 6); l.position.set(wx, s.h + 35, wz); G.scene.add(l); if (i % 3 === 0) { const c = lightCone(60, 2, 46, [1, .75, .45], { power: .22 }); c.position.copy(l.position); c.rotation.x = Math.PI; G.scene.add(c); } }
-      const g = k.build(); g.position.set(s.x, s.h, s.z); G.scene.add(g);
-      beacons.push(s.x - 760, s.h + 98, s.z + 420, 0, s.x + 820, s.h + 63, s.z + 470, .5);
-      search(s.x - 1100, s.h + 4, s.z + 620, .3); search(s.x + 1080, s.h + 4, s.z - 260, 2);
-    } else if (s.type === 'city') { const n = 4; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + .8; search(s.x + Math.cos(a) * s.r * .86, s.h + 6, s.z + Math.sin(a) * s.r * .86, i * 1.7); } }
-  }
-  G.scene.add(beaconPoints(beacons));
-}
-function search(x, y, z, ph) { const c = lightCone(1500, 4, 95, [.62, .78, 1], { power: .34 }); c.position.set(x, y, z); c.rotation.order = 'YXZ'; G.scene.add(c); spinners.push({ c, ph }); }
-export function updateBases() { for (const { c, ph } of spinners) { c.rotation.y = Math.sin(G.time * .13 + ph) * 2.4 + ph; c.rotation.x = .42 + Math.sin(G.time * .21 + ph * 2) * .22; } }
+export { baseMaterials as buildBases };

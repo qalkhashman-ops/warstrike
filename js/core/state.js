@@ -5,8 +5,8 @@ export const G = {
   time: 0, dt: 0, mode: 'menu', player: null,
   aircraft: [], ground: [], missiles: [],
   shake: 0, blurKick: 0,
-  score: 0, kills: 0, city: 100, enemy: 100,
-  feed: [], input: null, audio: null, fx: null, weapons: null, terrain: null, cityWorld: null,
+  score: 0, kills: 0, mission: null, W: null,
+  feed: [], input: null, audio: null, fx: null, weapons: null, terrain: null,
 };
 export const U = { time: { value: 0 } };   // uniforms shared by every custom shader
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;

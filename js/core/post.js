@@ -22,6 +22,7 @@ class ScenePass extends Pass {
       fragmentShader: /* glsl */`
       varying vec2 vUv; uniform sampler2D tC; uniform highp sampler2D tD; uniform mat4 iP, cW, pVP; uniform float uMB, uRad, uMask, uFocus, uDof, uNear, uAsp, uT; uniform vec4 uHA[2], uHR;
       vec3 vpos(vec2 uv){ vec4 p = iP * vec4(vec3(uv, texture2D(tD, uv).x) * 2. - 1., 1.); return p.xyz / p.w; }
+      vec3 safe(vec3 c){ return vec3(c.r > 0. ? min(c.r, 48.) : 0., c.g > 0. ? min(c.g, 48.) : 0., c.b > 0. ? min(c.b, 48.) : 0.); } // one bad pixel must never spread through the bloom
       float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       // Hot exhaust bends light: wobble the image inside a capsule running aft from each nozzle.
       vec2 shimmer(vec2 uv, float d){ vec2 o = vec2(0.); if (uHR.x < .01 || d < uHR.w) return o;
@@ -38,7 +39,7 @@ class ScenePass extends Pass {
         float far = clamp((d - uFocus) / (uFocus * 3. + 1.), 0., 1.) * uDof;
         float near = clamp((uFocus - d) / (uFocus + 1.), 0., 1.) * uNear;
         float coc = max(far, near) * .006;
-        if (coc < .0003 && dot(vel, vel) < 2e-7) { gl_FragColor = vec4(base.rgb, 1.); return; }
+        if (coc < .0003 && dot(vel, vel) < 2e-7) { gl_FragColor = vec4(safe(base.rgb), 1.); return; }
         float j = ign(gl_FragCoord.xy); vec3 s = base.rgb; float w = 1.;
         for (int i = 0; i < N; i++) {
           float t = (float(i) + j) / float(N), a = float(i) * 2.39996 + j * 6.283;
@@ -46,7 +47,7 @@ class ScenePass extends Pass {
           float sd = -vpos(o).z, k = (sd > uMask || d < uMask) ? 1. : 0.; // never smear the player's own jet
           s += min(texture2D(tC, o).rgb, vec3(12.)) * k; w += k;
         }
-        gl_FragColor = vec4(s / w, 1.);
+        gl_FragColor = vec4(safe(s / w), 1.);
       }`,
     }));
   }
@@ -73,10 +74,10 @@ class FinalPass extends Pass {
         { // compact FXAA-style edge smoothing
           float nw = lu(vUv - uPx * .5), se = lu(vUv + uPx * .5), ne = lu(vUv + vec2(.5, -.5) * uPx), sw = lu(vUv + vec2(-.5, .5) * uPx), hi = max(max(nw, se), max(ne, sw)), lo = min(min(nw, se), min(ne, sw));
           if (hi - lo > max(.02, hi * .1)) { vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se)); d = clamp(d / (min(abs(d.x), abs(d.y)) + .02), -4., 4.) * uPx; c = (texture2D(t, vUv - d * .17).rgb + texture2D(t, vUv + d * .17).rgb) * .3 + (texture2D(t, vUv - d * .5).rgb + texture2D(t, vUv + d * .5).rgb) * .2; } }
-        c = toneMapping(c); float l = dot(c, vec3(.2126,.7152,.0722));
-        c = mix(vec3(l), c, 1.02 - uG * .8); // grade: steel-blue shadows, warm highlights, a little contrast
-        c = mix(c * vec3(.9, .98, 1.1), c * vec3(1.04, 1., .95), smoothstep(.04, .6, l)); c = mix(c, c * c * (3. - 2. * c), .3);
-        c *= 1. - r * (.75 + uG * 2.4); c = mix(c, vec3(.55,.03,.02), uHurt * smoothstep(.06, .5, r) * .8);
+        c = toneMapping(c * .74); float l = dot(c, vec3(.2126,.7152,.0722));
+        c = mix(vec3(l), c, .90 - uG * .85); // film grade: slightly desaturated, cool shadows, warm highlights
+        c = mix(c * vec3(.95, .99, 1.05), c * vec3(1.02, 1., .965), smoothstep(.04, .6, l)); c = mix(c, c * c * (3. - 2. * c), .16);
+        c *= 1. - r * .42; c *= mix(1., smoothstep(.62, .16, sqrt(r) + uG * .34), min(uG * 1.7, 1.)); // greyout closes in from the edges c = mix(c, vec3(.55,.03,.02), uHurt * smoothstep(.06, .5, r) * .8);
         c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1./2.4)) - .055, step(.0031308, c));
         c += (fract(sin(dot(vUv + fract(uT), vec2(12.9898,78.233))) * 43758.5453) - .5) * .014;
         gl_FragColor = vec4(c, 1.); }`,
@@ -90,7 +91,7 @@ export class Post {
     this.c = new EffectComposer(G.renderer, rt); this.maxDpr = Math.min(devicePixelRatio || 1, q.dpr); this.scale = 1;
     this.scene = new ScenePass(q); this.c.addPass(this.scene);
     // The scene is linear HDR. Sunlit surfaces stay under about 1.5 and flames, flares, tracers and plumes are 3 to 14, so only those bloom.
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .34, .5, 1.9); this.c.addPass(this.bloom);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .30, .45, 2.6); this.c.addPass(this.bloom);
     this.final = new FinalPass(); this.c.addPass(this.final);
     this.hist = 0; this.n = 0; this.wait = 2; this.good = 0; this.cap = 1; this.capT = 0; this.tried = false; this.hz = G.hz || 60; this.resize();
   }
