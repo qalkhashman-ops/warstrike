@@ -51,10 +51,10 @@ async function boot() {
 function resize() { post.resize(); hud.resize(); radar.resize(); }
 let drawn = 0;
 function trace() {
-  const r = G.renderer, gl = r.getContext(), old = r.renderBufferDirect, px = new Uint8Array(4), f = new Float32Array(4); let n = 0;
-  const sync = () => { gl.finish(); const e = gl.getError(); const t = performance.now(); while (performance.now() - t < 40); return e; };
-  r.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) { const id = ++n; console.info('OBJ', id, obj.name || obj.type, mat.type, mat.name || '', 'verts', geo.attributes.position?.count, 'inst', obj.count ?? geo.instanceCount ?? '', obj.renderOrder); sync(); old.call(this, cam, sc, geo, mat, obj, grp); console.info('DONE', id, sync()); };
-  G.untrace = () => { r.renderBufferDirect = old; };
+  const h = new URLSearchParams(location.search).get('hide') || 'none', r = G.renderer, old = r.renderBufferDirect; console.info('HIDE', h);
+  const kinds = { terrain: v => v === 1089, fx: (v, n) => [224, 24].includes(v) || (v === 4 && n !== 344), smoke: (v, n) => v === 4 && n === 1800, clouds: (v, n) => v === 4 && n === 344, units: v => v === 841 || v === 493 || v === 106, all: v => v !== 3, sky: v => v === 1617 };
+  const test = kinds[h]; if (test) r.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) { const v = geo.attributes.position?.count, n = geo.instanceCount !== undefined && geo.instanceCount !== Infinity ? geo.instanceCount : obj.count; if (!test(v, n)) old.call(this, cam, sc, geo, mat, obj, grp); };
+  if (h === 'post') post.render = () => { r.setRenderTarget(null); r.clear(); r.render(G.scene, G.camera); };
 }
 function setMode(m) { G.mode = m; if (G.debug) console.info('MODE', m); document.body.dataset.mode = m; }
 function clearField() { G.mission = null; player.remove(); clearJets(); clearGround(); G.weapons.clear(); G.fx.clear(); }
@@ -98,7 +98,7 @@ export function frame(dt) {
   let dof = .10, focus = 14000, mask = 60; const p = player.p, playing = G.mode !== 'menu' && p;
   if (playing) player.cam(dt); else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
   G.camera.updateMatrixWorld(); updateShadows(); updateTerrain(); updateClouds(); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
-  if (G.debug && drawn < 3) { console.info('DRAW', ++drawn); if (drawn === 1) trace(); } else if (drawn === 3) { drawn = 4; G.untrace?.(); }
+  if (G.debug && drawn < 3) { console.info('DRAW', ++drawn); if (drawn === 1) trace(); } 
   G.renderer.info.reset(); post.render({ mb: playing ? .30 + blur * .25 + kick * .7 : .25, radial: playing && p.alive ? blur * .014 + smooth(1.05, 1.8, p.mach) * .012 + kick * .05 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
   if (G.mode === 'play' && p?.alive) { hud.draw(player); radar.draw(p, player); } else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
 }

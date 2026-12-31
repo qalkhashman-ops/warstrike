@@ -31,11 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { api: 35, gpu: swiftshader_indirect }
-          - { api: 35, gpu: swangle_indirect }
-          - { api: 35, gpu: swiftshader }
-          - { api: 34, gpu: swangle_indirect }
+        hide: [none, terrain, fx, clouds, units, sky, all, post]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -45,17 +41,17 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_6
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
-          script: bash android/smoke-test.sh
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: HIDE=${{ matrix.hide }} bash android/probe.sh
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'emulator-test-${{ matrix.api }}-${{ matrix.gpu }}', path: shots }
+        with: { name: 'emulator-test-${{ matrix.hide }}', path: shots }
   # Keep the latest APK on its own branch, so a phone can download it with one tap. One commit only, so the repo does not grow.
   publish:
     needs: [build, test]

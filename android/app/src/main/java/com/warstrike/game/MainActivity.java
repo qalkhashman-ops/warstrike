@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 28) getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         fastestScreenMode();
         // adb shell am start -n com.warstrike.game/.MainActivity --ez debug true   writes frame rate and state to the log
-        open(START + "?hz=" + hz + (getIntent().getBooleanExtra("debug", false) ? "&debug=1" : ""));
+        open(START + "?hz=" + hz + (getIntent().getBooleanExtra("debug", false) ? "&debug=1&hide=" + getIntent().getStringExtra("hide") : ""));
     }
 
     /** Ask for the highest refresh rate at the current resolution (90, 120, 144 Hz...). The system may still say no, for example in battery saver. */
