@@ -116,10 +116,10 @@ export class Post {
     this.key = 'wsRes_' + G.qName; try { const s = +localStorage.getItem(this.key); if (s >= .5 && s <= 1) this.scale = s; } catch { /* no storage: start sharp */ } this.resize();
   }
   resize() {
-    const w = innerWidth, h = innerHeight, d = this.maxDpr * this.scale;
-    G.renderer.setPixelRatio(d); G.renderer.setSize(w, h); this.c.setPixelRatio(d); this.c.setSize(w, h);
-    G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
+    const w = innerWidth, h = innerHeight; G.renderer.setPixelRatio(this.maxDpr); G.renderer.setSize(w, h); this.inner(); G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
   }
+  /** Size of the picture before it is scaled to the screen. The canvas itself never changes: resizing that wipes it, and one frame came out black. */
+  inner() { this.c._pixelRatio = this.maxDpr * this.scale; this.c.setSize(innerWidth, innerHeight); this.stale = false; }
   /**
    * Trades internal resolution for frame rate, once per 40 frames, and only where that really buys frames.
    * If two steps down change nothing, the screen, Android or the processor sets the pace: the picture goes back to where it was and that rate becomes the goal.
@@ -144,10 +144,10 @@ export class Post {
     } else if (!slow) { this.tried = this.tried && this.good < 2; if (++this.good >= 4 && old < this.cap - .02) { s = Math.min(this.cap, old * 1.1); this.good = 0; this.tried = true; } }
     if (Math.abs(s - old) > .015) this.set(s);
   }
-  set(s) { this.scale = s; this.resize(); this.wait = .4; if (!this.probe && !this.up) try { localStorage.setItem(this.key, s.toFixed(2)); } catch { /* fine without */ } }
+  set(s) { this.scale = s; this.stale = true; this.wait = .4; if (!this.probe && !this.up) try { localStorage.setItem(this.key, s.toFixed(2)); } catch { /* fine without */ } }
   render(p) {
-    const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
-    this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g; this.final.u.uSharp.value = clamp(1.5 - G.renderer.getPixelRatio() / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1; this.c.render();
+    if (this.stale) this.inner(); const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
+    this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g; this.final.u.uSharp.value = clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1; this.c.render();
   }
   cut() { this.scene.first = true; cutClouds(); }
 }

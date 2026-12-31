@@ -39,7 +39,7 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 **F-35B hover:** slow below 800 km/h and press SPEC. Swipe up or down to move forward or back, sideways to turn; the throttle climbs above its middle and sinks below it. Land to repair. SPEC again returns to normal flight.
 
-**Pace:** jets fly and turn much faster than real ones so that the large map feels right (`PACE` in `js/config.js`). A full-circle turn takes about seven seconds. Pulling hard for several seconds slowly blurs the view and drains it to black and white; it clears when you ease off and does no damage.
+**Pace:** jets fly and turn much faster than real ones so that the large map feels right (`PACE` in `js/config.js`). A full-circle turn takes about four seconds. Pulling hard for several seconds slowly blurs the view and drains it to black and white; it clears when you ease off and does no damage.
 
 **Energy:** speed is what you fight with. A hard turn or a climb spends it, thrust and a dive buy it back. Holding a full pull until the jet is slow stalls it: lift goes, a wing drops and the nose falls until there is speed again. Ease off to recover.
 
