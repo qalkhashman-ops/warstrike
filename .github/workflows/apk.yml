@@ -61,7 +61,8 @@ jobs:
         with: { path: /tmp/dl }
       - run: |
           mkdir /tmp/new; git fetch -q origin apk && git show FETCH_HEAD:WARSTRIKE.apk > /tmp/new/WARSTRIKE.apk || rm -f /tmp/new/WARSTRIKE.apk
-          [ "${{ needs.test.result }}" = success ] && cp /tmp/dl/WARSTRIKE-apk/WARSTRIKE.apk /tmp/new/   # a build that fails its test never replaces a good one
+          # A build that fails its test never replaces a good one. It is kept under another name.
+          if [ "${{ needs.test.result }}" = success ]; then cp /tmp/dl/WARSTRIKE-apk/WARSTRIKE.apk /tmp/new/; else cp /tmp/dl/WARSTRIKE-apk/WARSTRIKE.apk /tmp/new/WARSTRIKE-failed-test.apk; fi
           cp -r /tmp/dl/emulator-test /tmp/new/emulator-test || true
           git checkout -q --orphan apk && git rm -rfq . && git clean -fdxq && cp -r /tmp/new/. .
           git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
