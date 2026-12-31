@@ -1,4 +1,4 @@
-# Terrain for WARSTRIKE: tectonic uplift + river incision (stream power law, solved implicitly) + droplet erosion + dunes.
+# Terrain for WARSTRIKE: tectonic uplift + river incision (stream power law, solved implicitly) + droplet erosion.
 import numpy as np, numba as nb, cv2, time, sys
 from scipy import ndimage as ndi
 SIZE=61440.0

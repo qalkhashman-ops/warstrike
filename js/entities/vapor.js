@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, U, clamp, damp, rand } from '../core/state.js';
 import { MACH } from '../config.js';
-import { SKY_GLSL, CLOUD_SHADOW } from '../core/sky.js';
+import { SKY_GLSL, SKYU } from '../core/sky.js';
 import { TEX } from '../core/textures.js';
 
 /* What air does around a hard-turning jet:
@@ -21,7 +21,7 @@ const FS = SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT, uK, uSee
     #endif
     float a = smoothstep(.72 - uK * .52, 1.12 - uK * .3, shape * (.38 + n * 1.15)) * uK; vec3 d = normalize(vO); float rim = abs(dot(d, normalize(vN))); a *= mix(.35, 1., smoothstep(0., .5, rim)) * ALPHA; if (a < .004) discard;
     float l = clamp(dot(normalize(vN), WS_SUN) * .5 + .5, 0., 1.), fs = pow(max(dot(d, WS_SUN), 0.), 4.);
-    vec3 c = WS_AMB * 1.5 + .05 + WS_SUNC * .31831 * l * (.25 + n * .8) * .85 + WS_SUNC * .09 * fs; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, .92)); }`;
+    vec3 c = WS_AMB * 1.5 + .05 + (WS_SUNC * WS_HERE) * .31831 * l * (.25 + n * .8) * .85 + (WS_SUNC * WS_HERE) * .09 * fs; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, .92)); }`;
 const cache = {};
 function wingSheet(w) { // cambered shell over both wings plus the body between them
   const key = JSON.stringify(w); if (cache[key]) return cache[key]; const NX = 22, NZ = 16, P = [], A = [], I = [], span = w.tip * .97;
@@ -33,7 +33,7 @@ function wingSheet(w) { // cambered shell over both wings plus the body between 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aW', new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I); g.computeVertexNormals(); return cache[key] = g;
 }
 function coneGeo(r) { const g = new THREE.CylinderGeometry(r * 1.7, r * .55, r * 1.25, 48, 10, true); g.rotateX(Math.PI / 2); const p = g.attributes.position, u = g.attributes.uv, A = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) A.set([u.getY(i), 0, .3], i * 3); g.setAttribute('aW', new THREE.BufferAttribute(A, 3)); return g; }
-const mat = (def, seed, lift) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { tCl: CLOUD_SHADOW, t: { value: TEX.noise }, uT: U.time, uK: { value: 0 }, uSeed: { value: seed }, uLift: { value: lift } }, vertexShader: VS, fragmentShader: FS, defines: def });
+const mat = (def, seed, lift) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { ...SKYU, t: { value: TEX.noise }, uT: U.time, uK: { value: 0 }, uSeed: { value: seed }, uLift: { value: lift } }, vertexShader: VS, fragmentShader: FS, defines: def });
 
 const P = new THREE.Vector3(), D = new THREE.Vector3(), W = new THREE.Vector3();
 export class Vapor {
@@ -43,12 +43,12 @@ export class Vapor {
     const cg = cache['c' + w.tip] ??= coneGeo(w.tip * .52); this.cone = new THREE.Mesh(cg, mat({ ALPHA: '.42', CONE: 1 }, .6, 0)); this.cone.position.z = w.le[0] + 2.4; this.cone.renderOrder = 6; this.cone.visible = false; m.near.add(this.cone);
   }
   update(dt, near) {
-    const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.speed / 170, 0, 1.2), humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * (p.spec.noAB ? .5 : 1), abil = p.special?.t > 0 ? .55 : 0;
+    const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.ias / 170, 0, 1.2), humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * (p.spec.noAB ? .5 : 1), abil = p.special?.t > 0 ? .55 : 0;
     // Lift on the wing sets how much cloud there is. High alpha at low speed also counts, which is what makes a Cobra smoke.
-    const load = clamp((g - 4.2) / 5, 0, 1) * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.speed - 60) / 90, 0, 1); const want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
+    const load = clamp((g - 4.2) / 5, 0, 1) * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.ias - 60) / 90, 0, 1); const want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
     this.k += (want - this.k) * damp(want > this.k ? 9 : 5, dt); const mach = p.speed / MACH, tr = p.alive ? Math.exp(-(((mach - 1.0) / .055) ** 2)) * humid : 0; this.c += (tr - this.c) * damp(5, dt);
     this.sheets.forEach((s, i) => { s.visible = this.k > .03; s.material.uniforms.uK.value = clamp(this.k * 1.1 - i * .1, 0, 1); }); this.cone.visible = this.c > .04; this.cone.material.uniforms.uK.value = this.c * .85;
-    const rope = p.alive && near < 6000 ? clamp((g - 3.2) / 3.4 + abil, 0, 1) * humid * clamp((p.speed - 80) / 80, 0, 1) : 0;
+    const rope = p.alive && near < 6000 ? clamp((g - 3.2) / 3.4 + abil, 0, 1) * humid * clamp((p.ias - 80) / 80, 0, 1) : 0;
     const run = (arr, pts, style, on, sc) => arr.forEach((t, i) => { if (on > .06) { P.copy(pts[i]).applyQuaternion(p.quat).add(p.pos); if (!t) arr[i] = T.open(style, P, sc); else T.move(t, P, on); } else if (t) { T.close(t); arr[i] = null; } });
     run(this.tr, m.tips, 'vortex', rope, 1); if (m.lex.length && near < 2500) run(this.lx, m.lex, 'strake', clamp((this.k - .25) * 1.5, 0, 1), 1); else if (this.lx[0]) this.lx.forEach((t, i) => { T.close(t); this.lx[i] = null; });
     // Shreds torn off the trailing edge, so the sheet dissolves into the wake instead of ending at an edge.

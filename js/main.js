@@ -10,7 +10,10 @@ import { Audio } from './core/audio.js';
 import { loadWorld } from './world/data.js';
 import { buildTerrain, updateTerrain } from './world/terrain.js';
 import { buildCities, updateCities } from './world/city.js';
-import { shadowMap, buildClouds, updateClouds } from './world/clouds.js';
+import { buildTrees, updateTrees } from './world/trees.js';
+import { setWeather, updateWeather } from './world/weather.js';
+import { buildStorm, updateStorm, lightning } from './entities/storm.js';
+import { buildClouds } from './world/clouds.js';
 import { buildBases } from './world/bases.js';
 import { Effects } from './entities/effects.js';
 import { Trails } from './entities/trails.js';
@@ -39,8 +42,8 @@ async function boot() {
     G.scene = new THREE.Scene(); G.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, near, 120000); G.camera.position.set(-15200, 900, 9800); installHaze(); buildShadows(q);
   });
   await step('LOADING THE THEATER', .1, () => loadWorld(q, k => bar(.1 + k * .4))); await step('LOADING AIRCRAFT', .5, () => loadAircraft(q, k => bar(.5 + k * .15))); await step('MAKING MATERIALS', .66, buildTextures);
-  await step('SCATTERING SUNLIGHT', .72, async () => { shadowMap(); await buildSky(); }); await step('RAISING MOUNTAINS', .78, () => buildTerrain(q)); await step('BUILDING CITIES', .82, () => { buildCities(q); buildClouds(); });
-  await step('ARMING', .88, () => { buildBases(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); });
+  await step('SCATTERING SUNLIGHT', .72, buildSky); await step('RAISING MOUNTAINS', .78, () => { buildTerrain(q); setWeather('clear', 4); }); await step('PLANTING FORESTS', .80, () => buildTrees(q)); await step('BUILDING CITIES', .82, () => buildCities(q)); await step('GATHERING CLOUDS', .85, () => buildClouds(q));
+  await step('ARMING', .88, () => { buildBases(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); buildStorm(q); });
   await step('CHECKING SYSTEMS', .92, () => {
     G.input = new Input(); G.audio = new Audio(); post = new Post(q); player = new Player(); radar = new Radar(); hud = new Hud(); menu = new Menu(deploy, n => { store.set('wsQuality', n); const u = new URL(location.href); u.searchParams.delete('q'); u.hash = ''; location.replace(u); }); toMenu();
     G.renderer.compile(G.scene, G.camera); addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') pause(true); });
@@ -70,7 +73,7 @@ function debrief(title, win) {
 
 /** Advances the simulation. Exposed for automated tests. */
 export function sim(dt, a) {
-  G.dt = dt; G.time += dt; U.time.value = G.time; if (G.mode === 'play') { player.update(dt, a); if (player.p?.alive) G.audio.engine(player.p); }
+  G.dt = dt; G.time += dt; U.time.value = G.time; if (G.mode === 'play') { player.update(dt, a); if (player.p?.alive) G.audio.engine(player.p, player.view); }
   if (G.mission) { updateAI(dt); for (const g of G.ground) g.update(dt); if (G.mode === 'play') G.mission.update(dt); } for (let i = G.ground.length - 1; i >= 0; i--) if (!G.ground[i].alive && !G.ground[i].keep && G.ground[i].type !== 'building') G.ground.splice(i, 1);
   G.weapons.update(dt); updateCities(dt); G.fx.update(dt); G.trails.update(); G.hurt = Math.max(0, (G.hurt || 0) - dt * .9);
   if (G.mode === 'play') { const m = G.mission; if (downT > 0 && (downT -= dt) <= 0) return debrief(m?.over ? 'MISSION COMPLETE' : 'AIRCRAFT LOST', !!m?.over); if (m && m.over !== null && !(downT > 0) && (m.overT -= dt) <= 0) debrief(m.over ? 'MISSION COMPLETE' : 'MISSION FAILED', m.over); }
@@ -89,11 +92,11 @@ function fps(real) {
 }
 let blur = 0;
 export function frame(dt) {
-  let dof = .10, focus = 14000, mask = 60; const p = player.p, playing = G.mode !== 'menu' && p;
+  let dof = 0, focus = 14000, mask = 60; const p = player.p, playing = G.mode !== 'menu' && p;
   if (playing) player.cam(dt); else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
-  G.camera.updateMatrixWorld(); updateShadows(); updateTerrain(); updateClouds(); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
+  G.camera.updateMatrixWorld(); updateWeather(dt); updateStorm(dt); updateShadows(); updateTerrain(); updateTrees(); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
   if (G.debug && drawn < 3) console.info('DRAW', ++drawn);
-  G.renderer.info.reset(); post.render({ mb: playing ? .30 + blur * .25 + kick * .7 : .25, radial: playing && p.alive ? blur * .014 + smooth(1.05, 1.8, p.mach) * .012 + kick * .05 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
+  G.renderer.info.reset(); post.render({ mb: playing ? .10 + blur * .06 + kick * .5 : .2, radial: playing && p.alive ? blur * .006 + kick * .04 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
   if (G.mode === 'play' && p?.alive) { hud.draw(player); radar.draw(p, player); } else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
 }
 /** Android back button. Returns false when there is nothing left to close, and the app may exit. */
@@ -101,5 +104,5 @@ function back() {
   if (!$('creditbox').hidden) { $('creditbox').hidden = true; return true; }
   if (G.mode === 'play') { pause(true); return true; } if (G.mode === 'pause' || G.mode === 'down') { settle(false); toMenu(); return true; } return false;
 }
-window.WARSTRIKE = { G, sim, frame, back, Career };
+window.WARSTRIKE = { G, sim, frame, back, Career, setWeather, lightning };
 boot().catch(e => { console.error(e); $('loadt').textContent = /webgl/i.test(e.message) ? 'THIS BROWSER HAS WEBGL TURNED OFF OR UNSUPPORTED' : 'START-UP FAILED: ' + e.message; });

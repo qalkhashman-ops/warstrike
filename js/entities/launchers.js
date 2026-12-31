@@ -26,14 +26,14 @@ class Strategic {
 }
 /** Flies nap-of-the-earth: looks ahead, climbs early over ridges and slides between towers. */
 class Cruise extends Strategic {
-  constructor(owner, aim) { super('cruise', owner, aim); this.label = 'CRUISE MSL'; this.hp = 40; this.maxHp = 40; this.radius = 7; this.pos = owner.pos.clone(); this.pos.y += 14; this.cruise = owner.speed || 240; this.speed = 120; this.head = Math.atan2(aim.x - this.pos.x, aim.z - this.pos.z); this.vel.set(Math.sin(this.head) * 120, 70, Math.cos(this.head) * 120); this.dodge = 0; }
+  constructor(owner, aim) { super('cruise', owner, aim); this.label = 'CRUISE MSL'; this.hp = 40; this.maxHp = 40; this.radius = 7; this.pos = owner.pos.clone(); this.pos.y += 14; this.cruise = (owner.speed || 240) * 1.35; this.speed = 120; this.head = Math.atan2(aim.x - this.pos.x, aim.z - this.pos.z); this.vel.set(Math.sin(this.head) * 120, 70, Math.cos(this.head) * 120); this.dodge = 0; }
   update(dt) {
-    this.t += dt; const dx = this.aim.x - this.pos.x, dz = this.aim.z - this.pos.z, d = Math.hypot(dx, dz), sp = this.speed = Math.min(this.cruise, 120 + this.t * 40); let want = Math.atan2(dx, dz), climb = 0;
+    this.t += dt; const dx = this.aim.x - this.pos.x, dz = this.aim.z - this.pos.z, d = Math.hypot(dx, dz), sp = this.speed = Math.min(this.cruise, 120 + this.t * 60); let want = Math.atan2(dx, dz), climb = 0;
     if (d > 700) { // probe three headings for the lowest path
       let best = 1e9, pick = 0; if ((this.look = (this.look || 0) - dt) > 0) want += this.dodge; else { this.look = .4; for (const o of this.t > 30 ? [0, -.35, .35, -.7, .7] : [0]) { let top = 0; for (let k = 1; k <= 4; k++) { const x = this.pos.x + Math.sin(want + o) * k * 420, z = this.pos.z + Math.cos(want + o) * k * 420; top = Math.max(top, surfaceAt(x, z)); } const cost = top + Math.abs(o) * 90 + Math.abs(o - this.dodge) * 60; if (cost < best) { best = cost; pick = o; } } this.dodge = pick; want += pick; }
     }
     let da = want - this.head; da = Math.atan2(Math.sin(da), Math.cos(da)); this.head += clamp(da, -.5 * dt, .5 * dt);
-    let top = 0; for (let k = 0; k <= 5; k++) { const x = this.pos.x + Math.sin(this.head) * k * 130, z = this.pos.z + Math.cos(this.head) * k * 130; top = Math.max(top, surfaceAt(x, z), d < 700 ? 0 : roofAt(x, z, 14)); }
+    let top = 0; for (let k = 0; k <= 5; k++) { const x = this.pos.x + Math.sin(this.head) * k * 175, z = this.pos.z + Math.cos(this.head) * k * 130; top = Math.max(top, surfaceAt(x, z), d < 700 ? 0 : roofAt(x, z, 14)); }
     const alt = d < 520 ? this.aim.y + d * .12 : top + 42; climb = clamp((alt - this.pos.y) * 1.6, -90, 150); const vy = this.vel.y + (climb - this.vel.y) * damp(3, dt);
     this.vel.set(Math.sin(this.head) * sp, vy, Math.cos(this.head) * sp); this.pos.addScaledVector(this.vel, dt); this.mesh.position.copy(this.pos); this.mesh.quaternion.setFromUnitVectors(F, D.copy(this.vel).normalize());
     this.trail ??= G.trails.open('cruise', this.pos); G.trails.move(this.trail, this.pos, this.t < 5 ? 1 : .7); if (this.t < 3 && !this.quiet) this.puff(9, 5, 2, 15, .6); if (G.camera.position.distanceTo(this.pos) < 6000) G.fx.fire(V.copy(this.pos).addScaledVector(D, -5), W.copy(this.vel).multiplyScalar(.95), .07, 1.5, .7, 12, 6, 2.2, .8);
@@ -54,7 +54,7 @@ class Ballistic extends Strategic {
     this.vel.copy(this.pos); this.at(this.u, this.pos); this.vel.subVectors(this.pos, this.vel).divideScalar(Math.max(dt, 1e-4)); const sp = this.vel.length();
     if (sp > .5) { D.copy(this.vel).divideScalar(sp); this.mesh.quaternion.setFromUnitVectors(F, D); this.cone.quaternion.setFromUnitVectors(W.set(0, 1, 0), D.negate()); } /* D now points out of the nozzle */ this.mesh.position.copy(this.pos); this.cone.position.copy(this.pos);
     const burn = k < .42; this.cone.visible = burn; if (burn) { const early = this.t < 6; this.trail ??= G.trails.open('boost', this.pos); V.copy(this.pos).addScaledVector(D, 14); G.trails.move(this.trail, V, 1); this.puff(early ? 12 : 34, early ? 14 : 8, early ? 11 : 7, early ? 46 : 26, early ? .8 : .5); for (let i = 0; i < 2; i++) G.fx.fire(this.pos, V.set(rand(-6, 6), -60, rand(-6, 6)), .3, 9, 3, 12, 6.5, 2.6, 1); }
-    if (this.t < 3.6) { const g = this.c[0]; for (let i = 0; i < 5; i++) { const a = rand(6.283), s = rand(18, 75); G.fx.smoke(V.set(g.x, g.y - 20, g.z), W.set(Math.cos(a) * s, rand(1, 9), Math.sin(a) * s), rand(8, 14), 12, rand(42, 74), .62, .57, .52, .85, .9); } if (this.t < 1.6) G.fx.flash(g, 9e5, .3); }
+    if (this.t < 3.6) { const g = this.c[0]; for (let i = 0; i < 5; i++) { const a = rand(6.283), s = rand(18, 75); G.fx.smoke(V.set(g.x, g.y - 20, g.z), W.set(Math.cos(a) * s, rand(1, 9), Math.sin(a) * s), rand(8, 14), 12, rand(42, 74), .68, .67, .66, .85, .9); } if (this.t < 1.6) G.fx.flash(g, 9e5, .3); }
     if (!burn && this.trail?.on) G.trails.close(this.trail); if (k > .8) { this.re ??= G.trails.open('missile', this.pos); G.trails.move(this.re, this.pos, .7); }
   }
 }
@@ -86,7 +86,7 @@ export class Unit {
     const net = G.ground.some(g => g.type === 'radar' && g.team === this.team && g.alive), far = this.type === 'sam2', range = (far ? 17000 : 9500) * (net ? 1 : .6);
     if (!this.target?.alive || (this.scan = (this.scan || 0) - dt) < 0) { this.scan = 1; let b = 1e9; this.target = null; for (const a of G.aircraft) if (a.alive && !a.dying && a.team !== this.team) { const d = a.pos.distanceTo(this.pos); if (d < range * Math.min(1.1, signature(a, this.pos) * 1.3) && d < b && lineOfSight(this.pos, a.pos, 0)) { b = d; this.target = a; } } }
     const t = this.target; if (!t) { this.lock = Math.max(0, this.lock - dt); return; } D.copy(t.pos).sub(this.pos); const yaw = Math.atan2(-D.x, -D.z) - this.face; let dy = yaw - this.turret.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.turret.rotation.order = 'YXZ'; this.turret.rotation.y += dy * damp(3, dt); this.turret.rotation.x = clamp(Math.atan2(D.y, Math.hypot(D.x, D.z)), .15, 1.2);
-    this.lock = Math.min(1, this.lock + dt / (far ? 5 : 3.6) * Math.min(1, .35 + signature(t, this.pos) * .7)); const salvo = G.mission?.salvo || 1; if (this.cool <= 0 && this.lock >= 1 && G.missiles.filter(m => m.target === t && m.w.sam).length < salvo && !(t.isPlayer && t.age < 6)) { this.cool = rand(8, 14) * (far ? 1.5 : 1); G.weapons.sam(this, t); if (t.isPlayer) G.audio?.voice('r_sam', 14, 2); }
+    this.lock = Math.min(1, this.lock + dt / (far ? 5 : 3.6) * Math.min(1, .35 + signature(t, this.pos) * .7)); const salvo = G.mission?.salvo || 1; if (this.cool <= 0 && this.lock >= 1 && G.missiles.filter(m => m.target === t && m.w.sam).length < salvo && !(t.isPlayer && t.age < 6)) { this.cool = rand(8, 14) * (far ? 1.5 : 1); G.weapons.sam(this, t); }
   }
 }
 const TOUGH = { factory: 460, powerplant: 400, warehouse: 260, depot: 210, bunker: 480, 'command bunker': 560, 'fuel farm': 280 }, BLAST = { factory: 72, powerplant: 62, warehouse: 60, depot: 66, bunker: 58, 'command bunker': 60, 'fuel farm': 84 };

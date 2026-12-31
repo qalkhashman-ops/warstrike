@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { G, U, rand, clamp } from '../core/state.js';
-import { SKY_GLSL, SUN, CLOUD_SHADOW } from '../core/sky.js';
+import { SKY_GLSL, SUN, SKYU } from '../core/sky.js';
 import { PUFF_GLSL, puffUniforms } from '../world/clouds.js';
 import { W, N, SIZE } from '../world/data.js';
 import { TEX } from '../core/textures.js';
 import { lit } from '../core/shadows.js';
-import { surfaceAt, heightAt } from '../world/terrain.js';
+import { surfaceAt, heightAt, waterAt } from '../world/terrain.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color();
 
@@ -19,21 +19,21 @@ class Particles {
     g.instanceCount = max;
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, toneMapped: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, defines: additive ? { ADD: 1 } : {},
-      uniforms: { uT: U.time, t: { value: TEX.puff }, tCl: CLOUD_SHADOW, tH: { value: W.tex.height }, ...puffUniforms() },
+      uniforms: { uT: U.time, t: { value: TEX.puff }, ...SKYU, tH: { value: W.tex.height }, ...puffUniforms() },
       vertexShader: /* glsl */`precision highp sampler2D; attribute vec4 aP, aV, aT, aC; uniform float uT; uniform sampler2D tH; varying vec2 vU; flat varying vec3 vL; flat varying float vT; varying vec4 vC; varying vec3 vO; varying float vK, vG;
         void main(){ float age = uT - aT.x, k = age / max(aT.y, .001); if (aT.y < 0. || k > 1. || k < 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
           float dr = aV.w; vec3 w = aP.xyz + aV.xyz * (1. - exp(-age * dr)) / dr; // drag integrates in closed form
           float s = mix(aT.z, aT.w, 1. - pow(1. - k, 2.2)), r = aP.w + age * (fract(aP.w * 7.3) - .5) * .5;
           vec4 mv = viewMatrix * vec4(w, 1.); float c = cos(r), n = sin(r); vec2 q = mat2(c, n, -n, c) * position.xy; vU = position.xy * .5 + .5; vec3 Lv = (viewMatrix * vec4(vec3(${SUN.x.toFixed(5)}, ${SUN.y.toFixed(5)}, ${SUN.z.toFixed(5)}), 0.)).xyz; vL = normalize(vec3(c * Lv.x + n * Lv.y, -n * Lv.x + c * Lv.y, -Lv.z)); vT = 8. + floor(fract(aP.w * 3.7) * 7.99); vK = k; vC = aC;
-          vec2 gi = clamp((w.xz / ${SIZE.toFixed(1)} + .5) * ${(N - 1).toFixed(1)}, 0., ${(N - 1).toFixed(1)}); float gy = max(texelFetch(tH, ivec2(gi + .5), 0).r, 0.); mv.xy += q * s; vO = (vec4(mv.xyz, 0.) * viewMatrix).xyz; vG = (vO.y + cameraPosition.y - gy) / max(s * .55, .5); gl_Position = projectionMatrix * mv; vC.a *= smoothstep(s * .15, s * .9, -mv.z); }`,
-      fragmentShader: SKY_GLSL + PUFF_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; flat varying vec3 vL; flat varying float vT; varying vec4 vC; varying vec3 vO; varying float vK, vG;
+          vec2 gi = clamp((w.xz / ${SIZE.toFixed(1)} + .5) * ${(N - 1).toFixed(1)}, 0., ${(N - 1).toFixed(1)}); float gy = max(texelFetch(tH, ivec2(gi + .5), 0).r, 0.); mv.xy += q * s; vO = (vec4(mv.xyz, 0.) * viewMatrix).xyz; vG = (vO.y + cameraPosition.y - gy) / max(s * .55, .5); gl_Position = projectionMatrix * mv; vC.a *= smoothstep(s * .15, s * .9, -mv.z); if (abs(aV.w - 1.61) < .003) vC.a *= smoothstep(25., 130., -mv.z); }`,
+      fragmentShader: '#define WS_VEIL\n' + SKY_GLSL + PUFF_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; flat varying vec3 vL; flat varying float vT; varying vec4 vC; varying vec3 vO; varying float vK, vG;
         void main(){
         #ifdef ADD
           vec4 k = texture2D(t, vU); float a = k.r * vC.a * (1. - vK) * (1. - vK * .6); if (a < .003) discard; vec3 c = vC.rgb * (.55 + k.g) ; c = mix(c, c * vec3(1., .42, .16), vK);
-          gl_FragColor = vec4(c * a * (1. - wsHaze(vO, cameraPosition.y)), 1.);
+          gl_FragColor = vec4(c * a * (1. - wsHaze(vO, cameraPosition.y)) * (1. - wsVeil(length(vO))), 1.);
         #else
-          vec3 p = puff(vU, vT, vL); float a = smoothstep(vK * .55, .75 + vK * .25, p.z) * vC.a * smoothstep(0., .04, vK) * pow(1. - vK, 1.15); if (a < .005) discard; a *= smoothstep(-.05, 1., vG); float s = max(dot(normalize(vO), WS_SUN), 0.); // fade out into the ground instead of being cut by it
-          vec3 c = vC.rgb * (WS_SUNC * .31831 * (p.x * 1.35 + .03) + WS_AMB * (.8 + p.y * .9) + .03) + vC.rgb * WS_SUNC * pow(s, 8.) * .12 * (1. - p.z); gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), a);
+          vec3 p = puff(vU, vT, vL); float a = smoothstep(vK * .55, .75 + vK * .25, p.z) * vC.a * smoothstep(0., .04, vK) * pow(1. - vK, 1.15); if (a < .005) discard; a *= smoothstep(-.05, 1., vG) * (1. - wsVeil(length(vO))); float s = max(dot(normalize(vO), WS_SUN), 0.); // fade out into the ground instead of being cut by it
+          vec3 c = vC.rgb * ((WS_SUNC * WS_HERE) * .31831 * (p.x * 1.35 + .03) + WS_AMB * (.8 + p.y * .9) + .03) + vC.rgb * (WS_SUNC * WS_HERE) * pow(s, 8.) * .12 * (1. - p.z); gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), a);
         #endif
         }`,
     });
@@ -56,11 +56,11 @@ class Booms {
   constructor(n) {
     this.n = n; this.i = 0; const g = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(2, 2); g.index = p.index; g.setAttribute('position', p.attributes.position); g.instanceCount = n; this.live = 0;
     this.a = ['aP', 'aT'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); for (let i = 0; i < n; i++) this.a[1].array[i * 4] = -1e3;
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: U.time, t: { value: W.tex.boom }, tCl: CLOUD_SHADOW },
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: U.time, t: { value: W.tex.boom }, ...SKYU },
       vertexShader: /* glsl */`attribute vec4 aP, aT; uniform float uT; varying vec2 vU; varying vec3 vO; varying float vK; flat varying float vV; void main(){ float k = (uT - aT.x) / aT.y; if (k < 0. || k >= 1.) { gl_Position = vec4(2., 2., 2., 1.); return; } vK = k; vV = aT.z; float s = aT.w; vU = vec2(position.x * sign(s) * .5 + .5, position.y * .5 + .5); float r = aT.z > .5 ? 0. : s * 1.3, c = cos(r), n = sin(r); vec2 q = mat2(c, n, -n, c) * position.xy;
         vec4 mv = viewMatrix * vec4(aP.xyz + vec3(3., 1.5, 1.) * (uT - aT.x) * (aT.z > .5 ? 1. : 1.4), 1.); if (aT.z > .5) { vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; vec3 rt = normalize(cross(up, vec3(0., 0., 1.)) + vec3(1e-4, 0., 0.)); mv.xyz += (rt * q.x + up * (q.y + .72)) * aP.w; } else mv.xy += q * aP.w; mv.xyz *= 1. - min(.35, aP.w * .6 / max(-mv.z, 1.)); vO = (vec4(mv.xyz, 0.) * viewMatrix).xyz; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; varying vec3 vO; varying float vK; flat varying float vV; vec3 fr(float f){ f = min(f, 31.); vec2 c = vec2(mod(f, 8.), floor(f / 8.) + floor(vV + .5) * 4.); return texture2D(t, (c + clamp(vec2(vU.x, 1. - vU.y), .006, .994)) / 8.).rgb; }
-        void main(){ float f = pow(vK, .72) * 31.; vec3 a = mix(fr(floor(f)), fr(floor(f) + 1.), fract(f)); if (a.g < .008 && a.r < .01) discard; float T = a.r * 1.3; vec3 em = vec3(pow(T, 1.5) * 3.2, pow(T, 2.4) * 1.75, pow(T, 4.2) * .85) * 4.2; vec3 c = vec3(.30, .275, .26) * (WS_SUNC * .31831 * a.b * a.b * 1.5 + WS_AMB * 1.1) * a.g; float h = wsHaze(vO, cameraPosition.y);
+      fragmentShader: '#define WS_VEIL\n' + SKY_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; varying vec3 vO; varying float vK; flat varying float vV; vec3 fr(float f){ f = min(f, 31.); vec2 c = vec2(mod(f, 8.), floor(f / 8.) + floor(vV + .5) * 4.); return texture2D(t, (c + clamp(vec2(vU.x, 1. - vU.y), .006, .994)) / 8.).rgb; }
+        void main(){ float f = pow(vK, .72) * 31.; vec3 a = mix(fr(floor(f)), fr(floor(f) + 1.), fract(f)); if (a.g < .008 && a.r < .01) discard; float T = a.r * 1.3; vec3 em = vec3(pow(T, 1.5) * 3.2, pow(T, 2.4) * 1.75, pow(T, 4.2) * .85) * 4.2; vec3 c = vec3(.30, .275, .26) * ((WS_SUNC * WS_HERE) * .31831 * a.b * a.b * 1.5 + WS_AMB * 1.1) * a.g; float h = wsHaze(vO, cameraPosition.y);
           gl_FragColor = vec4(c * (1. - h) + wsSky(normalize(vec3(vO.x, max(vO.y, 0.), vO.z))) * h * a.g + em * (1. - h * .7), a.g); }` });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6.5; G.scene.add(mesh);
   }
@@ -101,7 +101,7 @@ export class Effects {
     const n = near > 7000 ? 2 : big ? 9 : 5; for (let i = 0; i < n; i++) { V.randomDirection().multiplyScalar(size * rand(.4, 1.3)); if (ground) V.y = Math.abs(V.y) * 1.2; V.add(bv); V.y += size * .2; this.smoke(p, V, rand(4, 9) * (1 + size / 90), size * .4, size * rand(1.1, 1.9), .16, .15, .145, .62, 1.3); }
     this.fire(p, V.set(0, 0, 0), .11, size * 1.1, size * 2.6, 15, 12, 9, 1); this.sparks(p, Math.min(26, 8 + size * .35), size * 5, Math.max(.7, size * .028));
     if (debris) this.debris(p, vel || bv, debris, clamp(size * .06, .8, 3.6), size * 2.2);
-    if (ground && size > 14 && near < 12000) for (let i = 0, m = big ? 22 : 10; i < m; i++) { const a = i / m * 6.283 + rand(.3), sp = size * rand(1.8, 2.8); this.smoke(V2.set(p.x, p.y + size * .45, p.z), V.set(Math.cos(a) * sp, rand(3, 8), Math.sin(a) * sp), rand(3, 6), size * .25, size * rand(.7, 1.1), .62, .50, .37, .34, 1.5); } // dust driven out along the ground
+    if (ground && size > 14 && near < 12000) for (let i = 0, m = big ? 22 : 10; i < m; i++) { const a = i / m * 6.283 + rand(.3), sp = size * rand(1.8, 2.8); this.smoke(V2.set(p.x, p.y + size * .45, p.z), V.set(Math.cos(a) * sp, rand(3, 8), Math.sin(a) * sp), rand(3, 6), size * .25, size * rand(.7, 1.1), .44, .39, .32, .34, 1.5); } // dust driven out along the ground
     this.shell(p, size * 5.5, .45 + size / 190, [.9, .75, .55]); if (ring) this.ring(p, size * 9, 1.1 + size / 140);
     this.flash(p, size * 26000, .35 + size / 200, .22);
     const k = clamp(1 - near / (size * 30), 0, 1); G.shake = Math.max(G.shake, k * k * 2.4); G.blurKick = Math.max(G.blurKick, k * k * 1.4); G.audio?.boom(p, size);
@@ -139,7 +139,7 @@ export class Effects {
       if (d.t <= 0) { d.on = false; this.debM.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; }
       d.v.y -= 9.81 * dt; d.v.multiplyScalar(1 - .18 * dt); d.p.addScaledVector(d.v, dt);
       const l = d.w.length(); if (l > .01) d.q.premultiply(Q.setFromAxisAngle(V.copy(d.w).divideScalar(l), l * dt));
-      const h = heightAt(d.p.x, d.p.z); if (h < 0 && d.p.y < 0) { d.t = 0; continue; }
+      const h = surfaceAt(d.p.x, d.p.z); if (d.p.y < h && waterAt(d.p.x, d.p.z)) { d.t = 0; continue; }
       if (d.p.y < h + d.s * .3 && d.v.y < 0) { d.p.y = h + d.s * .3; d.v.y *= -.32; d.v.x *= .6; d.v.z *= .6; d.w.multiplyScalar(.55); }
       if (d.f && Math.random() < dt * 24 && d.v.lengthSq() > 60) { this.smoke(d.p, V.set(0, 2, 0), 2.2, d.s, d.s * 5, .12, .11, .1, .55); this.fire(d.p, V, .3, d.s * 1.3, d.s * .4, 6, 2.6, .8, .8); }
       this.debM.setMatrixAt(i, M.compose(d.p, d.q, S.setScalar(d.s * Math.min(1, d.t))));

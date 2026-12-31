@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { G, U, clamp } from '../core/state.js';
-import { SKY_GLSL, CLOUD_SHADOW } from '../core/sky.js';
+import { SKY_GLSL, SKYU } from '../core/sky.js';
 import { TEX } from '../core/textures.js';
 
 /* Continuous smoke ribbons. Each trail is a row of a float texture holding (x, y, z, birth time) samples.
  * The CPU only appends points; widening, wind drift, turbulence and fading all happen on the GPU.
  * One instanced draw call covers every trail in the sky. */
-const K = 112;
+const K = 150;
 export const STYLE = {
   // width: start, end   life  alpha  colour  swirl  noise tiles per second and metres per tile  hot tip
-  missile: { w0: .9, w1: 12, life: 10, a: .74, c: [.93, .94, .97], swirl: 1, rate: 13, mpt: 78, hot: 1 },
-  heavy: { w0: 1.5, w1: 18, life: 13, a: .8, c: [.86, .86, .88], swirl: 1.2, rate: 11, mpt: 95, hot: 1 },
-  rocket: { w0: .45, w1: 4.5, life: 3.2, a: .5, c: [.86, .86, .88], swirl: .6, rate: 19, mpt: 40, hot: 1 },
+  missile: { w0: .55, w1: 13, life: 11, a: .95, c: [.93, .94, .97], swirl: 1, rate: 13, mpt: 78, hot: 1 },
+  heavy: { w0: .9, w1: 20, life: 16, a: .95, c: [.86, .86, .88], swirl: 1.2, rate: 11, mpt: 95, hot: 1 },
+  rocket: { w0: .25, w1: 4, life: 3.4, a: .7, c: [.86, .86, .88], swirl: .6, rate: 19, mpt: 40, hot: 1 },
   cruise: { w0: .6, w1: 5, life: 3.6, a: .22, c: [.8, .82, .86], swirl: .7, rate: 6, mpt: 40, hot: 0 },
   boost: { w0: 9, w1: 82, life: 26, a: .95, c: [.84, .82, .8], swirl: 3.6, rate: 1.7, mpt: 230, hot: 1 },
   vortex: { w0: .1, w1: .85, life: 1.35, a: .56, c: [.95, .97, 1], swirl: .2, rate: 9, mpt: 28, hot: 0 },
@@ -27,8 +27,8 @@ export class Trails {
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(I); g.instanceCount = 0;
     this.att = ['iA', 'iB', 'iC', 'iD'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; });
     const m = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: { uT: U.time, tCl: CLOUD_SHADOW, tP: { value: this.tex }, t: { value: TEX.noise } }, defines: { K },
-      vertexShader: /* glsl */`precision highp sampler2D; attribute vec4 iA, iB, iC, iD; uniform sampler2D tP; uniform float uT; varying vec2 vU; varying vec3 vO, vS; varying vec4 vC; varying float vK, vHot, vW;
+      transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: { uT: U.time, ...SKYU, tP: { value: this.tex }, t: { value: TEX.noise } }, defines: { K },
+      vertexShader: /* glsl */`precision highp sampler2D; attribute vec4 iA, iB, iC, iD; uniform sampler2D tP; uniform float uT; varying vec2 vU; varying vec3 vO, vS; varying vec4 vC; varying float vK, vHot, vW, vNr;
       // iA: row, head, count, life   iB: rgb, alpha   iC: w0, w1, swirl, rate   iD: hot, seed, metres per noise tile
       const vec3 WIND = vec3(5.5, .6, 2.);
       float bt; vec3 at(float i, out float age){ i = clamp(i, 0., iA.z - 1.); vec4 p = texelFetch(tP, ivec2(int(mod(iA.y - i + float(K), float(K))), int(iA.x)), 0); age = max(uT - p.w, 0.); bt = p.w;
@@ -36,17 +36,17 @@ export class Trails {
       void main(){ float i = position.x, a0, a1, a2; vec3 p = at(i, a0); float b0 = bt; vec3 q = at(i - 1., a1), r = at(i + 1., a2); vec3 tg = q - r; tg = length(tg) > 1e-3 ? normalize(tg) : vec3(0., 1., 0.);
         vec3 e = p - cameraPosition; vec3 sd = cross(tg, normalize(e)); float sl = length(sd); sd /= max(sl, .02); float k = clamp(a0 / iA.w, 0., 1.);
         float w = mix(iC.x, iC.y, 1. - pow(1. - k, 1.9)); w = max(w, length(e) * .0011); // never thinner than about a pixel
-        p += sd * position.y * w; vS = sd; vW = w / iD.z; vU = vec2(b0 * iC.w + iD.y, position.y * .5 + .5); vK = k; vO = p - cameraPosition; vHot = iD.x * exp(-a0 * 24.);
-        vC = vec4(iB.rgb, iB.w * smoothstep(1., .55, k) * (1. - k * .55) * smoothstep(0., 2.5, i) * smoothstep(.05, .35, sl) * smoothstep(1.5, 14., length(e)) * step(i, iA.z - 1.5) * smoothstep(0., 5., iA.z - 1. - i));
+        p += sd * position.y * w; vS = sd; vW = w / iD.z; vU = vec2(b0 * iC.w + iD.y, position.y * .5 + .5); vK = k; vO = p - cameraPosition; vNr = step(3., iC.y); vHot = iD.x * exp(-a0 * 24.);
+        vC = vec4(iB.rgb, iB.w * smoothstep(1., .55, k) * (1. - k * .55) * smoothstep(0., 2.5, i) * mix(.30, 1., smoothstep(.03, .22, sl)) * smoothstep(1.5, 14., length(e)) * step(i, iA.z - 1.5) * smoothstep(0., 5., iA.z - 1. - i));
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-      fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT; varying vec2 vU; varying vec3 vO, vS; varying vec4 vC; varying float vK, vHot, vW;
+      fragmentShader: '#define WS_VEIL\n' + SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT; varying vec2 vU; varying vec3 vO, vS; varying vec4 vC; varying float vK, vHot, vW, vNr;
       void main(){ if (vC.a < .004) discard; float y = vU.y * 2. - 1.; vec2 q = vec2(vU.x, y * vW); // same scale along and across, so puffs come out round
         float n1 = texture2D(t, q * 1.3).b, n2 = texture2D(t, q * 4.1 + .3).g, n3 = texture2D(t, q * 11. + vec2(uT * .03, .6)).b, n = n1 * .5 + n2 * .32 + n3 * .3;
         float rag = mix(.55, 1.25, smoothstep(0., .5, vK)), body = smoothstep(0., mix(.5, 1.05, vK), (1. - abs(y)) - (n - .36) * rag * 1.15);
-        float a = vC.a * body * smoothstep(.12, .75, n + body * .35 - vK * .22); if (a < .004) discard;
+        float a = vC.a * body * smoothstep(.12, .75, n + body * .35 - vK * .22) * mix(1., smoothstep(10., 75., length(vO)), vNr); if (a < .004) discard;
         vec3 vd = normalize(vO), up = normalize(cross(vS, vd)); vec3 nrm = normalize(vS * y - vd * sqrt(max(1. - y * y, 0.)) + up * (n2 - .5) * 1.3 + vS * (n3 - .5) * .9);
         float l = clamp(dot(nrm, WS_SUN) * .5 + .5, 0., 1.), fs = pow(max(dot(vd, WS_SUN), 0.), 5.);
-        vec3 c = vC.rgb * (WS_AMB * 1.5 + .05 + WS_SUNC * .31831 * l * l * (.4 + n * .75) * .9 + WS_SUNC * .10 * fs * (1. - body * .5));
+        vec3 c = vC.rgb * (WS_AMB * 1.5 + .05 + (WS_SUNC * WS_HERE) * .31831 * l * l * (.4 + n * .75) * .9 + (WS_SUNC * WS_HERE) * .10 * fs * (1. - body * .5));
         c += vec3(7., 2.9, .8) * vHot * body; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, 1.)); }`,
     });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; G.scene.add(mesh); this.dirty = false;

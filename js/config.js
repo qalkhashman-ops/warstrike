@@ -1,6 +1,8 @@
 // Gameplay numbers live here and in js/aircraft/. Distances in metres, speeds in m/s, angles in radians.
 export const WORLD = { limit: 28500, ceiling: 15500, visScale: 1.25 };
 export const FRIEND = 0, HOSTILE = 1;
+/** How much faster than the real jet everything flies, and how much harder it turns. The numbers in js/aircraft/ stay the real ones; these two make it quick. */
+export const PACE = { speed: 1.75, turn: 3.6 };
 export const MACH = 330; // near sea level; used for display and for supersonic effects
 
 /* cls: ir | radar | ground.  range: reach against a head-on target.  accel, burn: motor.  speed: top speed.  g: sideways pull at full speed; a coasting missile slows down and loses it.
@@ -27,11 +29,12 @@ export const WEAPONS = {
   sam: { name: 'SAM', cls: 'radar', type: 'missile', range: 14000, accel: 260, burn: 4.5, speed: 1050, g: 30, dmg: 58, blast: 27, life: 22, cap: 1, reload: 1, ccm: 1.05, heavy: true, sam: true },
   sam2: { name: 'LONG RANGE SAM', cls: 'radar', type: 'missile', range: 24000, accel: 270, burn: 6, speed: 1350, g: 27, dmg: 78, blast: 32, life: 30, cap: 1, reload: 1, ccm: .85, heavy: true, sam: true },
 };
-for (const k in WEAPONS) { const w = WEAPONS[k]; w.id = k; w.kind = w.cls === 'ground' ? 'ground' : 'air'; w.seeker = w.cls; }
+for (const k in WEAPONS) { const w = WEAPONS[k]; w.id = k; w.kind = w.cls === 'ground' ? 'ground' : 'air'; w.seeker = w.cls;
+  const air = w.kind === 'air'; w.speed *= air ? 1.6 : 1.5; w.range = Math.round(w.range * (air ? 1.3 : 1.2)); if (w.accel) w.accel *= air ? 2.3 : 1.8; } // missiles keep up with the faster jets
 
-// detail: how far each terrain level reaches, in patch widths. lite: half-size textures. trail: ribbon trail slots.
+// detail: how far each terrain level reaches, in patch widths. lite: half-size textures. trail: ribbon trail slots. trees: how far single trees and clumps reach. cloud: picture divider, ray steps, light steps.
 export const QUALITY = {
-  low: { label: 'LOW', dpr: 1.25, shadow: 1024, splits: [130], detail: 1.5, samples: 0, post: 6, smoke: 1800, lights: 1, lite: true, trail: 40 },
-  medium: { label: 'MED', dpr: 1.25, shadow: 2048, splits: [130], detail: 2.0, samples: 0, post: 8, smoke: 3000, lights: 1, lite: false, trail: 56 },
-  high: { label: 'HIGH', dpr: 1.75, shadow: 2048, splits: [80, 520], detail: 2.6, samples: 4, post: 12, smoke: 5000, lights: 2, lite: false, trail: 72 },
+  low: { label: 'LOW', dpr: 1.25, shadow: 1024, splits: [130], detail: 1.5, samples: 0, post: 6, smoke: 1800, lights: 1, lite: true, trail: 40, trees: [1500, 4600], cloud: [4, 30, 2], drops: 900 },
+  medium: { label: 'MED', dpr: 1.25, shadow: 2048, splits: [130], detail: 2.0, samples: 0, post: 8, smoke: 3000, lights: 1, lite: false, trail: 56, trees: [2100, 7000], cloud: [3, 38, 2], drops: 1500 },
+  high: { label: 'HIGH', dpr: 1.75, shadow: 2048, splits: [80, 520], detail: 2.6, samples: 4, post: 12, smoke: 5000, lights: 2, lite: false, trail: 72, trees: [2800, 9500], cloud: [2, 52, 3], drops: 2200 },
 };

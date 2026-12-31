@@ -7,7 +7,7 @@ export const MAT = {};
 export function baseMaterials() {
   const std = (t, o, k) => lit(new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.orm, metalnessMap: t.orm, roughness: 1, metalness: 1, ...o }), k);
   MAT.concrete = std(TEX.concrete, { color: 0xb9b7b0 }, 'std'); MAT.steel = std(TEX.steel, { color: 0x9aa3a8 }, 'std');
-  MAT.olive = std(TEX.steel, { color: 0x5f6b45, metalness: .35 }, 'std'); MAT.sand = std(TEX.steel, { color: 0x8a7a58, metalness: .35 }, 'std');
+  MAT.olive = std(TEX.steel, { color: 0x5f6b45, metalness: .35 }, 'std'); MAT.sand = std(TEX.steel, { color: 0x4d5a3c, metalness: .35 }, 'std');
   MAT.rubber = lit(new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: .9 }), 'plain'); MAT.white = std(TEX.steel, { color: 0xd5d8da, metalness: .15 }, 'std');
   MAT.dome = lit(new THREE.MeshPhysicalMaterial({ color: 0xc9d0d6, roughness: .35, clearcoat: 1, clearcoatRoughness: .08, reflectivity: .7 }), 'phys');
   MAT.glass = lit(new THREE.MeshPhysicalMaterial({ color: 0x0b1a22, roughness: .06, metalness: .2, clearcoat: 1, clearcoatRoughness: .02, reflectivity: 1, envMapIntensity: 1.6 }), 'phys');

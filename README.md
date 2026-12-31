@@ -37,9 +37,15 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 **Stealth:** nobody can see, lock or fire at a jet their side has not detected. An F-22 or F-35 is picked up by radar at about a sixth of the normal distance nose-on, further away from the side or just after it opens its weapon bays. Infrared sensors and eyes still work up close. Mountains hide everyone. The HUD says UNSEEN or DETECTED.
 
-**F-35B hover:** slow below 540 km/h and press SPEC. Swipe up or down to move forward or back, sideways to turn; the throttle climbs above its middle and sinks below it. Land to repair. SPEC again returns to normal flight.
+**F-35B hover:** slow below 900 km/h and press SPEC. Swipe up or down to move forward or back, sideways to turn; the throttle climbs above its middle and sinks below it. Land to repair. SPEC again returns to normal flight.
 
-**G:** the airframe is safe to 9 G. The outer part of the aim circle's travel pulls more: you black out, lose speed and damage the jet.
+**Pace:** jets fly and turn much faster than real ones so that the large map feels right (`PACE` in `js/config.js`). A full-circle turn takes about seven seconds, and pulling hard has no penalty: no blackout, no damage.
+
+**Warnings:** no voices, only F/A-18 style tones and a line of small text at the bottom of the screen.
+
+## Weather
+
+Clear, overcast, fog, haze, rain and thunderstorm. Active Duty rolls one per sortie and shows it as the forecast; Sandbox has a selector. Clouds are ray-marched layers that jets, missiles and infrared seekers really are hidden by. Rain wets the ground and glass, storms bring lightning and rough air.
 
 ## Adding an aircraft
 
@@ -48,10 +54,10 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 ## Code
 
 - `js/core`: sky and haze, shadows, post-processing, input, audio
-- `js/world`: terrain, buildings, clouds, ground units
-- `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation
+- `js/world`: terrain, woods, buildings, weather, clouds, ground units
+- `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation, rain and lightning
 - `js/game`: missions and career
-- `world/`, `sound/`: generated data. The generators are in `tools/` (Python: erosion, dunes, roads, cities, baked sunlight, atmosphere, volume-lit clouds and explosions, F-15SA conversion; voices with CMU Flite). The game never runs them.
+- `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, towns, baked sunlight, atmosphere, clouds, trees, explosions, F-15SA conversion, every sound). The game never runs them.
 
 Quality: LOW and MED suit phones and tablets. The game lowers its internal resolution by itself to hold the screen's refresh rate. `?debug=1` logs the frame rate.
 
@@ -68,4 +74,4 @@ Aircraft models from Sketchfab, [CC BY 4.0](https://creativecommons.org/licenses
 - [F-35A Lightning II](https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4) by shangus930, flown here as an F-35B with a lift-fan door and simple landing gear added in code
 - [A10 Thunderbolt II](https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade) by blarg
 
-The last four were reduced and repacked, with the landing gear removed. Engine: [three.js](https://threejs.org) (MIT). Voices: [CMU Flite](https://github.com/festvox/flite). All places and enemy forces are fictional.
+The last four were reduced and repacked, with the landing gear removed. Engine: [three.js](https://threejs.org) (MIT). All sounds are synthesised by `tools/sfx.py`. All places and enemy forces are fictional.

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { G, clamp, rand, say, smooth, enemiesOf } from '../core/state.js';
-import { WEAPONS } from '../config.js';
+import { WEAPONS, PACE } from '../config.js';
 import { ordnance } from './aircraftModels.js';
-import { surfaceAt, heightAt, lineOfSight } from '../world/terrain.js';
+import { surfaceAt, waterAt, lineOfSight } from '../world/terrain.js';
 import { hitsBuilding, roofAt } from '../world/city.js';
 import { reveal } from './sensors.js';
 
@@ -24,8 +24,8 @@ export function flareOdds(p, m) {
 class Missile {
   constructor(w, owner, target, pos, dir, vel) {
     this.kind = 'msl'; this.w = w; this.owner = owner; this.team = owner.team; this.target = target; this.alive = true; this.t = 0; this.radius = 3; this.label = w.name; this.decoy = null; this.lostT = 0; this.e = 0; this.hp = 6; this.notch = 0; this.los = 0;
-    this.pos = pos.clone(); this.prev = pos.clone(); this.vel = vel.clone(); this.mesh = ordnance(w.type); this.mesh.scale.multiplyScalar(w.heavy ? 1.35 : 1); G.scene.add(this.mesh); this.sp = Math.max(vel.length(), 60); this.last = target ? target.pos.clone() : pos.clone();
-    this.drop = w.type === 'missile' || w.type === 'cruise' ? (owner.kind === 'air' ? .32 : 0) : w.type === 'rocket' ? 0 : .4; this.burn = w.burn || w.life; this.powered = w.type !== 'bomb' && w.type !== 'glide';
+    this.pos = pos.clone(); this.prev = pos.clone(); this.vel = vel.clone(); this.mesh = ordnance(w); if (w.heavy && w.sam) this.mesh.scale.multiplyScalar(1.15); G.scene.add(this.mesh); this.sp = Math.max(vel.length(), 60); this.last = target ? target.pos.clone() : pos.clone();
+    this.drop = w.type === 'missile' || w.type === 'cruise' ? (owner.kind === 'air' ? (w.cls === 'ir' ? .10 : .30) : 0) : w.type === 'rocket' ? 0 : .4; this.burn = w.burn || w.life; this.powered = w.type !== 'bomb' && w.type !== 'glide';
   }
   update(dt) {
     const w = this.w; this.t += dt; if (this.t > w.life) return this.end(); const free = this.t < this.drop;
@@ -34,7 +34,7 @@ class Missile {
       if (this.powered && !this.lit) this.ignite();
       if (w.type === 'bomb') { this.vel.y -= 9.8 * dt; const s = this.vel.length(); if (s > w.speed) this.vel.setLength(s + (w.speed - s) * dt); } else if (w.type === 'glide') { this.vel.y -= 1.6 * dt; const s = this.vel.length(); this.vel.setLength(s + (w.speed - s) * dt * .5); }
       else if (w.type === 'missile') { // motor, then a coast that slowly runs out of energy
-        const burning = this.t - this.drop < this.burn, rho = Math.exp(-Math.max(this.pos.y, 0) / 9300); if (burning) this.sp = Math.min(this.sp + w.accel * dt, w.speed); else this.sp -= (this.sp / 1000) ** 2 * 62 * rho * dt; this.vel.setLength(this.sp); if (!burning && this.sp < 230 && w.kind === 'air') return this.end();
+        const burning = this.t - this.drop < this.burn, rho = Math.exp(-Math.max(this.pos.y, 0) / 9300); if (burning) this.sp = Math.min(this.sp + w.accel * dt, w.speed); else this.sp -= (this.sp / 1600) ** 2 * 100 * rho * dt; this.vel.setLength(this.sp); if (!burning && this.sp < 380 && w.kind === 'air') return this.end();
       } else { this.sp += (w.speed - this.sp) * dt * 1.8; this.vel.setLength(this.sp); }
       this.guide(dt); if (!this.alive) return; if (this.lit) this.exhaust(dt);
     }
@@ -56,23 +56,24 @@ class Missile {
     const tv = this.decoy ? this.decoy.v : t?.vel, tgo = clamp(d / cs, 0, w.kind === 'air' ? 9 : 5); W.copy(tg); if (tv) W.addScaledVector(tv, tgo);
     if (w.cls === 'radar' && d > 5000) W.y += Math.min(d * .10, 1500); // long shots climb for reach, which also draws the arc
     if ((w.type === 'bomb' || w.type === 'glide') && d > 500) W.y += d * (w.type === 'glide' ? .1 : .14); if (w.type === 'missile' && t?.kind === 'ground' && d > 1200) W.y += 120;
-    if (w.skim && d > 900) { let top = 0; for (let k = 0; k <= 4; k++) { const f = k * 190 / cs, x = this.pos.x + this.vel.x * f, z = this.pos.z + this.vel.z * f; top = Math.max(top, surfaceAt(x, z), roofAt(x, z, 16)); } W.y = this.pos.y + clamp((top + w.skim - this.pos.y) * 3, -d * .5, d * .8); }
+    if (w.skim && d > 900) { let top = 0; for (let k = 0; k <= 4; k++) { const f = k * 260 / cs, x = this.pos.x + this.vel.x * f, z = this.pos.z + this.vel.z * f; top = Math.max(top, surfaceAt(x, z), roofAt(x, z, 16)); } W.y = this.pos.y + clamp((top + w.skim - this.pos.y) * 3, -d * .5, d * .8); }
     W.sub(this.pos).normalize(); const ang = this.vel.angleTo(W); if (w.kind === 'air' && ang > (w.cls === 'ir' ? 1.5 : 1.15) && this.t > 2.6) { this.lostT += dt; if (this.lostT > .35) this.target = this.decoy = null; return; }
     // fins need speed; while the motor burns, its exhaust steers as well
-    const full = w.type === 'missile' ? w.speed * .85 : cs, vane = w.type === 'missile' && this.t - this.drop < this.burn ? (w.cls === 'ir' ? .62 : .42) : .12, turn = w.g * 9.81 * clamp((cs / full) ** 2, vane, 1) / cs, k = turn * dt * clamp((this.t - this.drop) * 2.2, .15, 1); turnTo(this.vel, W, k); if (w.type === 'missile' && !this.decoy) this.sp -= Math.min(ang, k) * this.sp * .16; // hard turning costs the missile speed too
+    const full = w.type === 'missile' ? w.speed * .85 : cs, vane = w.type === 'missile' && this.t - this.drop < this.burn ? (w.cls === 'ir' ? .62 : .42) : .12, turn = w.g * 9.81 * PACE.turn * 1.6 * clamp((cs / full) ** 2, vane, 1) / cs, k = turn * dt * clamp((this.t - this.drop) * 2.2, .15, 1); turnTo(this.vel, W, k); if (w.type === 'missile' && !this.decoy) this.sp -= Math.min(ang, k) * this.sp * .16; // hard turning costs the missile speed too
     if (w.cls === 'ir' && t?.spec?.dircm && !this.decoy && !this.jammed && d < 1300) { this.jammed = true; if (Math.random() < t.spec.dircm) this.lose(null, 'MISSILE JAMMED BY LASER'); }
   }
   /** The seeker lets go. The first message is for a player who was the target, the second for a player who fired it. */
   lose(victim, shooter) { if (victim && this.target?.isPlayer) { say(victim, 'good'); G.mission?.dodged(this); } else if (shooter && this.owner.isPlayer) say(shooter, 'warn'); this.target = null; this.decoy = null; }
   ignite() {
     this.lit = true; this.trail = G.trails.open(this.w.heavy ? 'heavy' : TRAIL[this.w.type], this.pos); G.audio?.launch(this.pos, this.w.type); if (G.camera.position.distanceTo(this.pos) > 2500) return;
-    for (let i = 0; i < (this.w.type === 'rocket' ? 1 : 9); i++) G.fx.smoke(this.pos, V.copy(this.vel).multiplyScalar(rand(.35, .9)).add(W.randomDirection().multiplyScalar(6)), rand(.9, 2), 1.2, rand(4, 7), .85, .86, .9, .42);
-    G.fx.fire(this.pos, V.copy(this.vel).multiplyScalar(.95), .12, 1.2, 2.6, 7, 4.4, 2, 1); if (this.w.type !== 'rocket') G.fx.flash(this.pos, 26000, .16);
+    for (let i = 0; i < (this.w.type === 'rocket' ? 1 : 9); i++) G.fx.smoke(this.pos, V.copy(this.vel).multiplyScalar(rand(.35, .9)).add(W.randomDirection().multiplyScalar(6)), rand(1.2, 2.4), 1.0, rand(4, 7), .86, .87, .9, .5);
+    if (this.w.type !== 'rocket') { G.fx.flash(this.pos, 26000, .16); if (this.owner.isPlayer) G.shake = Math.max(G.shake, .35); }
   }
-  exhaust(dt) { // the ribbon carries the shape, a few puffs near the camera break up its outline
-    const burning = this.t - this.drop < this.burn, near = G.camera.position.distanceTo(this.pos); D.copy(this.vel).normalize(); V.copy(this.pos).addScaledVector(D, -3); G.trails.move(this.trail, V, burning ? 1 : .22);
-    if (burning && near < 9000) { const s = clamp(near / 220, .3, 1); G.fx.fire(V, W.copy(this.vel).multiplyScalar(.96), .055, 1.5 * s + near * .0005, .6 * s, 11, 7.4, 3.6, 1); if (near < 1500) G.fx.fire(V.addScaledVector(D, -4), W, .08, 1.3, .5, 9, 4.2, 1.4, .8); }
-    if (burning && near < 1100 && this.w.type !== 'cruise') { this.e += dt * 42; while (this.e > 1) { this.e--; G.fx.smoke(O.copy(this.pos).addScaledVector(this.vel, -rand(0, dt)), W.copy(this.vel).multiplyScalar(.05).add(V.randomDirection().multiplyScalar(2.5)), rand(1.4, 3), .9, rand(4, 7.5), .86, .87, .9, .28); } }
+  /** Flame at the nozzle, a smoke ribbon for the view from the side, and a string of puffs for the view from behind, where a ribbon would be edge-on. */
+  exhaust(dt) {
+    const burning = this.t - this.drop < this.burn, near = G.camera.position.distanceTo(this.pos), fl = this.mesh.userData.flame, tail = this.mesh.userData.len * this.mesh.scale.x * .5 + 1.2; D.copy(this.vel).normalize(); V.copy(this.pos).addScaledVector(D, -tail); G.trails.move(this.trail, V, burning ? 1 : .18); fl.visible = burning && near < 16000;
+    if (!burning || near > 7000 || this.w.type === 'cruise') return; const gap = this.w.type === 'rocket' ? 16 : near < 1500 ? 11 : 30, sp = this.vel.length(); this.e += sp * dt / gap; const big = this.w.heavy ? 1.5 : this.w.type === 'rocket' ? .45 : 1;
+    for (let i = 0; this.e >= 1 && i < 8; i++) { this.e--; G.fx.smoke(O.copy(V).addScaledVector(this.vel, -(i + rand()) * gap / sp), W.copy(this.vel).multiplyScalar(.03).add(Z.randomDirection().multiplyScalar(1.6)), rand(3.2, 5.6) * (this.w.type === 'rocket' ? .4 : 1), .8 * big, rand(7, 11.5) * big, .95, .96, .99, .24, 1.61); } this.e = Math.min(this.e, 1);
   }
   detonate(direct, ground = false) {
     const w = this.w, r = w.blast; G.fx.explode(this.pos, w.kind === 'air' ? 13 : clamp(r * .5, 15, 74), { ground, debris: r > 70 ? 16 : 4, ring: r > 70 }); if (ground && r > 40) G.fx.column(this.pos, clamp(r * .1, 4, 12), 18);
@@ -89,7 +90,7 @@ function hurt(e, n, owner) { if (owner && e.kind === 'ground' && e.hard && n < 6
 /** A missile against a jet. Dead centre blows it apart. A burst beside it can take a wing off. Anything else does damage. */
 function strike(e, m) {
   const o = m.owner, tier = G.mission?.tier || 3, tough = e.spec.irShield ? .4 : 1; V.copy(e.pos).sub(m.prev); D.copy(m.vel).normalize(); const along = V.dot(D); V.copy(m.prev).addScaledVector(D, along).sub(e.pos); const miss = V.length(), side = V.dot(e.right) + rand(-3, 3) < 0 ? -1 : 1, you = e.isPlayer;
-  if (e.shield > 0) return; const perfect = (miss < 5 ? .5 : .12) * tough * (you ? .10 + .05 * tier : 1), wing = perfect + .38 * tough * (you ? .16 + .08 * tier : 1), r = Math.random(); if (o?.isPlayer) G.hitMark = .3; if (o) e.hitBy = o;
+  if (e.shield > 0) return; const perfect = (miss < 5 ? .5 : .12) * tough * (you ? .05 * tier : 1), wing = perfect + .38 * tough * (you ? .02 + .08 * tier : 1), r = Math.random(); if (o?.isPlayer) G.hitMark = .3; if (o) e.hitBy = o;
   if (r < perfect && !e.dying) { e.hp = 0; e.credit(); if (o?.isPlayer) say('DIRECT HIT', 'good'); e.destroy(); } else if (r < wing && !e.dying) { if (e.loseWing(side, o) && o?.isPlayer) say('WING OFF, HE IS GOING DOWN', 'good'); } else hurt(e, m.w.dmg, o);
 }
 export class Weapons {
@@ -138,7 +139,7 @@ export class Weapons {
     for (let i = 0; i < this.max; i++) {
       const b = this.b[i]; if (!b.on) continue; dirty = true; b.t -= dt; V.copy(b.p); b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); let dead = b.t <= 0;
       if (!dead) for (const e of foes(b.o.team)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? 8.5 : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); dead = true; break; } }
-      if (!dead) { const h = surfaceAt(b.p.x, b.p.z); if (b.p.y < h) { b.p.y = h + .5; const wet = heightAt(b.p.x, b.p.z) < 0; if (G.camera.position.distanceToSquared(b.p) < 1.6e7) { G.fx.smoke(b.p, W.set(rand(-3, 3), rand(8, 20) * b.s, rand(-3, 3)), 1.5, 1.5, 7 * b.s, wet ? .7 : .34, wet ? .75 : .29, wet ? .8 : .23, .6); if (!wet) G.fx.fire(b.p, Z, .1, 1.5, 3.5 * b.s, 7, 3.6, 1.2, 1); } dead = true; } else if (b.p.y < 1300 && hitsBuilding(b.p)) { G.fx.sparks(b.p, 2, 30, .8); dead = true; } }
+      if (!dead) { const h = surfaceAt(b.p.x, b.p.z); if (b.p.y < h) { b.p.y = h + .5; const wet = waterAt(b.p.x, b.p.z); if (G.camera.position.distanceToSquared(b.p) < 1.6e7) { G.fx.smoke(b.p, W.set(rand(-3, 3), rand(8, 20) * b.s, rand(-3, 3)), 1.5, 1.5, 7 * b.s, wet ? .7 : .34, wet ? .75 : .29, wet ? .8 : .23, .6); if (!wet) G.fx.fire(b.p, Z, .1, 1.5, 3.5 * b.s, 7, 3.6, 1.2, 1); } dead = true; } else if (b.p.y < 1300 && hitsBuilding(b.p)) { G.fx.sparks(b.p, 2, 30, .8); dead = true; } }
       if (dead) { b.on = false; this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; }
       const k = b.s * clamp(G.camera.position.distanceTo(b.p) / 300, 1, 6); this.mesh.setMatrixAt(i, M.compose(b.p, Q.setFromUnitVectors(F, D.copy(b.v).normalize()), S.set(k, k, 1 + b.s * .3)));
     }

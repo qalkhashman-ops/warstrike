@@ -68,12 +68,12 @@ def cft(rect):
 wells=[]; cR=cft(R_CFT[0]); cL=mirror(cft(R_CFT[1]))
 def missile(x,y,z_,L=3.66,r=.09,tint=R_WHITE):
     q=[(0,.004),(.06,.03),(.18,.062),(.34,.084),(.5,1*r),(L-.02,r),(L,.05)]; m=[rev([(a+z_-L/2,b) for a,b in q],tint,10,(x,y,0))]
-    for zf,sp,ch in ((.36*L,.2,.42),(.92*L,.17,.36)):
+    for zf,sp,ch in (((.17*L,.085,.17),(.94*L,.11,.26)) if r<.07 else ((.42*L,.13,.36),(.94*L,.12,.26))):
         for a in (.785,2.356,3.927,5.498): ca,sa=np.cos(a),np.sin(a); z1=z_-L/2+zf; tri=np.array([(x+ca*r,y+sa*r,z1-ch/2),(x+ca*(r+sp),y+sa*(r+sp),z1+ch*.1),(x+ca*(r+sp),y+sa*(r+sp),z1+ch*.32),(x+ca*r,y+sa*r,z1+ch/2)]); nn=np.array([-sa,ca,0]); mm=((tint[0]+tint[2])/2,(tint[1]+tint[3])/2); m+=[[tri,np.tile(nn*sg,(4,1)),np.tile(mm,(4,1)),np.array([(0,1,2),(0,2,3)] if sg>0 else [(0,2,1),(0,3,2)])] for sg in(1,-1)]
     return m
 st=[]; WY=.02
 for sd in(-1,1):
-    for dx,L_,r_ in ((-.42,3.0,.064),(.42,3.66,.089)): x=sd*(3.05+dx); st+=missile(x,-.42,.55,L_,r_); st+=[box((x-np.sign(dx)*.0,-.42+r_+.05,.55),(.07,.09,2.2),R_DARKG)]
+    for dx,L_,r_ in ((-.42,3.3,.058),(.42,4.05,.078)): x=sd*(3.05+dx); st+=missile(x,-.42,.55,L_,r_); st+=[box((x-np.sign(dx)*.0,-.42+r_+.05,.55),(.07,.09,2.2),R_DARKG)]
     for q in range(3): st+=[rev([(-1.55+a+q*2.35,b) for a,b in ((0,.01),(.25,.1),(.6,.165),(1.35,.165),(1.75,.09),(2.0,.09))],R_GREEN,12,(sd*1.72,-.98,0)),box((sd*1.72,-.80,-.5+q*2.35),(.1,.2,.7),R_DARKG)]; [st.append(box((sd*1.72,-.98,.27+q*2.35),s_,R_DARKG)) for s_ in((.5,.02,.24),(.02,.5,.24))]
 st+=[rev([(-3.2+a,b) for a,b in ((0,.05),(.12,.15),(.35,.19),(1.9,.19),(2.3,.1))],R_DARKG,14,(-.95,-1.05,0))]            # targeting pod on the left intake
 store=fixn(merge([fixn(m) for m in st]))

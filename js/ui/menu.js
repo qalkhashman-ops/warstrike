@@ -5,18 +5,22 @@ import { AIRCRAFT } from '../aircraft/index.js';
 import { aircraftModel, loadHero } from '../entities/aircraftModels.js';
 import { surfaceAt } from '../world/terrain.js';
 import { MISSIONS } from '../game/missions.js';
+import { WEATHER, WEATHER_IDS, SKY, setWeather, rollWeather } from '../world/weather.js';
 import { Career, RANKS } from '../game/career.js';
 const $ = id => document.getElementById(id), V = new THREE.Vector3(), CL = { ir: 'HEAT SEEKER', radar: 'RADAR MISSILE', ground: 'AIR TO GROUND' };
 const keep = (k, v) => { try { localStorage[k] = v; } catch { /* storage blocked */ } }, read = k => { try { return localStorage[k]; } catch { return undefined; } };
 /** Hangar: mode, mission, aircraft and loadout, floating over the coast. */
 export class Menu {
   constructor(onDeploy, onQuality) {
-    this.t = 0; this.pos = new THREE.Vector3(-15200, 900, 9800); this.pos.y = Math.max(surfaceAt(this.pos.x, this.pos.z) + 780, 780); this.tab = 'mission'; Career.mode = read('wsMode') === 'sandbox' ? 'sandbox' : 'duty'; this.id = read('wsJet') || 'f15sa'; this.mission = read('wsMission') || 'intercept'; this.tier = +read('wsTier') || 1; this.lo = {};
+    this.t = 0; this.pos = new THREE.Vector3(-15200, 900, 9800); this.pos.y = Math.max(surfaceAt(this.pos.x, this.pos.z) + 780, 780); this.tab = 'mission'; Career.mode = read('wsMode') === 'sandbox' ? 'sandbox' : 'duty'; this.id = read('wsJet') || 'f15sa'; this.mission = read('wsMission') || 'intercept'; this.tier = +read('wsTier') || 1; this.lo = {}; this.wx = read('wsWeather') || 'random';
     $('deploy').onclick = () => this.go(onDeploy); $('quality').innerHTML = Object.entries(QUALITY).map(([k, q]) => `<button data-q="${k}" class="${G.qName === k ? 'on' : ''}">${q.label}</button>`).join(''); for (const b of $('quality').children) b.onclick = () => onQuality(b.dataset.q);
     $('invert').onclick = () => { G.invert = !G.invert; keep('wsInvert', G.invert ? 1 : 0); this.head(); }; $('credits').onclick = () => { $('creditbox').hidden = false; }; $('creditx').onclick = () => { $('creditbox').hidden = true; };
-    for (const b of $('modes').children) b.onclick = () => { G.audio?.click(); Career.mode = b.dataset.mode; keep('wsMode', Career.mode); this.fix(); this.draw(); }; for (const b of $('tabs').children) b.onclick = () => { G.audio?.click(); this.tab = b.dataset.tab; this.draw(); };
+    for (const b of $('modes').children) b.onclick = () => { G.audio?.click(); Career.mode = b.dataset.mode; keep('wsMode', Career.mode); this.fix(); this.forecast(); this.draw(); }; for (const b of $('tabs').children) b.onclick = () => { G.audio?.click(); this.tab = b.dataset.tab; this.draw(); };
+    $('career').addEventListener('click', e => { const b = e.target.closest('[data-wx]'); if (!b) return; G.audio?.click(); this.wx = b.dataset.wx; keep('wsWeather', this.wx); this.forecast(true); this.head(); });
     $('panel').addEventListener('click', e => this.click(e.target.closest('[data-act]'))); this.fix(); this.hero(); this.draw();
   }
+  /** Active Duty flies in whatever comes. Sandbox may choose, and shows the choice behind the menu. */
+  forecast(roll) { const id = Career.duty || this.wx === 'random' ? (roll || !this.cast ? this.cast = rollWeather() : this.cast) : this.wx; if (SKY.id !== id || !this.set) { this.set = true; setWeather(id); G.post?.cut(); } }
   /** Nothing stays selected that this mode does not allow. */
   fix() { if (!AIRCRAFT[this.id] || !Career.hasJet(this.id)) { this.id = 'f15sa'; this.hero(); } const m = MISSIONS.find(q => q.id === this.mission); if (!m || (m.sandbox && Career.duty)) this.mission = 'intercept'; this.tier = Math.min(Math.max(1, this.tier), Career.maxTier); }
   /** Weapon ids for the selected jet, one per slot. */
@@ -29,7 +33,7 @@ export class Menu {
   }
   head() {
     $('invert').textContent = `PITCH ${G.invert ? 'INVERTED' : 'NORMAL'}`; for (const b of $('modes').children) { const on = b.dataset.mode === Career.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } for (const b of $('tabs').children) { const on = b.dataset.tab === this.tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } const d = Career.d, r = Career.rank, n = RANKS[r + 1];
-    $('career').innerHTML = Career.duty ? `<b>${Career.rankName}</b><em><u style="transform:scaleX(${Career.rankK})"></u></em><span>${n ? `${d.xp} / ${n[1]} XP` : `${d.xp} XP`}</span><b class="cr">${d.credits} CR</b>` : '<b>SANDBOX</b><span>Every jet, weapon and difficulty is open. Nothing here counts towards your career.</span>';
+    $('career').innerHTML = Career.duty ? `<b>${Career.rankName}</b><em><u style="transform:scaleX(${Career.rankK})"></u></em><span>${n ? `${d.xp} / ${n[1]} XP` : `${d.xp} XP`}</span><span class="fc">FORECAST <b>${SKY.w.name}</b></span><b class="cr">${d.credits} CR</b>` : `<b>WEATHER</b><div class="wx">${['random', ...WEATHER_IDS].map(k => `<button data-wx="${k}" class="${k === this.wx ? 'on' : ''}" aria-pressed="${k === this.wx}">${{ random: 'RANDOM', clear: 'CLEAR', cloudy: 'OVERCAST', fog: 'FOG', haze: 'HAZE', rain: 'RAIN', storm: 'STORM' }[k]}</button>`).join('')}</div><span class="note">${this.wx === 'random' ? 'Next: ' + SKY.w.name.toLowerCase() : SKY.w.note}</span>`;
   }
   draw() {
     this.head(); const p = $('panel'), duty = Career.duty; let h = '';
@@ -40,7 +44,7 @@ export class Menu {
   }
   /** Shows the small model at once and swaps in the full one when it has loaded. */
   hero() { const id = this.id, put = () => { if (this.m) G.scene.remove(this.m.root); this.m = aircraftModel(id, 0, true); G.scene.add(this.m.root); this.m.root.visible = !!this.open; }; put(); this.loading = loadHero(id).then(full => { if (full && this.id === id) put(); }); }
-  show(v) { this.open = v; document.body.classList.toggle('menu', v); this.m.root.visible = v; if (v) { this.fix(); this.draw(); } }
+  show(v) { this.open = v; document.body.classList.toggle('menu', v); this.m.root.visible = v; if (v) { this.fix(); this.forecast(this.seen); this.seen = true; this.draw(); } }
   update(dt) {
     this.t += dt; const m = this.m, r = m.root, t = this.t, s = AIRCRAFT[this.id]; r.position.copy(this.pos); r.position.y += Math.sin(t * .8) * .8; r.rotation.set(Math.sin(t * .5) * .05, .9, Math.sin(t * .37) * .20, 'YXZ'); m.pose({ pitch: Math.sin(t * .5) * .6, roll: Math.cos(t * .37) * .5, yaw: Math.sin(t * .3) * .4 }, s.noAB ? .5 : .62 + Math.sin(t * .4) * .2, .1, s.tv);
     const a = 4.55 + Math.sin(t * .10) * .75, c = G.camera; // frame the jet inside whatever space the panels leave free

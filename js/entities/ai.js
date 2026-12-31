@@ -34,8 +34,8 @@ class Pilot {
       const t = this.tgt, d = t.pos.distanceTo(p.pos); V.copy(t.pos).sub(p.pos).divideScalar(d); const nose = p.fwd.dot(V), lead = clamp(d / (d < 1300 ? p.spec.gun.speed : 900), 0, 4); dir.copy(t.pos).addScaledVector(t.vel, lead).sub(p.pos).normalize();
       if (this.crank > 0) { this.crank -= dt; W.crossVectors(V, W.set(0, 1, 0)).multiplyScalar(this.side); dir.multiplyScalar(.62).addScaledVector(W, .7).normalize(); } // turn away from the return shot while the missile flies
       else if (d < 230 && nose > .2 || this.evade > 0) { if (this.evade <= 0) { this.evade = rand(1.2, 2.2); this.br = new THREE.Vector3(rand(-1, 1), rand(-.1, .6), rand(-1, 1)).normalize(); } dir.copy(p.fwd).addScaledVector(this.br, .9).normalize(); } // break off before a collision
-      else if (p.speed < 135 && !p.spec.noAB) { dir.copy(p.fwd); dir.y = -.25; dir.normalize(); } // out of energy: unload and dive for speed
-      c.boost = d > 2500 || p.speed < p.spec.cruise * .95; c.brake = d < 450 && nose > .85 && p.speed > t.vel.length() * 1.3;
+      else if (p.ias < 135 && !p.spec.noAB) { dir.copy(p.fwd); dir.y = -.25; dir.normalize(); } // out of energy: unload and dive for speed
+      c.boost = d > 2500 || p.ias < p.spec.cruise * .95; c.brake = d < 450 && nose > .85 && p.speed > t.vel.length() * 1.3;
       const air = p.weapons.map((w, i) => [WEAPONS[w.id], i]).filter(([w]) => w.kind === 'air'), pick = air.find(([w, i]) => (w.cls === 'ir') === (d < 5200) && G.weapons.ready(p, i)) || air.find(([w, i]) => w.cls === 'ir' ? d < 6000 && G.weapons.ready(p, i) : G.weapons.ready(p, i));
       if (pick) {
         const [w, i] = pick, reach = Math.min(lockRange(p, w, t), 21000) * (.62 + this.skill * .2); this.silent = p.spec.irst > 0 && d < p.spec.irst; // infrared search gives the victim no radar warning
@@ -46,7 +46,7 @@ class Pilot {
           }
         } else this.lock = Math.max(0, this.lock - dt);
       }
-      if (p.abilityCd <= 0 && (this.abT = (this.abT || 0) - dt) < 0) { this.abT = .5; const id = p.spec.ability.id; if (id === 'cobra' && p.speed < 300 && p.pos.y > surfaceAt(p.pos.x, p.pos.z) + 700) { if (enemiesOf(p.team, 'air', T).some(e => e.fwd && e.pos.distanceTo(p.pos) < 800 && V.copy(p.pos).sub(e.pos).normalize().dot(e.fwd) > .93) && Math.random() < .35 * this.skill) p.useAbility(); } else if (id === 'snap' && d < 1800 && nose < .6 && Math.random() < .4 * this.skill) p.useAbility(); else if (id === 'aesa' && d > 6000) p.useAbility(); }
+      if (p.abilityCd <= 0 && (this.abT = (this.abT || 0) - dt) < 0) { this.abT = .5; const id = p.spec.ability.id; if (id === 'cobra' && p.ias < 300 && p.pos.y > surfaceAt(p.pos.x, p.pos.z) + 700) { if (enemiesOf(p.team, 'air', T).some(e => e.fwd && e.pos.distanceTo(p.pos) < 800 && V.copy(p.pos).sub(e.pos).normalize().dot(e.fwd) > .93) && Math.random() < .35 * this.skill) p.useAbility(); } else if (id === 'snap' && d < 1800 && nose < .6 && Math.random() < .4 * this.skill) p.useAbility(); else if (id === 'aesa' && d > 6000) p.useAbility(); }
       if (d < 450 + this.skill * 600 && p.fwd.dot(dir) > .9935 && !p.gun.jam) this.burst = .3; if ((this.burst -= dt) > 0) { W.copy(p.fwd); const e = .031 * (1.2 - this.skill); W.x += rand(-1, 1) * e; W.y += rand(-1, 1) * e; G.weapons.gun(p, dt, W); }
     } else { this.lock = 0; this.wayT -= dt; if (this.wayT < 0 || p.pos.distanceTo(this.way) < 900) this.pickWay(); dir.copy(this.way).sub(p.pos).normalize(); c.boost = false; }
     if (Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > WORLD.limit) dir.set(-p.pos.x, 0, -p.pos.z).normalize(); if (p.pos.y > 9000) dir.y = Math.min(dir.y, -.15);

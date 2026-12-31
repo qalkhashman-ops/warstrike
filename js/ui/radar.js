@@ -1,12 +1,12 @@
 import { G, clamp } from '../core/state.js';
 import { W, SIZE } from '../world/data.js';
-import { heightAt } from '../world/terrain.js';
+import { heightAt, waterAt } from '../world/terrain.js';
 import { knows } from '../entities/sensors.js';
 /** Heading-up tactical display. Tap it to change range. */
 export class Radar {
   constructor() { this.c = document.getElementById('radar'); this.x = this.c.getContext('2d'); this.ranges = [8000, 16000, 32000]; this.range = 16000; this.c.addEventListener('pointerdown', () => { this.range = this.ranges[(this.ranges.indexOf(this.range) + 1) % 3]; }); this.map = this.relief(); this.resize(); }
   resize() { const r = this.c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); this.s = r.width || 180; this.c.width = this.c.height = this.s * d; this.x.setTransform(d, 0, 0, d, 0, 0); }
-  relief() { const N = 384, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N); for (let j = 0, i = 0; j < N; j++) for (let k = 0; k < N; k++, i += 4) { const x = (k / N - .5) * SIZE, z = (j / N - .5) * SIZE, h = heightAt(x, z), s = clamp((h - heightAt(x + 160, z + 160)) / 160 + .5, 0, 1); if (h < 0) im.data.set([5, 16, 24, 255], i); else { const q = 20 + s * 44 + h * .012; im.data.set([q * .62, q * .92, q * .70, 255], i); } } g.putImageData(im, 0, 0); return c; }
+  relief() { const N = 384, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), im = g.createImageData(N, N); for (let j = 0, i = 0; j < N; j++) for (let k = 0; k < N; k++, i += 4) { const x = (k / N - .5) * SIZE, z = (j / N - .5) * SIZE, h = heightAt(x, z), s = clamp((h - heightAt(x + 160, z + 160)) / 160 + .5, 0, 1); if (waterAt(x, z)) im.data.set([5, 16, 24, 255], i); else { const q = 20 + s * 44 + h * .012; im.data.set([q * .58, q * .95, q * .62, 255], i); } } g.putImageData(im, 0, 0); return c; }
   draw(p, pl) {
     const g = this.x, S = this.s, R = S / 2 - 2, k = R / this.range, hd = Math.atan2(p.fwd.x, -p.fwd.z), ca = Math.cos(hd), sa = Math.sin(hd), at = q => { const dx = q.x - p.pos.x, dz = q.z - p.pos.z; return [(dx * ca + dz * sa) * k, (dz * ca - dx * sa) * k]; };
     g.clearRect(0, 0, S, S); g.save(); g.translate(S / 2, S / 2); g.beginPath(); g.arc(0, 0, R, 0, 7); g.clip(); g.fillStyle = '#05100f'; g.fillRect(-R, -R, S, S); g.save(); g.rotate(-hd); const m = SIZE * k; g.globalAlpha = .85; g.drawImage(this.map, (-SIZE / 2 - p.pos.x) * k, (-SIZE / 2 - p.pos.z) * k, m, m); g.restore(); g.globalAlpha = 1;

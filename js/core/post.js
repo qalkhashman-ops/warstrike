@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { G } from './state.js';
+import { renderClouds, cutClouds } from '../world/clouds.js';
 
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -53,7 +54,7 @@ class ScenePass extends Pass {
   }
   setSize(w, h) { this.rt.setSize(w, h); this.u.uAsp.value = w / h; }
   render(r, write) {
-    const c = G.camera;
+    const c = G.camera; renderClouds(r, this.rt.depthTexture, this.rt.width, this.rt.height);
     r.setRenderTarget(this.rt); r.clear(); r.render(G.scene, c);
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     if (this.first) { this.prev.copy(this.vp); this.first = false; }
@@ -74,10 +75,11 @@ class FinalPass extends Pass {
         { // compact FXAA-style edge smoothing
           float nw = lu(vUv - uPx * .5), se = lu(vUv + uPx * .5), ne = lu(vUv + vec2(.5, -.5) * uPx), sw = lu(vUv + vec2(-.5, .5) * uPx), hi = max(max(nw, se), max(ne, sw)), lo = min(min(nw, se), min(ne, sw));
           if (hi - lo > max(.02, hi * .1)) { vec2 d = vec2((sw + se) - (nw + ne), (nw + sw) - (ne + se)); d = clamp(d / (min(abs(d.x), abs(d.y)) + .02), -4., 4.) * uPx; c = (texture2D(t, vUv - d * .17).rgb + texture2D(t, vUv + d * .17).rgb) * .3 + (texture2D(t, vUv - d * .5).rgb + texture2D(t, vUv + d * .5).rgb) * .2; } }
-        c = toneMapping(c * .74); float l = dot(c, vec3(.2126,.7152,.0722));
-        c = mix(vec3(l), c, .90 - uG * .85); // film grade: slightly desaturated, cool shadows, warm highlights
-        c = mix(c * vec3(.95, .99, 1.05), c * vec3(1.02, 1., .965), smoothstep(.04, .6, l)); c = mix(c, c * c * (3. - 2. * c), .16);
-        c *= 1. - r * .42; c *= mix(1., smoothstep(.62, .16, sqrt(r) + uG * .34), min(uG * 1.7, 1.)); // greyout closes in from the edges c = mix(c, vec3(.55,.03,.02), uHurt * smoothstep(.06, .5, r) * .8);
+        c = toneMapping(c * .82); float l = dot(c, vec3(.2126,.7152,.0722));
+        c = mix(vec3(l), c, 1.0 - uG * .92); // film grade: rich colour, violet-blue shadows, golden highlights, firm contrast
+        c = mix(c * vec3(.93, .97, 1.12), c * vec3(1.055, 1.0, .925), smoothstep(.03, .55, l)); c = mix(c, c * c * (3. - 2. * c), .22); c += vec3(.0022, .0026, .0060) * (1. - smoothstep(0., .25, l));
+        c *= 1. - r * .46; c *= mix(1., .16 + .84 * smoothstep(.72, .18, sqrt(r) + uG * .26), min(uG * 1.5, 1.)); // greyout closes in from the edges
+        c = mix(c, vec3(.55,.03,.02), uHurt * smoothstep(.06, .5, r) * .8);
         c = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1./2.4)) - .055, step(.0031308, c));
         c += (fract(sin(dot(vUv + fract(uT), vec2(12.9898,78.233))) * 43758.5453) - .5) * .014;
         gl_FragColor = vec4(c, 1.); }`,
@@ -120,5 +122,5 @@ export class Post {
     const u = this.scene.u; u.uMB.value = p.mb; u.uRad.value = p.radial; u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0;
     this.final.u.uT.value = G.time % 10; this.final.u.uHurt.value = p.hurt; this.final.u.uG.value = p.g; this.c.render();
   }
-  cut() { this.scene.first = true; }
+  cut() { this.scene.first = true; cutClouds(); }
 }

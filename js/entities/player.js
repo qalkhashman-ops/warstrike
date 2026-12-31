@@ -43,23 +43,22 @@ export class Player {
     // ---- weapons. A new button selects that weapon; the same button again is the smart lock.
     const n = p.weapons.length; if (a.slot !== undefined && a.slot < n) { if (a.slot === this.slot) this.smartLock(); else this.swap(a.slot); } if (a.next) this.swap((this.slot + 1) % n); if (a.prev) this.swap((this.slot + n - 1) % n); if (a.target) this.smartLock();
     this.track(dt); const w = this.weapon; this.gunSight();
-    if (a.gun) { let aim = null; if (this.lead) { V.copy(this.lead); if (V.angleTo(p.fwd) < .034) aim = V.clone(); } if (!G.weapons.gun(p, dt, aim) && p.gun.jam) G.audio?.every('jam', .25, () => G.audio.tone(200, .05, .05)); }
+    if (a.gun) { let aim = null; if (this.lead) { V.copy(this.lead); if (V.angleTo(p.fwd) < .034) aim = V.clone(); } if (!G.weapons.gun(p, dt, aim) && p.gun.jam) G.audio?.every('jam', .25, () => G.audio.no()); }
     const locked = this.lock >= 1 && this.target; this.noLock = Math.max(0, (this.noLock || 0) - dt);
     if (w.dumb) { if (a.fire) this.shoot(w, w.g && locked ? this.target : null); }
     else if (a.firePress || (a.fire && w.multi && locked)) {
-      if (p.weapons[this.slot].n < 1) { if (a.firePress) { G.audio?.tone(240, .08, .05); this.why = 'RELOADING'; this.noLock = .8; } } else if (locked) { if (this.shoot(w, this.target) && w.multi) this.ripple(w); } else if (a.firePress) { this.why = !this.target ? 'NO TARGET' : !this.inRange ? 'OUT OF RANGE' : !this.sight ? 'NO LINE OF SIGHT' : 'NOT LOCKED'; this.noLock = 1; G.audio?.tone(300, .1, .05); }
+      if (p.weapons[this.slot].n < 1) { if (a.firePress) { G.audio?.no(); this.why = 'RELOADING'; this.noLock = .8; } } else if (locked) { if (this.shoot(w, this.target) && w.multi) this.ripple(w); } else if (a.firePress) { this.why = !this.target ? 'NO TARGET' : !this.inRange ? 'OUT OF RANGE' : !this.sight ? 'NO LINE OF SIGHT' : 'NOT LOCKED'; this.noLock = 1; G.audio?.no(); }
     }
     if (a.flare) { const r = G.weapons.flare(p); if (r && r !== true) this.judge = { ...r, until: G.time + 2.6 }; else if (r === true) this.judge = null; }
     if (a.view) { this.view = (this.view + 1) % 3; p.show(this.view !== 2); } this.look = a.look; p.update(dt); if (!p.alive) return; if (this.view === 2) p.show(false); G.weapons.cool(p, dt); G.weapons.reload(p, dt); this.warnings(dt, w);
   }
-  shoot(w, t) { const m = G.weapons.fire(this.p, this.slot, t); if (m && w.type !== 'rocket') G.audio?.voice(w.cls === 'ir' ? 'r_fox2' : w.cls === 'radar' ? 'r_fox3' : t?.type === 'radar' || t?.type === 'sam' || t?.type === 'sam2' ? 'r_magnum' : 'r_rifle', 1.5, 1); return m; }
+  shoot(w, t) { const m = G.weapons.fire(this.p, this.slot, t); if (m && (w.type === 'bomb' || w.type === 'glide' || w.type === 'cruise')) G.audio?.release(); return m; }
   warnings(dt, w) {
     const p = this.p, A = G.audio; this.threats.length = 0; let tti = 99; // A Su-57 tracking you with its infrared sensor gives no warning until it fires.
     for (const m of G.missiles) if (m.alive && m.target === p && !m.decoy && !m.strategic) { const d = m.pos.distanceTo(p.pos), t = d / Math.max(60, V.copy(m.vel).sub(p.vel).dot(D.copy(p.pos).sub(m.pos).normalize())); m.tti = t; tti = Math.min(tti, t); this.threats.push({ e: m, level: 2, tti: t }); }
     for (const e of G.aircraft) if (e.alive && e.pilot?.tgt === p && e.pilot.lock > .12 && (!e.pilot.silent || p.spec.das)) this.threats.push({ e, level: 1 }); for (const g of G.ground) if (g.alive && g.target === p && g.lock > .1) this.threats.push({ e: g, level: 1 });
-    this.rwr = tti < 99 ? 2 : this.threats.length ? 1 : 0; this.tti = tti; A?.rwr(this.rwr, tti); if (this.rwr === 2 && tti < 12) A?.voice('missile', tti < 5 ? 2.3 : 4.5, 4); if (w.lock && this.target) A?.lockTone(this.lock, w.cls);
-    let sink = 99; for (const k of [.8, 1.6, 2.6, 3.8]) { W.copy(p.pos).addScaledVector(p.vel, k); W.y += Math.min(k * k * 14 * clamp(p.up.y, 0, 1), 60); if (W.y < surfaceAt(W.x, W.z) + 12) { sink = k; break; } } this.pull = sink < 3 && !p.hover; if (this.pull) A?.voice('pullup', 1.9, 5); else if (p.stall) A?.voice('stall', 2.6, 3); else if (!p.hover && p.pos.y - surfaceAt(p.pos.x, p.pos.z) < 45 && p.vel.y < -3) A?.voice('altitude', 5, 1);
-    if (this.lead && this.lead.angleTo(p.fwd) < .02 && this.gunD < 1100) A?.voice('shoot', 6, 1);
+    this.rwr = tti < 99 ? 2 : this.threats.length ? 1 : 0; this.tti = tti; A?.rwr(this.rwr, tti); A?.lockTone(w.lock && this.target ? this.lock : 0, w.cls);
+    let sink = 99; for (const k of [.8, 1.6, 2.6, 3.8]) { W.copy(p.pos).addScaledVector(p.vel, k); W.y += Math.min(k * k * 14 * clamp(p.up.y, 0, 1), 60); if (W.y < surfaceAt(W.x, W.z) + 12) { sink = k; break; } } this.pull = sink < 3 && !p.hover; if (this.pull) A?.caution('pull'); else if (p.stall) A?.caution('stall');
   }
   swap(i) { if (i === this.slot) return; const k = this.weapon.kind; this.slot = i; this.lock = 0; if (this.weapon.kind !== k) this.target = null; if (!this.target) this.target = this.nearest(false); G.audio?.click(); }
   /** Everything the selected weapon could be fired at. Air-to-air weapons may also go after missiles that are coming for you or your side. */
@@ -67,8 +66,8 @@ export class Player {
   nearest(strict) { const p = this.p, w = this.weapon, cone = p.cueT > 0 ? 3.2 : Math.max(w.cone, .9); let b = 1e9, t = null; for (const e of this.candidates()) { const d = e.pos.distanceTo(p.pos); if (e.dying) continue; const a = V.copy(e.pos).sub(p.pos).angleTo(p.fwd); if (a > cone || d > Math.max(w.range * 1.6, 9000)) continue; const reach = lockRange(p, w, e), c = a + (d > reach ? .35 + d / reach * .1 : 0) + (strict && !lineOfSight(p.pos, e.pos, 5) ? .5 : 0); if (c < b) { b = c; t = e; } } return t; }
   /** Second tap on a weapon: lock whatever enemy jet, incoming missile or ground target is closest to the crosshair, at once. */
   smartLock() {
-    const p = this.p, w = this.weapon, t = this.nearest(true); if (!w.lock && !t) return; if (!t) { this.why = 'NOTHING NEAR THE CROSSHAIR'; this.noLock = 1.1; G.audio?.tone(300, .1, .05); return; }
-    this.target = t; const d = t.pos.distanceTo(p.pos), ang = V.copy(t.pos).sub(p.pos).angleTo(p.fwd); this.lock = d < lockRange(p, w, t) && ang < w.cone && lineOfSight(p.pos, t.pos, 5) ? 1 : .35; this.flashT = .35; if (this.lock === 1) G.audio?.tone(1180, .09, .06); else G.audio?.click();
+    const p = this.p, w = this.weapon, t = this.nearest(true); if (!w.lock && !t) return; if (!t) { this.why = 'NOTHING NEAR THE CROSSHAIR'; this.noLock = 1.1; G.audio?.no(); return; }
+    this.target = t; const d = t.pos.distanceTo(p.pos), ang = V.copy(t.pos).sub(p.pos).angleTo(p.fwd); this.lock = d < lockRange(p, w, t) && ang < w.cone && lineOfSight(p.pos, t.pos, 5) ? 1 : .35; this.flashT = .35; if (this.lock === 1) { if (w.cls === 'ir') G.audio?.click(); else G.audio?.lockOn(); } else G.audio?.click();
   }
   /** After releasing a small bomb, move on to the nearest target that has none on its way, keeping the lock. */
   ripple(w) { const p = this.p, busy = new Set(G.missiles.filter(m => m.owner === p).map(m => m.target)); let b = 1e9, t = null; for (const e of enemiesOf(0, 'ground', T)) { const d = e.pos.distanceTo(p.pos); if (busy.has(e) || d > w.range || V.copy(e.pos).sub(p.pos).angleTo(p.fwd) > w.cone) continue; const k = e.pos.distanceTo(this.target.pos); if (k < b) { b = k; t = e; } } if (t) this.target = t; }
@@ -80,18 +79,18 @@ export class Player {
   /** Gun sight, separate from the missile target: the nearest enemy jet or cruise missile inside cannon range, and the direction the nose must point to hit it. */
   gunSight() {
     this.lead = null; this.gunT = null; const p = this.p; let b = 2200; for (const e of enemiesOf(0, 'air', T)) { const d = e.pos.distanceTo(p.pos); if (d < b && knows(0, e) && V.copy(e.pos).sub(p.pos).angleTo(p.fwd) < .8) { b = d; this.gunT = e; } } let t = this.gunT; const rk = this.weapon.dumb && this.weapon.kind === 'ground';
-    if (!t) { const g = this.target; if (g?.kind === 'ground' && g.pos.distanceTo(p.pos) < 3200) t = g; else return; } const s = rk && t.kind === 'ground' ? 760 : p.spec.gun.speed; const l = (this.leadV ??= new THREE.Vector3()); let tt = b / s; for (let i = 0; i < 4; i++) { l.copy(t.pos).sub(p.pos); if (t.vel) l.addScaledVector(t.vel, tt); if (!rk || t.kind !== 'ground') l.addScaledVector(p.vel, -tt); tt = l.length() / s; } l.y += 4.9 * tt * tt; this.gunD = t.pos.distanceTo(p.pos); this.lead = l.normalize();
+    if (!t) { const g = this.target; if (g?.kind === 'ground' && g.pos.distanceTo(p.pos) < 3200) t = g; else return; } const s = rk && t.kind === 'ground' ? this.weapon.speed * .97 : p.spec.gun.speed; const l = (this.leadV ??= new THREE.Vector3()); let tt = b / s; for (let i = 0; i < 4; i++) { l.copy(t.pos).sub(p.pos); if (t.vel) l.addScaledVector(t.vel, tt); if (!rk || t.kind !== 'ground') l.addScaledVector(p.vel, -tt); tt = l.length() / s; } l.y += 4.9 * tt * tt; this.gunD = t.pos.distanceTo(p.pos); this.lead = l.normalize();
   }
   cam(dt, snap = false) {
-    const c = G.camera, p = this.p, M = p.mach; this.fov = lerp(this.fov, !p.alive ? 55 : p.ctl.boost ? 68 : p.ctl.brake ? 55 : 59 + clamp(M - .8, 0, 1) * 5, damp(2.4, dt)); const narrow = c.aspect < 1 ? 1.25 : 1; if (Math.abs(c.fov - this.fov * narrow) > .02) { c.fov = this.fov * narrow; c.updateProjectionMatrix(); }
+    const c = G.camera, p = this.p, M = p.mach; this.fov = lerp(this.fov, !p.alive ? 55 : p.hover > .3 ? 60 : (p.ctl.boost ? 79 : p.ctl.brake ? 60 : 66) + clamp(p.ias / 420, 0, 1.2) * 7, damp(3, dt)); const narrow = c.aspect < 1 ? 1.25 : 1; if (Math.abs(c.fov - this.fov * narrow) > .02) { c.fov = this.fov * narrow; c.updateProjectionMatrix(); }
     if (!p.alive) { const t = this.deadT * .22; V.set(Math.cos(t) * 150, 60, Math.sin(t) * 150).add(p.pos); V.y = Math.max(V.y, surfaceAt(V.x, V.z) + 25); c.position.lerp(V, snap ? 1 : damp(1.6, dt)); c.up.copy(UP); c.lookAt(p.pos); this.shake(dt); return; }
     if (p.dying) { V.copy(p.vel).normalize(); this.lag.lerp(V, snap ? 1 : damp(1.8, dt)).normalize(); c.position.copy(p.pos).addScaledVector(this.lag, -52).add(W.set(0, 15, 0)); const g = surfaceAt(c.position.x, c.position.z) + 8; if (c.position.y < g) c.position.y = g; c.up.copy(UP); c.lookAt(p.pos); this.shake(dt); return; } // out of control: watch it from outside
     // carry the camera's up along with the turn, so loops stay smooth, and let it drift back to the horizon
     this.camDir.copy(p.fwd); const dot = this.camUp.dot(this.camDir); this.camUp.addScaledVector(this.camDir, -dot).normalize(); const steep = Math.abs(this.camDir.y); W.copy(UP).lerp(p.up, .16).addScaledVector(this.camDir, -W.dot(this.camDir)); if (W.lengthSq() > .02) this.camUp.lerp(W.normalize(), snap ? 1 : damp(2.6 * clamp((.97 - steep) / .3, 0, 1), dt)).normalize();
-    this.lag.lerp(p.fwd, snap ? 1 : damp(5.5, dt)).normalize(); const big = p.model.length / 24;
+    this.lag.lerp(p.fwd, snap ? 1 : damp(7, dt)).normalize(); const big = p.model.length / 24;
     if (this.view === 2) { V.set(0, 1.3, -p.model.length * .27).applyQuaternion(p.quat).add(p.pos); c.position.copy(V); c.up.copy(p.up); c.lookAt(V.add(this.look ? D.copy(p.fwd).negate() : p.fwd)); }
     else {
-      const back = (this.view ? 20 : 31) * big + (p.ctl.boost ? 3.5 : 0) + (p.special ? 6 : 0), up = (this.view ? 4.4 : 7) * big; this.dist2 = lerp(this.dist2 ?? back, back, snap ? 1 : damp(2.4, dt)); D.copy(this.look ? p.fwd : this.lag); if (this.look) D.negate(); c.position.copy(p.pos).addScaledVector(D, -this.dist2).addScaledVector(this.camUp, up); const g = surfaceAt(c.position.x, c.position.z) + 4; if (c.position.y < g) c.position.y = g; c.up.copy(this.camUp); c.lookAt(V.copy(c.position).add(this.look ? D : p.fwd)); }
+      const back = (this.view ? 20 : 31) * big + (p.ctl.boost ? 5 : 0) + (p.special ? 6 : 0), up = (this.view ? 4.4 : 7) * big; this.dist2 = lerp(this.dist2 ?? back, back, snap ? 1 : damp(2.4, dt)); D.copy(this.look ? p.fwd : this.lag); if (this.look) D.negate(); c.position.copy(p.pos).addScaledVector(D, -this.dist2).addScaledVector(this.camUp, up); const g = surfaceAt(c.position.x, c.position.z) + 4; if (c.position.y < g) c.position.y = g; c.up.copy(this.camUp); c.lookAt(V.copy(c.position).add(this.look ? D : p.fwd)); }
     this.shake(dt);
   }
   /** Screen-space capsules behind the nozzles, for the heat shimmer. */

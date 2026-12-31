@@ -145,19 +145,44 @@ export function aircraftModel(id, team = 0, hero = false) {
 }
 
 // ---------- ordnance ----------
-const ni = g => g.index ? g.toNonIndexed() : g, cyl = (r0, r1, h, z = 0) => { const g = ni(new THREE.CylinderGeometry(r0, r1, h, 14)); g.rotateX(Math.PI / 2); g.translate(0, 0, z); return g; };
-const fins = (r, span, chord, z, n = 4, turn = .785) => Array.from({ length: n }, (_, i) => { const g = ni(new THREE.BoxGeometry(span, .025, chord)); g.translate(r + span / 2, 0, z); g.rotateZ(i / n * 6.2832 + turn); return g; });
-const nose = (r, h, z) => { const g = ni(new THREE.SphereGeometry(r, 14, 8, 0, 6.2832, 0, Math.PI / 2)); g.scale(1, h / r, 1); g.rotateX(-Math.PI / 2); g.translate(0, 0, z); return g; };
-const ORD = {
-  missile: () => [cyl(.09, .09, 3, .2), nose(.09, .5, -1.3), ...fins(.09, .2, .4, 1.45), ...fins(.09, .16, .32, .1)],
-  bomb: () => [cyl(.12, .19, .7, 1.05), cyl(.19, .19, 1.4), nose(.19, .7, -.7), ...fins(.12, .2, .5, 1.2)],
-  glide: () => [cyl(.09, .09, 1.5), nose(.09, .3, -.75), ...fins(.09, .13, .22, .65), ...[-1, 1].map(s => { const g = ni(new THREE.BoxGeometry(.85, .03, .16)); g.rotateY(s * .5); g.translate(s * .45, .1, .05); return g; })],
-  rocket: () => [cyl(.05, .05, 1.5), nose(.05, .2, -.75), ...fins(.05, .1, .2, .7)],
-  cruise: () => { const b = ni(new THREE.BoxGeometry(.55, .48, 3.6)); return [b, nose(.27, .7, -1.8), ...fins(.25, .4, .4, 1.5, 2, 0), ...[-1, 1].map(s => { const g = ni(new THREE.BoxGeometry(1.5, .05, .34)); g.rotateY(s * .22); g.translate(s * .95, 0, .1); return g; })]; },
-  ballistic: () => [cyl(.55, .55, 8.4, 1.4), cyl(.55, .42, 1.2, -3.4), nose(.42, 2.6, -4), ...fins(.55, .6, 1.1, 5.1)],
+/* Real proportions: an AIM-9X is 3.0 m long and 13 cm thick, an AIM-120 3.7 m and 18 cm. They are drawn at 1.5 times life size so you can still see them leave.
+ * body: [distance from the nose, radius] pairs. fins: [front of the root, root chord, tip chord, span, sweep, count, turn]. bands: coloured rings. */
+const GREY = [.60, .62, .64], DARK = [.045, .047, .05], WHITE = [.74, .75, .76], GREEN = [.20, .235, .15], YEL = [.62, .46, .06], BRN = [.26, .14, .07], GLASS = [.02, .03, .05];
+const BUILD = {
+  aim9: { len: 3.02, body: [[0, .012], [.03, .038], [.08, .056], [.16, .0635], [2.98, .0635], [3.02, .052]], fins: [[.52, .20, .07, .13, .13, 4, .785], [2.62, .36, .22, .16, .12, 4, .785]], nose: [.10, GLASS], bands: [[.95, .05, YEL], [1.75, .05, BRN]], col: GREY },
+  amraam: { len: 3.66, body: [[0, .006], [.12, .034], [.30, .064], [.52, .083], [.66, .089], [3.62, .089], [3.66, .075]], fins: [[1.42, .46, .05, .20, .38, 4, .785], [3.22, .34, .10, .19, .20, 4, .785]], nose: [.55, WHITE], bands: [[1.05, .05, YEL], [2.2, .05, BRN]], col: GREY },
+  long: { len: 4.2, body: [[0, .012], [.18, .06], [.45, .12], [.8, .165], [1.05, .19], [4.14, .19], [4.2, .15]], fins: [[1.9, 1.35, .75, .17, .55, 4, .785], [3.62, .5, .2, .28, .25, 4, .785]], nose: [.8, WHITE], bands: [[1.35, .06, YEL]], col: WHITE },
+  sam: { len: 5.3, body: [[0, .012], [.25, .08], [.6, .15], [.95, .19], [1.2, .20], [5.2, .20], [5.3, .15]], fins: [[4.45, .75, .3, .34, .42, 4, .785]], nose: [.95, WHITE], bands: [[1.5, .07, YEL], [3.1, .07, BRN]], col: GREEN },
+  agm: { len: 2.6, body: [[0, .05], [.05, .10], [.16, .135], [.3, .15], [2.5, .15], [2.6, .11]], fins: [[.95, 1.25, .28, .21, .97, 4, .785], [2.32, .22, .2, .20, .02, 4, .785]], nose: [.12, GLASS], bands: [[.6, .05, YEL]], col: GREEN },
+  rocket: { len: 1.7, body: [[0, .008], [.12, .024], [.28, .035], [1.66, .035], [1.7, .03]], fins: [[1.55, .13, .08, .07, .05, 3, 0]], nose: [.3, DARK], bands: [], col: GREEN },
+  bomb: { len: 3.3, body: [[0, .05], [.1, .075], [.55, .075], [.62, .10], [.9, .19], [1.25, .228], [2.0, .228], [2.55, .15], [2.75, .11], [3.3, .10]], fins: [[.42, .16, .08, .12, .08, 4, .785], [2.72, .55, .4, .26, .14, 4, .785]], nose: [.08, GLASS], bands: [[1.05, .05, YEL]], col: GREEN },
+  glide: { len: 1.8, body: [[0, .015], [.18, .06], [.35, .095], [1.7, .095], [1.8, .08]], fins: [[1.5, .22, .12, .13, .08, 4, .785]], nose: [.0, GREY], bands: [[.5, .04, YEL]], col: GREY, wing: [.85, .16, .8, .45] },
+  cruise: { len: 4.3, body: [[0, .03], [.2, .13], [.6, .23], [1.0, .27], [3.7, .27], [4.3, .17]], fins: [[3.75, .42, .28, .42, .16, 3, 1.571]], nose: [.15, GLASS], bands: [], col: GREY, wing: [2.0, .36, 1.35, .35] },
+  ballistic: { len: 12.6, body: [[0, .06], [1.2, .26], [2.6, .42], [3.4, .44], [4.2, .55], [12.3, .55], [12.6, .45]], fins: [[11.2, 1.3, .6, .55, .6, 4, .785]], nose: [2.6, DARK], bands: [[4.3, .2, WHITE], [8.4, .2, WHITE]], col: GREEN },
 };
-const ordG = {};
-export function ordnance(type) {
-  ordG[type] ??= mergeGeometries(ORD[type]()); const m = mats.ord ??= lit(new THREE.MeshStandardMaterial({ color: 0xa9adaf, roughness: .5, metalness: .3 }), 'plain');
-  const k = new THREE.Mesh(ordG[type], m); k.castShadow = true; k.scale.setScalar(type === 'cruise' ? 2.2 : type === 'ballistic' ? 2 : 1.8); return k;
+const KIND = w => w.type === 'missile' ? (w.sam ? 'sam' : w.kind === 'ground' ? 'agm' : w.cls === 'ir' ? 'aim9' : w.heavy || w.range > 44000 ? 'long' : 'amraam') : w.type;
+function shell(m) {
+  const P = [], C = [], I = [], S = 14, z0 = -m.len / 2, put = (x, y, z, c) => { P.push(x, y, z); C.push(...c); return P.length / 3 - 1; }, rows = []; const cut = [...m.body]; for (const [a, l] of m.bands) for (const q of [a, a + .001, a + l, a + l + .001]) { const j = cut.findIndex(b => b[0] > q), p = cut[j - 1], n = cut[j]; if (j > 0) cut.splice(j, 0, [q, p[1] + (n[1] - p[1]) * (q - p[0]) / (n[0] - p[0])]); }
+  cut.forEach(([z, r]) => { let c = m.col; if (z <= m.nose[0]) c = m.nose[1]; for (const [a, l, b] of m.bands) if (z > a && z <= a + l) c = b; if (z > m.len - .02) c = DARK; const row = []; for (let i = 0; i <= S; i++) { const a = i / S * 6.28318; row.push(put(Math.cos(a) * r, Math.sin(a) * r, z0 + z, c)); } rows.push(row); });
+  for (let k = 0; k < rows.length - 1; k++) for (let i = 0; i < S; i++) { const a = rows[k][i], b = rows[k][i + 1], c = rows[k + 1][i], d = rows[k + 1][i + 1]; I.push(a, b, c, b, d, c); }
+  const e = put(0, 0, z0 + m.len - .05, [.01, .01, .01]), last = rows.at(-1); for (let i = 0; i < S; i++) I.push(last[i], last[i + 1], e);
+  const plate = (q, nx, ny, nz, th, c) => { for (const s of [1, -1]) { const k = q.map(v => put(v[0] + nx * th * s, v[1] + ny * th * s, v[2] + nz * th * s, c)); if (s > 0) I.push(k[0], k[1], k[2], k[0], k[2], k[3]); else I.push(k[0], k[2], k[1], k[0], k[3], k[2]); } };
+  for (const [z, rc, tc, sp, sw, n, turn] of m.fins) { let r = .05; for (let j = 1; j < m.body.length; j++) if (m.body[j][0] >= z) { r = m.body[j][1]; break; } r *= .9; for (let i = 0; i < n; i++) { const a = i / n * 6.28318 + turn, c = Math.cos(a), s = Math.sin(a), f = z0 + z; plate([[c * r, s * r, f], [c * (r + sp), s * (r + sp), f + sw], [c * (r + sp), s * (r + sp), f + sw + tc], [c * r, s * r, f + rc]], -s, c, 0, .006, m.col === GREEN ? GREEN : GREY); } }
+  if (m.wing) { const [z, ch, sp, sw] = m.wing; for (const s of [-1, 1]) plate([[0, .08, z0 + z], [s * sp, .08, z0 + z + sw], [s * sp, .08, z0 + z + sw + ch * .8], [0, .08, z0 + z + ch]], 0, 1, 0, .012, GREY); }
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g = g.toNonIndexed(); g.computeVertexNormals(); // flat plates, but a smooth round body
+  const p = g.attributes.position, nn = g.attributes.normal, bodyN = (rows.length - 1) * S * 6; for (let i = 0; i < bodyN; i++) { const l = Math.hypot(p.getX(i), p.getY(i)) || 1, z = nn.getZ(i), k = Math.sqrt(Math.max(0, 1 - z * z)); nn.setXYZ(i, p.getX(i) / l * k, p.getY(i) / l * k, z); } return g;
+}
+/** The rocket flame: a long jet behind the nozzle that always faces the camera, and a hot point that stays visible from kilometres away. */
+function flameGeo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1], 3)); g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); return g; }
+const flameMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: U.time, uS: { value: Math.random() * 50 }, uL: { value: new THREE.Vector4(5, .3, 1, 0) } },
+  vertexShader: `uniform float uT, uS; uniform vec4 uL; varying vec2 q; varying float vP; void main(){ vP = position.z; vec4 tail = modelMatrix * vec4(0., 0., uL.w, 1.); vec3 ax = normalize((modelMatrix * vec4(0., 0., 1., 0.)).xyz), e = tail.xyz - cameraPosition; float d = length(e), fl = .88 + .12 * sin(uT * 91. + uS) + .08 * sin(uT * 57. + uS * 3.);
+    if (position.z < .5) { vec3 s = cross(ax, e / d); float l = length(s); s = l > .001 ? s / l : vec3(0., 1., 0.); q = position.xy; float w = max(uL.y * mix(.75, 1.9, position.x), d * .0011); vec3 p = tail.xyz + ax * position.x * uL.x * fl + s * position.y * w; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }
+    else { q = position.xy; float r = max(uL.y * 3.2, d * .0058) * fl * uL.z; vec4 v = viewMatrix * tail; v.xy += position.xy * r; v.z += .3; gl_Position = projectionMatrix * v; } }`,
+  fragmentShader: `uniform float uT, uS; varying vec2 q; varying float vP; void main(){ vec3 c; if (vP < .5) { float x = q.x, y = abs(q.y), k = pow(max(1. - x, 0.), 1.25), b = smoothstep(1., .0, y / (.35 + .65 * x + .001)), core = smoothstep(.55 - x * .35, .0, y); float di = .82 + .30 * sin(x * 38. - uT * 30.) * (1. - x); c = (vec3(13., 5.2, 1.3) * b * b + vec3(12., 11., 8.5) * core * (1. - x * .8)) * k * di * smoothstep(0., .03, x + .02); }
+    else { float r = length(q), g = max(1. - r, 0.); c = vec3(16., 8.5, 3.) * pow(g, 3.2) * .55 + vec3(16., 14., 10.) * smoothstep(.30, .08, r); } if (c.r < .01) discard; gl_FragColor = vec4(c, 1.); }` });
+const ordG = {}; let flG;
+export function ordnance(w) {
+  if (typeof w === 'string') w = { type: w }; const kind = KIND(w), m = BUILD[kind]; ordG[kind] ??= shell(m); const mt = mats.ord ??= lit(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .42, metalness: .25, side: THREE.DoubleSide }), 'ord');
+  const k = new THREE.Mesh(ordG[kind], mt); k.castShadow = true; k.scale.setScalar(kind === 'cruise' ? 1.6 : kind === 'ballistic' ? 1.35 : 1.5); k.userData.len = m.len;
+  const f = new THREE.Mesh(flG ??= flameGeo(), flameMat()), r = m.body.at(-1)[1]; f.frustumCulled = false; f.renderOrder = 7; f.visible = false; f.material.uniforms.uL.value.set(kind === 'rocket' ? 2.4 : kind === 'cruise' ? 1.6 : 3.2 + m.len * 1.1, Math.max(r * 2.0, .10), kind === 'cruise' ? .6 : 1, m.len / 2); k.add(f); k.userData.flame = f; return k;
 }

@@ -75,7 +75,7 @@ O=dk*(1-paint[...,None])+o*paint[...,None]
 orm=big[1].astype(np.float32); orm[...,2]=255; orm[...,1]=orm[...,1]*(1-paint)+rough*255*paint; orm[...,0]=orm[...,0]*(1-paint)+34*paint
 nrm=big[2].astype(np.float32); h_=(-(s_)*1.0+rv*.35); gy,gx=np.gradient(cv2.GaussianBlur(h_.astype(np.float32),(0,0),1.)); nrm[...,2]-=np.where(cft,gx,0)*190; nrm[...,1]+=np.where(cft,gy,0)*190
 # colour swatches for the added parts
-for x0,y0,cl,ro,me in ((1.243,.02,c(196,198,196),120,20),(1.243,.10,c(58,60,62),150,60),(1.243,.18,c(96,104,98),110,20),(1.243,.26,c(82,88,70),165,20),(1.243,.34,c(98,103,102),168,30)):
+for x0,y0,cl,ro,me in ((1.243,.02,c(142,146,148),120,20),(1.243,.10,c(58,60,62),150,60),(1.243,.18,c(96,104,98),110,20),(1.243,.26,c(82,88,70),165,20),(1.243,.34,c(98,103,102),168,30)):
     a=np.s_[int((y0-.015)*N):int((y0+.055)*N),int(x0/SX*N):N]; O[a]=cl; orm[a]=(me,ro,255); nrm[a]=(255,128,128)
 # bleed colour outward so mip-maps stay clean
 def bleed(im,m): 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, clamp } from '../core/state.js';
 import { lineOfSight } from '../world/terrain.js';
+import { clearAir } from '../world/weather.js';
 /* Who can see whom. Nobody, human or AI, can lock, shoot at or display an aircraft that their side has not detected.
  *
  * Radar reach follows the real rule: range grows with the fourth root of radar cross-section. An F-22 returns about a hundred-thousandth of what an F-15 does,
@@ -13,7 +14,7 @@ export function signature(t, from) {
 export function canSee(o, t) {
   const d = o.pos.distanceTo(t.pos), s = o.spec; if (d > 60000) return false; const ang = Math.acos(clamp(D.copy(t.pos).sub(o.pos).divideScalar(d).dot(o.fwd), -1, 1));
   const radar = ang < (s.das || o.scanT > 0 ? 1.9 : 1.05) && d < RADAR * s.radar * (o.scanT > 0 ? 1.35 : 1) * signature(t, o.pos);
-  const heat = .45 + (t.heat || 0) * .8, eyes = d < (s.das || s.irst ? 9500 : 4200) * heat && (s.das || ang < 2); // infrared and eyesight do not care about radar stealth
+  const heat = (.45 + (t.heat || 0) * .8) * clearAir(o.pos, t.pos), eyes = d < (s.das || s.irst ? 9500 : 4200) * heat && (s.das || ang < 2); // infrared and eyesight do not care about radar stealth, but fog, rain and cloud blind them
   return (radar || eyes) && lineOfSight(o.pos, t.pos, 5);
 }
 export const knows = (team, t) => !t.spec || t.team === team || G.time - (t.known?.[team] ?? -99) < MEMORY;
