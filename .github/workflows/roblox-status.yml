@@ -1,4 +1,4 @@
-name: Roblox review status
+name: Roblox sounds and review status
 on: workflow_dispatch
 permissions:
   contents: read
@@ -8,6 +8,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: node roblox/status.mjs
+      - run: node roblox/grant.mjs && node roblox/status.mjs snd_
         env:
+          ROBLOX_UNIVERSE_ID: '7390636924'
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY || secrets.AZ }}
