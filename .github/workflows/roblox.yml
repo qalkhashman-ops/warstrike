@@ -1,0 +1,39 @@
+name: Publish to Roblox
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: ['roblox/src/**', 'roblox/*.mjs', 'roblox/tools/**'] }
+permissions:
+  contents: write
+concurrency: roblox
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq lua5.3 && pip install --quiet numpy pillow
+      - name: Repack jets, ships and land
+        run: python3 roblox/tools/assets.py
+      - name: Check that the jets fly exactly like the web game
+        run: |
+          node roblox/build.mjs
+          node roblox/test/parity.mjs > /tmp/a.txt
+          lua5.3 roblox/test/parity.lua /tmp/a.txt
+      - name: Upload and publish
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_USER_ID: '1193269217'
+          ROBLOX_PLACE_ID: '16826032987' # Airplane Flying Simulator WIP: everything in it is replaced
+        run: node roblox/publish.mjs
+      # The numbers of uploaded files are kept in the repo, so nothing is uploaded twice.
+      - name: Remember what was uploaded
+        if: always()
+        run: |
+          git config user.name github-actions && git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          [ -f roblox/assets.json ] && git add roblox/assets.json || exit 0
+          git diff --cached --quiet || { git commit -qm "Roblox: uploaded files [skip ci]" && git pull -q --rebase && git push -q; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: WARSTRIKE-roblox, path: roblox/out/WARSTRIKE.rbxlx }

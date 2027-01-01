@@ -1,0 +1,51 @@
+-- Explosions, smoke, missiles, bullets, flares and laser beams.
+local WS = game:GetService("ReplicatedStorage"):WaitForChild("WS"); local Core, Weapons = require(WS.Core), require(WS.Weapons); local View = require(script.Parent.View); local Debris, TweenService = game:GetService("Debris"), game:GetService("TweenService")
+local G, S, V3 = Core.G, View.S, Vector3.new; local F = {}; local live = 0
+local FIRE, SMOKE, SPARK = "rbxasset://textures/particles/fire_main.dds", "rbxasset://textures/particles/smoke_main.dds", "rbxasset://textures/particles/sparkles_main.dds"; local function keys(...) local t = {}; for _, k in ipairs({ ... }) do t[#t + 1] = NumberSequenceKeypoint.new(k[1], k[2]) end return NumberSequence.new(t) end
+local function emitter(at, props) local e = Instance.new("ParticleEmitter"); e.Enabled = false; e.Rate = 0; e.SpreadAngle = Vector2.new(180, 180); e.Rotation = NumberRange.new(0, 360); for k, v in pairs(props) do e[k] = v end; e.Parent = at; return e end
+local function far(pos, d) return (pos - G.camPos).Magnitude > d end
+G.fx.explode = function(pos, size, o)
+	if far(pos, 16000) or live > 26 then return end; live = live + 1; o = o or {}; local r = size * S; local p = View.part({ Size = V3(.1, .1, .1), Transparency = 1, CFrame = CFrame.new(pos * S) }); local drift = o.vel and o.vel * S * .35 or V3(); local ground = o.ground
+	local ball = View.part({ Shape = Enum.PartType.Ball, Size = V3(1, 1, 1) * r * .5, CFrame = p.CFrame, Color = Color3.fromRGB(255, 206, 140), Material = Enum.Material.Neon }); TweenService:Create(ball, TweenInfo.new(.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = V3(1, 1, 1) * r * 1.5, Transparency = 1 }):Play(); Debris:AddItem(ball, .35)
+	local l = Instance.new("PointLight"); l.Color = Color3.fromRGB(255, 170, 90); l.Range = math.min(60, r * 5); l.Brightness = 10; l.Parent = p; TweenService:Create(l, TweenInfo.new(.7), { Brightness = 0 }):Play()
+	emitter(p, { Texture = FIRE, Lifetime = NumberRange.new(.5, 1.1), Speed = NumberRange.new(r * .6, r * 2), Drag = 3, LightEmission = .9, LightInfluence = 0, Brightness = 3, Size = keys({ 0, r * .5 }, { .3, r * 1.1 }, { 1, r * .4 }), Transparency = keys({ 0, .05 }, { .6, .4 }, { 1, 1 }), Color = ColorSequence.new(Color3.fromRGB(255, 220, 160), Color3.fromRGB(230, 90, 30)), Acceleration = drift }):Emit(22)
+	emitter(p, { Texture = SMOKE, Lifetime = NumberRange.new(2.2, 4.5), Speed = NumberRange.new(r * .3, r * 1.2), Drag = 2, LightInfluence = 1, Size = keys({ 0, r * .6 }, { 1, r * 2.4 }), Transparency = keys({ 0, .25 }, { .4, .5 }, { 1, 1 }), Color = ColorSequence.new(Color3.fromRGB(62, 56, 52), Color3.fromRGB(108, 104, 100)), Acceleration = V3(0, ground and 1.2 or .3, 0) + drift * .3 }):Emit(16)
+	emitter(p, { Texture = SPARK, Lifetime = NumberRange.new(.6, 1.6), Speed = NumberRange.new(r * 3, r * 8), Drag = 1, LightEmission = 1, LightInfluence = 0, Size = keys({ 0, .5 }, { 1, 0 }), Acceleration = V3(0, -9, 0), Color = ColorSequence.new(Color3.fromRGB(255, 190, 90)) }):Emit(26)
+	F.sound("blast1", pos, math.clamp(size / 30, .4, 1.6)); task.delay(5, function() p:Destroy(); live = live - 1 end)
+end
+local columns = {}
+G.fx.column = function(pos, size, life)
+	if far(pos, 20000) then return end; if #columns >= 14 then table.remove(columns, 1):Destroy() end; local r = size * S; local p = View.part({ Size = V3(1, .2, 1) * r, Transparency = 1, CFrame = CFrame.new(pos * S) }); table.insert(columns, p)
+	emitter(p, { Enabled = true, Rate = 5, Texture = SMOKE, Lifetime = NumberRange.new(7, 11), Speed = NumberRange.new(3, 5), SpreadAngle = Vector2.new(8, 8), LightInfluence = 1, Size = keys({ 0, r }, { 1, r * 6 }), Transparency = keys({ 0, .2 }, { .5, .5 }, { 1, 1 }), Color = ColorSequence.new(Color3.fromRGB(34, 31, 30), Color3.fromRGB(90, 88, 86)), Acceleration = V3(.6, .2, .3) })
+	emitter(p, { Enabled = true, Rate = 12, Texture = FIRE, Lifetime = NumberRange.new(.5, 1), Speed = NumberRange.new(2, 4), SpreadAngle = Vector2.new(15, 15), LightEmission = .9, Brightness = 2, Size = keys({ 0, r }, { 1, r * .2 }), Transparency = keys({ 0, .2 }, { 1, 1 }) }); task.delay(life or 30, function() for _, e in ipairs(p:GetChildren()) do if e:IsA("ParticleEmitter") then e.Enabled = false end end; task.wait(11); local i = table.find(columns, p); if i then table.remove(columns, i) end; p:Destroy() end)
+end
+G.fx.dust = function(pos) if far(pos, 9000) then return end; local p = View.part({ Size = V3(1, .2, 1), Transparency = 1, CFrame = CFrame.new(pos * S) }); emitter(p, { Texture = SMOKE, Lifetime = NumberRange.new(2, 5), Speed = NumberRange.new(2, 7), Drag = 2, SpreadAngle = Vector2.new(180, 30), LightInfluence = 1, Size = keys({ 0, 1.5 }, { 1, 7 }), Transparency = keys({ 0, .3 }, { 1, 1 }), Color = ColorSequence.new(Color3.fromRGB(168, 156, 136)) }):Emit(18); Debris:AddItem(p, 6) end
+local sparks, si = {}, 0 -- a ring of reusable emitters for bullet hits
+G.fx.spark = function(pos, dirt) if far(pos, 3500) then return end; si = si % 10 + 1; local s = sparks[si]; if not s then local p = View.part({ Size = V3(.1, .1, .1), Transparency = 1 }); s = { p, emitter(p, { Texture = SPARK, Lifetime = NumberRange.new(.15, .4), Speed = NumberRange.new(5, 14), LightEmission = 1, LightInfluence = 0, Size = keys({ 0, .5 }, { 1, 0 }), Color = ColorSequence.new(Color3.fromRGB(255, 200, 110)) }), emitter(p, { Texture = SMOKE, Lifetime = NumberRange.new(.6, 1.3), Speed = NumberRange.new(1, 4), SpreadAngle = Vector2.new(40, 40), LightInfluence = 1, Size = keys({ 0, .4 }, { 1, 2.4 }), Transparency = keys({ 0, .4 }, { 1, 1 }), Color = ColorSequence.new(Color3.fromRGB(120, 106, 88)) }) }; sparks[si] = s end; s[1].CFrame = CFrame.new(pos * S); if dirt then s[3]:Emit(3) else s[2]:Emit(7) end end
+G.fx.wreck = View.wreck; G.fx.restore = View.restore
+-- ---------- missiles ----------
+local shells = {}
+local function missileView(m)
+	local strategic, w = m.strategic, m.w; local len = m.type == "ballistic" and 14 or strategic and 7 or w.type == "rocket" and 2.4 or w.heavy and 6.5 or 5; local thick = m.type == "ballistic" and 1.3 or strategic and .8 or w.type == "bomb" and .7 or .36; local p = View.part({ Name = "Missile", Shape = Enum.PartType.Cylinder, Size = V3(len, thick, thick) * S, Color = w.sam and Color3.fromRGB(92, 102, 74) or Color3.fromRGB(206, 208, 210), Material = Enum.Material.SmoothPlastic }); local wide = (m.type == "ballistic" and 3.2 or w.type == "rocket" and .5 or 1.1) * S
+	local function at(y) local a = Instance.new("Attachment"); a.Position = V3(len / 2 * S, y, 0); a.Parent = p; return a end; local life = m.type == "ballistic" and 9 or w.type == "rocket" and 1.4 or 5.5; local t = View.trail(p, at(wide), at(-wide), life, Color3.fromRGB(236, 238, 242), .22, 3.2); local flame = Instance.new("PointLight"); flame.Color = Color3.fromRGB(255, 180, 110); flame.Range = 10; flame.Brightness = 0; flame.Parent = p
+	local glow = View.part({ Shape = Enum.PartType.Ball, Size = V3(1, 1, 1) * wide * 2, Color = Color3.fromRGB(255, 200, 130), Material = Enum.Material.Neon }); return { p = p, t = t, l = flame, glow = glow, len = len, life = life }
+end
+local SIDE = CFrame.Angles(0, math.pi / 2, 0) -- a cylinder's long side is X; this points it along the flight
+function F.missiles()
+	for _, m in ipairs(G.missiles) do if m.alive then local v = shells[m]; if not v then v = missileView(m); shells[m] = v end; v.seen = G.frame; local cf = CFrame.lookAt(m.pos * S, m.pos * S + m.dir) * SIDE; View.move(v.p, cf); local burn = m.burning or m.type == "cruise"; v.t.Enabled = burn and m.type ~= "cruise" or false; v.l.Brightness = burn and 4 or 0; View.move(v.glow, cf * CFrame.new(v.len / 2 * S + .1, 0, 0)); v.glow.Transparency = burn and .1 or 1 end end
+	for m, v in pairs(shells) do if v.seen ~= G.frame then shells[m] = nil; v.t.Enabled = false; v.p.Transparency = 1; v.l.Brightness = 0; v.glow:Destroy(); Debris:AddItem(v.p, v.life) end end
+end
+-- ---------- small moving things: bullets, flares, laser beams ----------
+local function pool(make) local t, used = {}, 0; return { take = function() used = used + 1; if not t[used] then t[used] = make() end; return t[used] end, rest = function(hide) for i = used + 1, #t do hide(t[i]) end; used = 0 end } end
+local AWAY = CFrame.new(0, -9000, 0); local function park(p) if p.CFrame ~= AWAY then p.CFrame = AWAY end end
+local shots = pool(function() return View.part({ Name = "Shot", Size = V3(.07, .07, 3.4), Material = Enum.Material.Neon }) end); local rays = pool(function() return View.part({ Name = "Ray", Size = V3(.1, .1, 1), Color = Color3.fromRGB(255, 80, 60), Material = Enum.Material.Neon }) end)
+local flares = {}
+function F.small()
+	for i, b in ipairs(Weapons.bullets) do if i > 260 then break end; local p = shots.take(); local k = math.clamp((b.p - G.camPos).Magnitude / 300, 1, 5) * b.s; p.Size = V3(.05 * k, .05 * k, 3.4); p.Color = b.o.team ~= 0 and Color3.fromRGB(150, 255, 130) or Color3.fromRGB(255, 196, 96); View.move(p, CFrame.lookAt(b.p * S, b.p * S + b.v)) end; shots.rest(park)
+	for _, b in ipairs(Weapons.beams) do local p = rays.take(); local a, c = b.a * S, b.b * S; local d = (c - a).Magnitude; if d > .1 then p.Size = V3(.12, .12, math.min(d, 2040)); View.move(p, CFrame.lookAt((a + c) / 2, c)) end end; rays.rest(park); Weapons.beams = {}
+	for _, f in ipairs(Weapons.flares) do local v = flares[f]; if not v then local p = View.part({ Name = "Flare", Shape = Enum.PartType.Ball, Size = V3(.35, .35, .35), Color = Color3.fromRGB(255, 232, 190), Material = Enum.Material.Neon }); local a, b = Instance.new("Attachment"), Instance.new("Attachment"); a.Position = V3(0, .12, 0); b.Position = V3(0, -.12, 0); a.Parent = p; b.Parent = p; local t = View.trail(p, a, b, 1.6, Color3.fromRGB(240, 236, 228), .35, 4); t.Enabled = true; local l = Instance.new("PointLight"); l.Color = Color3.fromRGB(255, 200, 130); l.Range = 9; l.Brightness = 3; l.Parent = p; v = { p = p, t = t }; flares[f] = v end; v.seen = G.frame; View.move(v.p, CFrame.new(f.pos * S)) end
+	for f, v in pairs(flares) do if v.seen ~= G.frame then flares[f] = nil; v.p.Transparency = 1; v.t.Enabled = false; Debris:AddItem(v.p, 1.8) end end
+end
+function F.clear() for _, p in ipairs(columns) do p:Destroy() end; columns = {} end
+F.sound = function() end
+return F

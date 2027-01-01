@@ -1,0 +1,37 @@
+-- Loads the uploaded models once for everybody, and keeps each player's rank, credits, jets and weapons.
+local InsertService, DataStoreService, Players, RS = game:GetService("InsertService"), game:GetService("DataStoreService"), game:GetService("Players"), game:GetService("ReplicatedStorage")
+local WS = RS:WaitForChild("WS"); local Meta, Data, Career, Missions = require(WS.Meta), require(WS.Data), require(WS.Career), { intercept = true, sweep = true, strike = true, hunt = true, fleet = true, ffa = true, open = true }
+local folder = RS:WaitForChild("Imported"); local remote = Instance.new("RemoteFunction"); remote.Name = "CareerCall"; remote.Parent = RS
+-- ---------- models ----------
+local want, done = 0, 0; for name in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" then want = want + 1 end end; folder:SetAttribute("Want", want); folder:SetAttribute("Done", 0)
+for name, id in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" then task.spawn(function()
+	for try = 1, 4 do
+		local ok, model = pcall(function() return InsertService:LoadAsset(id) end)
+		if ok and model then for _, d in ipairs(model:GetDescendants()) do if d:IsA("LuaSourceContainer") then d:Destroy() elseif d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false; d.CanQuery = false; d.CanTouch = false end end; model.Name = name; model.Parent = folder; break end
+		warn("WARSTRIKE: could not load " .. name .. " (" .. tostring(id) .. "): " .. tostring(model)); task.wait(try * 2)
+	end
+	done = done + 1; folder:SetAttribute("Done", done)
+end) end end
+-- ---------- careers ----------
+local store; do local ok, s = pcall(function() return DataStoreService:GetDataStore("WarstrikeCareer1") end); if ok then store = s end end
+local careers, safe, flying = {}, {}, {} -- safe: this career was really read, so it may be written back
+local function load(player)
+	if careers[player] then return careers[player] end; local d, ok = nil, false
+	if store then for try = 1, 3 do ok, d = pcall(function() return store:GetAsync("p" .. player.UserId) end); if ok then break end; task.wait(try) end end
+	if careers[player] then return careers[player] end; local c = Career.fresh(); if ok and type(d) == "table" and d.v == 1 then for k in pairs(c) do if d[k] ~= nil then c[k] = d[k] end end end; c.jets[Career.STARTER] = true; careers[player] = c; safe[player] = ok; return c
+end
+local function save(player) local d = careers[player]; if not d or not safe[player] then return false end; local ok, e = pcall(function() store:SetAsync("p" .. player.UserId, d) end); if not ok then warn("WARSTRIKE: save failed: " .. tostring(e)) end; return ok end
+local function number(v, top) return type(v) == "number" and v == v and math.clamp(math.floor(v), 0, top) or 0 end
+remote.OnServerInvoke = function(player, op, a, b, c)
+	local d = load(player)
+	if op == "jet" and type(a) == "string" then if Career.buyJet(d, a) then task.spawn(save, player) end
+	elseif op == "weapon" and type(a) == "string" then if Career.buyWeapon(d, a) then task.spawn(save, player) end
+	elseif op == "fly" and Missions[a] then flying[player] = { id = a, tier = math.clamp(number(b, 6), 1, Career.maxTier(d)), at = os.clock() }
+	elseif op == "land" and flying[player] and type(a) == "table" then -- the flight itself runs on the player's device, so the server only accepts what is possible in that time
+		local f = flying[player]; flying[player] = nil; local secs, k = os.clock() - f.at, 1 + .24 * (f.tier - 1); local credits, xp = number(a.credits, 3000 + secs * 130 * k), number(a.xp, 1000 + secs * 42 * k); Career.finish(d, f.id, f.tier, a.win == true and secs > 20, xp, credits, number(a.kills, 5 + secs / 2)); task.spawn(save, player)
+	end
+	return d, safe[player]
+end
+Players.PlayerAdded:Connect(load); for _, p in ipairs(Players:GetPlayers()) do task.spawn(load, p) end
+Players.PlayerRemoving:Connect(function(p) save(p); careers[p] = nil; safe[p] = nil; flying[p] = nil end)
+game:BindToClose(function() local left = 0; for p in pairs(careers) do left = left + 1; task.spawn(function() save(p); left = left - 1 end) end; local t = os.clock(); while left > 0 and os.clock() - t < 20 do task.wait(.1) end end)
