@@ -69,7 +69,7 @@ def put(out, meta, name, P, N, T, I, mat, **extra):
 # ---------- jets ----------
 SPEC = json.loads(subprocess.run(['node', '--input-type=module', '-e', "import('%s').then(m=>console.log(JSON.stringify(m.AIRCRAFT)))" % ('file://' + os.path.join(ROOT, 'js/aircraft/index.js'))], capture_output=True, text=True, check=True).stdout)
 NONCOMMERCIAL = {'typhoon', 'su35', 'f18'} # CC BY-NC-SA: they stay out of Roblox
-SHADE = dict(skin=(1, 1, 1), metal=(.33, .30, .27), dark=(.33, .33, .33), store=(1, 1, 1)); BAND = dict(skin=(.50, .74, .03, .16), metal=(.27, .46, .78, .92), dark=(.5, .85, .05, .5), store=(.5, .75, .1, .3))
+SHADE = dict(skin=(1, 1, 1), metal=(.33, .30, .27), dark=(.33, .33, .33), store=(1, 1, 1)); BAND = dict(skin=(.30, .60, .10, .34), metal=(.20, .42, .82, .95), dark=(.5, .85, .05, .5), store=(.5, .75, .1, .3))
 def jet(id, META):
     c = SPEC[id]['model']; f = os.path.join(ROOT, 'models', c['file']); g, b = read(f + '.lite.glb'); parts = []
     for nd in g['nodes']:

@@ -33,7 +33,7 @@ function V.copy(t, size) local p = t.part:Clone(); p.Size = absV(t.turn:VectorTo
 local function v(a) return V3(a[1], a[2], a[3]) end
 local function beam(hub, a0, a1, w0, w1, c, t) local b = Instance.new("Beam"); b.Attachment0 = a0; b.Attachment1 = a1; b.Width0 = w0; b.Width1 = w1; b.FaceCamera = true; b.LightEmission = 1; b.LightInfluence = 0; b.Brightness = 3; b.Segments = 1; b.Color = c; b.Transparency = t; b.Enabled = false; b.Parent = hub; return b end
 --- Lays the drawn exhaust flame over a beam.
-function V.flame(b) local id = V.img("flame"); if id ~= "" then b.Texture = id; b.TextureMode = Enum.TextureMode.Stretch; b.TextureLength = 1; b.TextureSpeed = 0 end; return b end
+function V.flame(b, pic) local id = V.img(pic or "flame"); if id ~= "" then b.Texture = id; b.TextureMode = Enum.TextureMode.Stretch; b.TextureLength = 1; b.TextureSpeed = 0 end; return b end
 local function attach(hub, pos) local a = Instance.new("Attachment"); a.Position = pos; a.Parent = hub; return a end
 function V.trail(hub, a, b, life, color, t0, grow) local t = Instance.new("Trail"); t.Attachment0 = a; t.Attachment1 = b; t.Lifetime = life; t.FaceCamera = true; t.LightInfluence = 1; t.LightEmission = .15; t.Color = ColorSequence.new(color); t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, t0), NumberSequenceKeypoint.new(.6, t0 + (1 - t0) * .5), NumberSequenceKeypoint.new(1, 1) }); t.WidthScale = NumberSequence.new(1, grow or 1); t.MinLength = .4; t.Enabled = false; t.Parent = hub; return t end
 local function simple(add, spec) -- a plain jet out of blocks, until the real model has loaded
@@ -53,11 +53,9 @@ function V.jet(id, hero)
 	local hub = V.part({ Name = "Hub", Size = V3(.1, .1, .1), Transparency = 1, Parent = f }); j.hub = hub; local r = spec.burner.r * S
 	if not spec.noAB then
 		local hot = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 190)), ColorSequenceKeypoint.new(.25, Color3.fromRGB(255, 130, 110)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 80, 220)) }); local cool = ColorSequence.new(Color3.fromRGB(255, 120, 70), Color3.fromRGB(110, 90, 230)); local seq = function(a, b) return NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(.5, b), NumberSequenceKeypoint.new(1, 1) }) end
-		for _, e in ipairs(spec.exits) do local a, b, c = attach(hub, e * S - V3(0, 0, r)), attach(hub, e * S), attach(hub, e * S); table.insert(j.flames, { at = e * S, r = r, a = a, core = V.flame(beam(hub, a, b, r * 2.4, r * 1.7, hot, NumberSequence.new(0, .2))), sheath = beam(hub, a, c, r * 2.0, r * .9, cool, seq(.45, .8)), b = b, c = c }) end
+		for _, e in ipairs(spec.exits) do local a, b, c = attach(hub, e * S - V3(0, 0, r)), attach(hub, e * S), attach(hub, e * S); table.insert(j.flames, { at = e * S, r = r, a = a, core = V.flame(beam(hub, a, b, r * 3.6, r * 2.6, V.img("burner") ~= "" and ColorSequence.new(Color3.new(1, 1, 1)) or hot, NumberSequence.new(0, .1)), "burner"), sheath = beam(hub, a, c, r * 2.0, r * .9, cool, seq(.45, .8)), b = b, c = c }) end
 	end
-	local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 150, 90); light.Range = 7; light.Brightness = 0; light.Parent = attach(hub, (spec.exits[1] or V3()) * S * V3(0, 1, 1) + V3(0, 0, 1)); j.light = light; j.vapor = {}
-	for i = 1, math.min(2, #spec.tips) do local t = spec.tips[i] * S; table.insert(j.vapor, V.trail(hub, attach(hub, t + V3(0, .03, 0)), attach(hub, t - V3(0, .03, 0)), 1.1, Color3.new(1, 1, 1), .55)) end
-	j.smoke = V.trail(hub, attach(hub, V3(0, .35, 1)), attach(hub, V3(0, -.35, 1)), 3.5, Color3.fromRGB(45, 42, 40), .15, 3); if hero and spec.gear then j:buildGear() end; f.Parent = root; return j
+	local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 150, 90); light.Range = 7; light.Brightness = 0; light.Parent = attach(hub, (spec.exits[1] or V3()) * S * V3(0, 1, 1) + V3(0, 0, 1)); j.light = light; if hero and spec.gear then j:buildGear() end; f.Parent = root; if V.jetFx then j.fx = V.jetFx.new(j) end; return j
 end
 function J:buildGear() -- three legs with wheels; they fold by shrinking into the belly
 	local g, s = self.spec.gear, 1.25; self.gear = {}; local foot = -self.spec.feet; local function leg(x, z, r) local rad = r * s; local top = -self.spec.belly * .45; table.insert(self.gear, { x = x * s, z = z * s, top = top, foot = foot, r = rad, strut = V.part({ Size = V3(.16, 1, .16) * S, Color = Color3.fromRGB(200, 203, 205), Material = Enum.Material.Metal, CastShadow = true, Parent = self.folder }), wheel = V.part({ Shape = Enum.PartType.Cylinder, Size = V3(.32, rad * 2, rad * 2) * S, Color = Color3.fromRGB(24, 24, 26), CastShadow = true, Parent = self.folder }) }) end
@@ -78,14 +76,14 @@ function J:update(p, dt, near)
 		end
 	end
 	self.t = self.t + dt; local h = clamp((p.heat - .55) / .45, 0, 1); if not p.alive then h = 0 end
-	for _, f in ipairs(self.flames) do local on = h > .02; f.core.Enabled = on; f.sheath.Enabled = on; if on then local L = f.r * (6 + h * 15 + p.hyp * 20) * (1 + .05 * math.sin(self.t * 61) + .04 * math.sin(self.t * 37)); local d = CFrame.fromEulerAnglesYXZ(-self.tvp, self.tvy, 0):VectorToWorldSpace(V3(0, 0, 1)); f.b.Position = f.at + d * L * .62; f.c.Position = f.at + d * L end end
-	self.light.Brightness = h * 2.5; local pull = p.alive and p.g > 5.5 and not p.rwy; for _, t in ipairs(self.vapor) do t.Enabled = pull end; self.smoke.Enabled = p.alive and (p.hp / p.maxHp < .5 or p.dying > 0)
+	for _, f in ipairs(self.flames) do local on = h > .02; f.core.Enabled = on; f.sheath.Enabled = on; if on then local L = f.r * (6 + h * 15 + p.hyp * 20) * (1 + .05 * math.sin(self.t * 61) + .04 * math.sin(self.t * 37)); local d = CFrame.fromEulerAnglesYXZ(-self.tvp, self.tvy, 0):VectorToWorldSpace(V3(0, 0, 1)); f.b.Position = f.at + d * L * 1.15; f.c.Position = f.at + d * L * .8 end end
+	self.light.Brightness = h * 3.5; if self.fx then V.jetFx.update(self, p, dt, cf, h) end
 	if self.gear then local k = p.gearK; for _, l in ipairs(self.gear) do local low = l.top + (l.foot + l.r - l.top) * k; l.strut.Size = V3(.16, math.max(l.top - low, .2), .16) * S; V.move(l.strut, cf * CFrame.new(V3(l.x, (l.top + low) / 2, l.z) * S)); V.move(l.wheel, cf * CFrame.new(V3(l.x, low, l.z) * S)); local hide = (k < .03 or not self.shown) and 1 or 0; l.strut.Transparency = hide; l.wheel.Transparency = hide end end
 end
 function J:show(on) if self.shown == on then return end; self.shown = on; for _, q in ipairs(self.list) do q.part.LocalTransparencyModifier = on and 0 or 1 end end
 function J:destroy() self.folder:Destroy() end
 --- Ends the trails gently instead of cutting them off.
-function J:leave() for _, q in ipairs(self.list) do q.part:Destroy() end; for _, f in ipairs(self.flames) do f.core.Enabled = false; f.sheath.Enabled = false end; self.light.Brightness = 0; self.smoke.Enabled = false; for _, t in ipairs(self.vapor) do t.Enabled = false end; task.delay(4, function() self.folder:Destroy() end) end
+function J:leave() for _, q in ipairs(self.list) do q.part:Destroy() end; self.light.Brightness = 0; if self.fx then V.jetFx.stop(self) end; task.delay(4, function() self.folder:Destroy() end) end
 -- ---------- ships and vehicles ----------
 function V.ship(u)
 	local f = Instance.new("Folder"); local list = {}; local k = 1.2 * S; local model = V.imported:FindFirstChild("ships"); local by, base; if model then by, base = measure(model) end
@@ -167,7 +165,7 @@ function V.runway(r)
 end
 -- ---------- light ----------
 local Lighting = game:GetService("Lighting"); local function effect(class, props) local e = Instance.new(class); for k, x in pairs(props) do e[k] = x end; e.Parent = Lighting; return e end
-local air = effect("Atmosphere", { Density = .28, Offset = .1, Color = Color3.fromRGB(190, 208, 230), Decay = Color3.fromRGB(110, 130, 160), Glare = .2, Haze = 1.4 }); local bloom = effect("BloomEffect", { Intensity = .7, Size = 32, Threshold = 1.35 }); local rays = effect("SunRaysEffect", { Intensity = .1, Spread = .8 }); V.grade = effect("ColorCorrectionEffect", { Contrast = .06, Saturation = .1 }); V.blur = effect("BlurEffect", { Size = 0 }); local mood = effect("ColorCorrectionEffect", { Contrast = .05 }); local lens = effect("DepthOfFieldEffect", { Enabled = false, FarIntensity = .35, NearIntensity = 0, InFocusRadius = 14 })
+local air = effect("Atmosphere", { Density = .28, Offset = .2, Color = Color3.fromRGB(190, 208, 230), Decay = Color3.fromRGB(110, 130, 160), Glare = .2, Haze = 1.4 }); local bloom = effect("BloomEffect", { Intensity = .7, Size = 32, Threshold = 1.35 }); local rays = effect("SunRaysEffect", { Intensity = .1, Spread = .8 }); V.grade = effect("ColorCorrectionEffect", { Contrast = .1, Saturation = 0 }); V.blur = effect("BlurEffect", { Size = 0 }); local mood = effect("ColorCorrectionEffect", { Contrast = .05 }); local lens = effect("DepthOfFieldEffect", { Enabled = false, FarIntensity = .35, NearIntensity = 0, InFocusRadius = 14 })
 --- Blurs what lies behind the jet in the hangar. d: distance to the jet in studs, or nothing to switch it off.
 function V.focus(d) lens.Enabled = d ~= nil; if d then lens.FocusDistance = d end end
 local clouds = Instance.new("Clouds"); clouds.Cover = .9; clouds.Density = .6; clouds.Enabled = false; clouds.Parent = workspace:FindFirstChildOfClass("Terrain")
@@ -175,15 +173,15 @@ local dome; if V.img("sky_side") ~= "" then dome = Instance.new("Sky"); local a,
 -- time, brightness, density, haze, air, its decay, clouds: light side, far away, how many
 local RGB = Color3.fromRGB
 local SKY = {
-	day = { 10.5, 3.1, .22, .9, RGB(196, 222, 238), RGB(128, 160, 196), RGB(255, 255, 255), RGB(206, 226, 240), 1, 0 },
-	sunset = { 17.75, 2.4, .24, 1.8, RGB(236, 186, 150), RGB(150, 90, 90), RGB(255, 196, 160), RGB(232, 176, 150), .9, 0 },
-	night = { 0.5, 1.6, .22, 1, RGB(60, 76, 110), RGB(20, 26, 44), RGB(70, 80, 108), RGB(44, 54, 80), .5, 1 },
-	storm = { 13, 1.5, .34, 2.4, RGB(140, 148, 156), RGB(70, 76, 84), RGB(150, 154, 162), RGB(134, 142, 150), 1, .25 } }
+	day = { 9.1, 3.3, .30, 1.3, RGB(199, 214, 228), RGB(112, 134, 164), RGB(255, 255, 255), RGB(206, 226, 240), 1, 0, RGB(62, 74, 96), .12 },
+	sunset = { 17.6, 2.9, .34, 2.1, RGB(232, 178, 138), RGB(146, 84, 78), RGB(255, 190, 150), RGB(232, 172, 142), .9, 0, RGB(66, 58, 74), .1 },
+	night = { 0.5, 1.9, .30, 1, RGB(52, 68, 102), RGB(18, 24, 42), RGB(70, 80, 108), RGB(44, 54, 80), .5, 1, RGB(26, 34, 56), .35 },
+	storm = { 13, 1.3, .42, 2.6, RGB(134, 142, 150), RGB(70, 76, 84), RGB(140, 145, 154), RGB(126, 134, 143), 1, .25, RGB(86, 94, 106), 0 } }
 local now = SKY.day
 function V.sky(name)
 	local s = SKY[name] or SKY.day; now = s; Lighting.ClockTime = s[1]; Lighting.Brightness = s[2]; air.Density = s[3]; air.Haze = s[4]; air.Color = s[5]; air.Decay = s[6]; clouds.Enabled = name == "storm"; clouds.Color = RGB(120, 124, 130); G.night = s[10]
-	mood.TintColor = name == "sunset" and RGB(255, 236, 216) or name == "night" and RGB(214, 226, 255) or name == "storm" and RGB(232, 240, 246) or RGB(255, 252, 246); mood.Saturation = name == "storm" and -.15 or name == "sunset" and .12 or .05
-	if dome then dome.Parent = s == SKY.day and Lighting or nil end; Lighting.OutdoorAmbient = name == "night" and RGB(44, 54, 82) or s == SKY.day and RGB(132, 146, 166) or RGB(108, 118, 138); Lighting.ExposureCompensation = name == "night" and .5 or 0
+	mood.TintColor = name == "sunset" and RGB(255, 236, 216) or name == "night" and RGB(214, 226, 255) or name == "storm" and RGB(232, 240, 246) or RGB(255, 252, 246); mood.Saturation = name == "storm" and -.15 or name == "sunset" and .12 or 0
+	if dome then dome.Parent = s == SKY.day and Lighting or nil end; Lighting.OutdoorAmbient = s[11]; Lighting.Ambient = RGB(14, 17, 24); Lighting.ExposureCompensation = s[12]; Lighting.ColorShift_Top = name == "sunset" and RGB(60, 26, 6) or s == SKY.day and RGB(18, 11, 2) or RGB(0, 0, 0); Lighting.EnvironmentDiffuseScale = .85; Lighting.EnvironmentSpecularScale = 1; clouds.Color = RGB(112, 117, 124)
 end
 -- ---------- clouds: drawn pictures that always turn towards you ----------
 local puffs = {}

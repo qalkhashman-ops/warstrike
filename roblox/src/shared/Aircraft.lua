@@ -216,6 +216,7 @@ function A:loseWing(side, src)
 end
 function A:damage(n, src)
 	if not self.alive or self.shield > 0 then return false end
+	if self.isPlayer and G.god then self:hurtBy(n * .3, src); return true end -- the sandbox switch
 	if self.isPlayer then n = n * (.34 + .08 * (G.mission and G.mission.tier or 4)) end; self.hp = self.hp - n; self:hurtBy(n, src); if self.dying > 0 then return true end
 	if self.hp <= 0 then self:credit(); local r = math.random(); if r < .4 then self:destroy() elseif r < .7 then self:loseWing(math.random() < .5 and -1 or 1, src) else self:fall(src) end end; return true
 end

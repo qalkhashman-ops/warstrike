@@ -118,6 +118,16 @@ function Theater:think(dt)
 end
 function Theater:goals() local s, n = 0, 0; for _, g in ipairs(G.ground) do if g.alive then if g.ship then s = s + 1 else n = n + 1 end end end; return "OPEN THEATER", self:bandits() .. " BANDITS  " .. s .. " SHIPS  " .. n .. " GROUND TARGETS" end
 
+local Range = class() -- sandbox only: things to shoot at that never shoot back
+function Range:begin() self.home = V3(-3500, 0, 9000); self.at = { pos = V3(-9500, 1500, 9000), dir = V3(1, 0, 0), speed = 250 }; self.next = 0; self.yard = 0; self.shot = 0 end
+function Range:think(dt)
+	self.city = 100; self.next = self.next - dt
+	if self.next < 0 then self.next = 3; if self:bandits() < 4 then self:jets(1, function() return self.home.X + rand(-4000, 4000), self.home.Z + rand(-4000, 4000), rand(700, 1800) end, { skill = .15, reach = 0, home = self.home, range = 5000, id = pick({ "su57", "f22", "f15ex", "b1b", "a10" }) }) end end
+	self.yard = self.yard - dt; if self.yard < 0 then self.yard = 25; local n = 0; for _, g in ipairs(G.ground) do if g.alive then n = n + 1 end end; for _ = n + 1, 5 do local x, z = self.home.X + rand(-2500, 2500), self.home.Z + rand(-2500, 2500); if surfaceAt(x, z) > 5 then Ground.addUnit("radar", 1, x, z, rand(6)) end end end
+end
+function Range:lost() self.shot = self.shot + 1 end
+function Range:goals() return "TEST RANGE", self.shot .. " TARGETS DESTROYED" end
+
 local M = { runway = runway }
 M.LIST = {
 	{ id = "intercept", needs = "air", name = "CRUISE MISSILE INTERCEPT", cls = Intercept, text = "Scramble. Low-flying cruise missiles are heading for the coast. Stop them before they reach the city and the air base." },
@@ -126,6 +136,7 @@ M.LIST = {
 	{ id = "hunt", needs = "ground", name = "LAUNCHER HUNT", cls = Hunt, text = "Mobile launchers are counting down under a SAM umbrella. Kill the radars, find the launchers, do it before they fire." },
 	{ id = "fleet", needs = "ground", name = "CARRIER STRIKE", cls = Fleet, text = "An enemy carrier and its warships. Sink them all. The carrier keeps launching fighters until it goes down." },
 	{ id = "ffa", needs = "air", name = "FREE FOR ALL", cls = Arena, text = "No wingmen, no friends. Four waves, each better than the one before." },
+	{ id = "range", name = "TEST RANGE", cls = Range, sandbox = true, text = "Jets and radars that never shoot back. They keep coming, so try any jet, weapon or flare you like." },
 	{ id = "open", name = "OPEN THEATER", cls = Theater, sandbox = true, text = "The whole war at once: raids, fighters, SAM sites, every plant and an enemy fleet. No end, no failure." },
 }
 function M.byId(id) for _, d in ipairs(M.LIST) do if d.id == id then return d end end return M.LIST[1] end

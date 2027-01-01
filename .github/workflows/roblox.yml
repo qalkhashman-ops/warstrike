@@ -28,6 +28,7 @@ jobs:
           python3 roblox/tools/assets.py
           python3 roblox/tools/ground.py
           python3 roblox/tools/art.py
+          python3 roblox/tools/fx.py
       - name: Check that the jets fly exactly like the web game
         continue-on-error: true # a difference is worth knowing, but it does not stop the game from being published
         run: |
