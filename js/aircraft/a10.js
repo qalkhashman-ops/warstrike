@@ -1,5 +1,5 @@
 export default {
-  id: 'a10', name: 'A-10C WARTHOG', short: 'A-10', role: 'CLOSE AIR SUPPORT', price: 2500, rank: 1,
+  id: 'a10', name: 'A-10C WARTHOG', short: 'A-10', role: 'CLOSE AIR SUPPORT', price: 0, rank: 0,
   blurb: 'A titanium tub wrapped around a 30 mm seven-barrel cannon. Slow, good in tight circles near the ground and very hard to kill.',
   bars: { SPEED: .3, AGILITY: .58, STEALTH: .05, PAYLOAD: .9 },
   mass: 18, area: 47, resp: 5.4, hp: 430, vmax: 235, vmil: 220, cruise: 165, ab: 5.2, idle: .5, gsafe: 7.3, gpeak: 8.2, clA: 840, aMax: .36, ki: .075, pitch: 1.0, roll: 2.2, yaw: .4, tvc: .2, tv: [0, 0], noAB: true,

@@ -1,9 +1,11 @@
-import { AIRCRAFT } from '../aircraft/index.js';
+import { AIRCRAFT, STARTER } from '../aircraft/index.js';
 import { WEAPONS } from '../config.js';
 /* Active Duty progress: rank, credits, unlocked jets and weapons. Kept on this device only. Sandbox ignores all of it. */
 export const RANKS = [['2ND LIEUTENANT', 0], ['1ST LIEUTENANT', 900], ['CAPTAIN', 2600], ['MAJOR', 5600], ['LT COLONEL', 10500], ['COLONEL', 18000], ['BRIG GENERAL', 30000]];
-const KEY = 'wsCareer', fresh = () => ({ v: 1, xp: 0, credits: 600, jets: ['f15sa'], weapons: [], best: {}, sorties: 0, kills: 0 });
+const KEY = 'wsCareer', fresh = () => ({ v: 1, xp: 0, credits: 600, jets: [STARTER], weapons: [], best: {}, sorties: 0, kills: 0 });
 let D = fresh(); try { const s = JSON.parse(localStorage[KEY] || 'null'); if (s?.v === 1) D = { ...D, ...s }; } catch { /* no storage, or damaged data: start again */ }
+/* The F-15SA that used to be free is now the F-15EX, which has to be earned. Who had it starts with the A-10 instead, and gets the money back if he had already paid for that one. */
+if (D.jets.includes('f15sa')) { if (D.jets.includes('a10')) D.credits += 2500; D.jets = D.jets.filter(j => j !== 'f15sa'); } if (!D.jets.includes(STARTER)) D.jets.unshift(STARTER);
 export const Career = {
   mode: 'duty', get d() { return D; }, get duty() { return this.mode === 'duty'; },
   save() { try { localStorage[KEY] = JSON.stringify(D); } catch { /* private mode */ } },

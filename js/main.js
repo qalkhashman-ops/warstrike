@@ -138,7 +138,7 @@ export function frame(dt) {
   if (G.debug && drawn < 3) console.info('DRAW', ++drawn);
   G.ink.u.uA.value = S.huda / 100 * (intro ? smooth(.55, 1, intro.t / intro.dur) : 1); // drawn into the same picture, so it has to be ready before it
   if (G.mode === 'play' && p?.alive) { odd = !odd; const fast = dt < .0105; if (!fast || odd) hud.draw(player); if (!fast || !odd) radar.draw(p, player); } /* above 95 frames a second the two take turns */ else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
-  G.renderer.info.reset(); post.render({ mb: playing ? .05 + blur * .05 + kick * .5 : .2, radial: playing && p.alive ? blur * .006 + kick * .04 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, clear: playing ? G.camera.position.y - surfaceAt(G.camera.position.x, G.camera.position.z) : 60, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
+  G.renderer.info.reset(); post.render({ mb: playing ? .05 + blur * .05 + kick * .5 : .2, radial: playing && p.alive ? blur * .006 + kick * .04 + (p.hyp || 0) * .022 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, clear: playing ? G.camera.position.y - surfaceAt(G.camera.position.x, G.camera.position.z) : 60, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
 }
 /** Android back button. Returns false when there is nothing left to close, and the app may exit. */
 function back() {

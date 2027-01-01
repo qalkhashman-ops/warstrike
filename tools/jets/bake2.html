@@ -26,6 +26,21 @@ const D={
   drop:(n,m,b,k)=>(/interior|polygon/.test(m)&&b.max.z<9.4)||(b.min.y<-.70&&ax(b)<2.7&&k<120&&((b.max.z<-13.5)||(b.min.z>1&&b.max.z<6.6&&ax(b)<1.6)))||/static/.test(m),
   part:(n,m,b,k)=>b.max.z<6.2&&ax(b)>3.2&&b.min.y>-.75&&!/^rudder/.test(m)?LR(b,'wing'):b.min.z>14.5&&sx(b)>5&&b.min.y>2?LR(b,'elev'):b.min.z>9.4&&/interior|polygon/.test(m)?(cx(b)<0?(cx(b)<-3.35?'nozA':'nozB'):(cx(b)>3.35?'nozD':'nozC')):'body',
   cls:(n,m,b)=>/^glass/.test(m)?(b.max.z<-14&&b.max.y>1?'glass':'skin'):/interior|polygon/.test(m)?(b.min.z>9.4?'metal':'dark'):/Hull|LOD|parts|static/.test(m)?'dark':'skin',budget:{skin:34000,dark:7000,glass:900,metal:7000}},
+ j36:{rot:0,len:23,y0:4.9,grid:1,atlas:{},
+  drop:(n,m,b)=>!/^Part(Material|TransparentZWrite)Clone/.test(m),part:(n,m,b,k)=>'body',cls:(n,m,b)=>/Transparent/.test(m)?'glass':'skin',noVis:true,budget:{skin:60000,dark:3000,glass:900,metal:6000}},
+ ngf:{rot:0,len:19.1,y0:0,grid:16,atlas:{mate1:[0,0,8,12],mate2:[8,0,8,12],mate3:[0,12,4,4],mate4:[4,12,4,4],mate5:[8,12,4,4]},
+  drop:(n,m,b)=>false,part:(n,m,b,k)=>/^canard/.test(n)?LR(b,'can'):/^elevon/.test(n)?LR(b,'flap'):/^(ailron|airlron)/.test(n)?LR(b,'ail'):/^nozzle/.test(n)?LR(b,'noz'):'body',
+  cls:(n,m,b)=>m==='mate5'&&/^canopy/.test(n)?'glass':m==='mate3'?'dark':/^nozzle/.test(n)?'metal':'skin',noVis:/canopy/,budget:{skin:30000,dark:5000,glass:900,metal:3000}},
+ sr72:{rot:0,len:24,y0:.3,grid:1,atlas:{},
+  drop:(n,m,b)=>false,part:(n,m,b,k)=>/V_Stblz/.test(n)?LR(b,'fin'):'body',cls:(n,m,b)=>m==='Material.001'?'glass':/Window/.test(n)?'dark':'skin',noVis:/Window/,budget:{skin:30000,dark:2000,glass:900,metal:3000}},
+ f15ex:{rot:0,len:19.42,y0:.75,grid:16,atlas:{'f7930dfd-e385-44bb-b668-74bad83dc190':[0,0,12,12],'fe56cfaf-8087-4303-b5f1-dbd35da4fc90':[12,0,4,4],'db45ab78-f718-4883-ac86-54f8ac5b7eea':[12,4,4,4],'87ca3649-c6b0-403a-bcd4-702c04bf0956':[12,8,4,4],'350e31a2-f90a-4a8b-8625-12c40517f7c3':[0,12,4,2],'cb9aa94a-f3fb-41e8-a017-c0375943fe45':[4,12,4,2],'87d97b9e-4d99-457e-bf8f-6d1cdabe6940':[0,14,4,2],'c43a9174-dbcb-4212-b979-1901ac95b6fc':[4,14,4,2],'ce3b1dbc-9081-4366-8d84-5613e9871ae5':[8,12,2,2],'fecadeb1-7f1c-406a-920f-40392f96690e':[10,12,2,2],'c0e6c818-b8ca-4324-be4f-b3750b5b3fed':[8,14,1,1],'20224690-3d4c-4089-ade1-5b0a92eb1b5e':[9,14,1,1],'5d6ee279-a010-43be-9555-989395594585':[10,14,1,1],'0a3eba52-2133-48e2-a583-7f92ba1f86ff':[11,14,1,1],'82961879-f254-4e3b-a4f9-e1e8827d6e31':[11,15,1,1],'7b0b6a1b-f634-4b3a-8bc3-29dde0150a2f':[10,15,1,1],'f604f165-b4f9-4ef9-aa09-fc0cfe0879ec':[9,15,1,1]},
+  drop:(n,m,b)=>/^(db45|0a3e|8296|7b0b)/.test(m)||(/^f604/.test(m)&&(ax(b)>.3||Math.abs(cx(b))>.3||b.max.z>0)),
+  part:(n,m,b,k)=>!/^f793/.test(m)?'body':ax(b)>1.7&&b.min.z>6.3&&b.max.z>9.6&&sy(b)<.3?LR(b,'elev'):ax(b)>2&&b.min.z>4.3&&b.max.z<5.8&&sy(b)<.2&&sx(b)>1.5?LR(b,ax(b)<3?'flap':'ail'):ax(b)>1.65&&b.min.y>.2&&b.max.y<1.8&&b.min.z>7.5?LR(b,'rud'):b.min.z>6.75&&ax(b)>.07&&Math.max(-b.min.x,b.max.x)<1.3?LR(b,'noz'):'body',
+  cls:(n,m,b)=>/^f604/.test(m)?'glass':/^(fe56|ce3b)/.test(m)?'dark':/^(87ca|350e|cb9a)/.test(m)?'store':/^f793/.test(m)&&b.min.z>5.75&&Math.max(-b.min.x,b.max.x)<1.3&&ax(b)>.07?'metal':'skin',budget:{skin:30000,dark:5500,glass:700,metal:9000,store:5200}},
+ f18:{rot:-Math.PI/2,len:18.38,y0:0,grid:1,atlas:{airframe:[0,0,1,1]},
+  drop:(n,m,b)=>/landingOn|hud/i.test(n)||/^(material|Lights)$/.test(m),
+  part:(n,m,b,k)=>!/airframe/.test(n)?'body':ax(b)>.9&&b.max.z>9&&sy(b)<.3?LR(b,'elev'):k===48&&sx(b)>3&&b.min.z>2.9?LR(b,'flap'):k===40&&sx(b)>1.9&&b.min.z>3.4?LR(b,'ail'):b.min.y>.5&&b.max.y<2.5&&b.min.z>5.6&&sy(b)>1.5?LR(b,'rud'):b.min.z>7.55&&ax(b)>.05?LR(b,'noz'):'body',
+  cls:(n,m,b)=>m==='Glass'?(/canopy/.test(n)?'glass':'dark'):/cockpit/.test(n)?'dark':/airframe/.test(n)&&b.min.z>7.55&&ax(b)>.05?'metal':'skin',budget:{skin:32000,dark:6500,glass:900,metal:6000}},
 };
 let SOUP=null,MATS={},ID=null;
 window.collect=async(id,url)=>{const c=D[id];ID=id;const g=await new GLTFLoader().loadAsync(url),R=new T.Group();R.rotation.y=c.rot;R.add(g.scene);R.updateMatrixWorld(true);const bb=new T.Box3().setFromObject(R),S=c.len/(bb.max.z-bb.min.z),zc=(bb.max.z+bb.min.z)/2,xc=(bb.max.x+bb.min.x)/2;
@@ -37,6 +52,7 @@ window.collect=async(id,url)=>{const c=D[id];ID=id;const g=await new GLTFLoader(
   const cs=new Map();for(let i=0;i<ix.length;i+=3){const r=find(ix[i]);let e=cs.get(r);if(!e){cs.set(r,e={t:[],b:new T.Box3(),n,m:mn,p,nn,uu,uv:!!U});comps.push(e)}e.t.push(flip?[ix[i],ix[i+2],ix[i+1]]:[ix[i],ix[i+1],ix[i+2]]);for(let q=0;q<3;q++)e.b.expandByPoint(v.fromArray(p,ix[i+q]*3))}
   total+=ix.length/3});
  SOUP=comps;return [S,total,comps.length]};
+window.parts=()=>SOUP.map(e=>[e.n,e.m,e.t.length,...e.b.min.toArray(),...e.b.max.toArray()]);
 /** Marks the triangles that can be seen from outside. Glass lets the eye through. */
 window.seen=()=>{const c=D[ID],r=new T.WebGLRenderer({antialias:false});const N=2048;r.setSize(16,16);const rt=new T.WebGLRenderTarget(N,N,{type:T.UnsignedByteType,minFilter:T.NearestFilter,magFilter:T.NearestFilter});r.outputColorSpace=T.LinearSRGBColorSpace;
  let n=0;for(const e of SOUP)n+=e.t.length;const pos=new Float32Array(n*9),col=new Uint8Array(n*12);let q=0;const own=[];SOUP.forEach((e,ci)=>{e.vis=new Uint8Array(e.t.length);e.fb=new Int32Array(e.t.length);if(c.drop(e.n,e.m,e.b,e.t.length)||c.cls(e.n,e.m,e.b,e.t.length)==='glass')return;e.t.forEach((t,ti)=>{const id=own.length+1;own.push([ci,ti]);for(let k=0;k<3;k++){pos.set(e.p.subarray(t[k]*3,t[k]*3+3),q*9+k*3);col.set([id&255,id>>8&255,id>>16&255,255],q*12+k*4)}q++})});

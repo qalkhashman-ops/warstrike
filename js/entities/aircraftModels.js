@@ -20,10 +20,10 @@ const MODEL = Object.fromEntries(Object.values(AIRCRAFT).map(a => [a.id, a.model
 const lib = {}, mats = {}, V = new THREE.Vector3();
 const YAW = { '-z': 0, '+z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
 
-const loader = new GLTFLoader(), full = {}; let wantFull = false;
+const loader = new GLTFLoader(), full = {}, files = {}; let wantFull = false;
 export async function loadAircraft(q, onProgress) {
   wantFull = !q.lite; const ids = Object.keys(MODEL); let done = 0;
-  await Promise.all(ids.map(async id => { const f = `models/${MODEL[id].file}`, o = { wrap: THREE.RepeatWrapping, aniso: 8 }; let r; try { r = await Promise.all([loader.loadAsync(f + '.lite.glb'), packed(f + '.c', { ...o, srgb: true }), packed(f + '.o', o)]); } catch (e) { throw new Error(`could not load ${f} (${e.message}). Check that the models folder was uploaded.`); } const L = lib[id] = normalise(id, r[0].scene); L.tex.map = r[1]; L.tex.orm = r[2]; onProgress?.(++done / ids.length); }));
+  await Promise.all(ids.map(async id => { const f = `models/${MODEL[id].file}`, o = { wrap: THREE.RepeatWrapping, aniso: 8 }; let r; try { r = await (files[f] ??= Promise.all([loader.loadAsync(f + '.lite.glb'), packed(f + '.c', { ...o, srgb: true }), packed(f + '.o', o)])); } catch (e) { throw new Error(`could not load ${f} (${e.message}). Check that the models folder was uploaded.`); } const L = lib[id] = normalise(id, r[0].scene); L.tex.map = r[1]; L.tex.orm = r[2]; onProgress?.(++done / ids.length); }));
 }
 /** Loads the full-detail model of one jet. Only one is kept, so memory stays flat however many jets the roster has. */
 export async function loadHero(id) {
@@ -69,7 +69,7 @@ function surface(id, team, cls, hero, L, extra) {
   let m;
   if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: c.glass?.[0] ?? 0x4a3512, transparent: true, opacity: c.glass?.[1] ?? .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: .6, depthWrite: false }), 'canopy', s => mirror(s, m)); m.userData.glass = true; return mats[key] = m; }
   if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4); });
-  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1); });
+  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : '') + (hero && c.le ? 'y' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1); if (hero && c.le) edges(s, m); });
   else if (cls === 'store') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0xffffff, envMapIntensity: .9 }), 'ac-store', band('.5', '.75', '.1', '.3'));
   else m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a9a9a, envMapIntensity: .5 }), 'ac-dark', band('.5', '.85', '.05', '.5'));
   return mats[key] = m;
@@ -80,6 +80,11 @@ function mirror(s, m) {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uPane;\n' + AIR_GLSL).replace('#include <opaque_fragment>', `{ vec3 vd = normalize(vViewPosition), r = inverseTransformDirection(reflect(-vd, normal), viewMatrix); float nv = clamp(dot(vd, normal), 0., 1.), F = .38 + .62 * pow(1. - nv, 3.), a0 = diffuseColor.a, g = max(dot(r, WS_SUN), 0.);
     vec3 land = WS_BNC * 1.5 + WS_AMB * .10, e = mix(land, wsSky(vec3(r.x, max(r.y, 0.), r.z)) * (1. + .5 * max(r.y, 0.)), smoothstep(-.05, .03, r.y)) * uPane + WS_SUNC * (pow(g, 1200.) * 7. + pow(g, 60.) * .16) * uWx[4].w; float a = a0 + (1. - a0) * F; outgoingLight = (outgoingLight * a0 * (1. - F) + e * F) / a; diffuseColor.a = a; }
     #include <opaque_fragment>`);
+}
+/** Air friction: the nose and every leading edge of the Darkstar start to glow as it goes hypersonic. */
+function edges(s, m) {
+  s.uniforms.uHyp = m.userData.hyp ??= { value: 0 }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHyp;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    if (uHyp > .002) { float x = abs(cP.x), le = x < 3.3 ? -12. + 3.18 * x + smoothstep(2.6, 3.4, x) * 2.0 : 1.5 + (x - 3.3) * 1.55, d = cP.z - le, q = exp(-max(d, 0.) * mix(3.2, 1.15, uHyp)) * smoothstep(-1.2, .0, d + .6), tip = exp(-max(cP.z + 12., 0.) * .55); float k = clamp(q * .9 + tip, 0., 1.4) * uHyp; totalEmissiveRadiance += mix(vec3(2.1, .30, .04), vec3(5.2, 2.5, .95), clamp(k * 1.1 - .25, 0., 1.)) * k * k * 1.6; }`);
 }
 /** Afterburner light spilling onto the tail surfaces. Only the player's jet has it, so its materials are separate instances. */
 function glow(s, m, exits, gain) {
@@ -95,7 +100,7 @@ function glow(s, m, exits, gain) {
 /* A volume of burning gas behind each nozzle, added up along every line of sight in a few steps: white-hot core, orange body that tears into tongues, standing shock diamonds.
  * It hides part of what is behind it, like real fire does, so it stays orange in front of a bright sky instead of washing out. */
 const FLAME_VS = /* glsl */`varying vec3 vP; varying vec3 vC; void main(){ vP = position; vC = (inverse(modelViewMatrix) * vec4(0., 0., 0., 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
-const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform float k, uT, uSeed, uDia, uDen, uG; uniform vec3 uS; const float HULL = 1.75, N = 11.;
+const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform float k, uT, uSeed, uDia, uDen, uG, uV; uniform vec3 uS; const float HULL = 1.75, N = 11.;
   void main(){ // local space: across in nozzle radii, along 0-1
     vec3 d = normalize(vP - vC); float A = dot(d.xy, d.xy), B = dot(vP.xy, d.xy), C = dot(vP.xy, vP.xy) - HULL * HULL, far = A > 1e-6 ? (-B + sqrt(max(B * B - A * C, 0.))) / A : 9.;
     if (d.z > 1e-5) far = min(far, (1. - vP.z) / d.z); else if (d.z < -1e-5) far = min(far, -vP.z / d.z); far = max(far, 0.); float ds = length(d * uS) * far / N; // metres per step
@@ -106,18 +111,19 @@ const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform fl
       float body = smoothstep(0., .42, e) * smoothstep(1., .52, z + (n - .47) * .7); if (body < .004) continue;
       float core = smoothstep(.95, .1, r / R) * exp(-z * 3.4), dia = pow(.5 + .5 * cos(m / uDia * 6.2831), 7.) * exp(-r * r * 7.) * exp(-z * 3.2) * smoothstep(.02, .06, z), heat = clamp(1. - z * 1.05 + (n2 - .45) * .8 - r * .22, 0., 1.);
       vec3 c = mix(vec3(1.5, .20, .02), vec3(3.1, 1.02, .16), heat) + vec3(7., 4.1, 1.7) * core + vec3(8.5, 5.6, 3.6) * dia + vec3(.10, .22, .85) * smoothstep(.22, 0., z) * smoothstep(.4, 1., r);
+      c = mix(c, c.bgr * vec3(.62, .55, 1.25) + vec3(.55, .08, .75) * (1. - z), uV * (.35 + .65 * z)); // a scramjet burns violet
       float a = 1. - exp(-body * ds * uDen * (.75 + core)); sum += c * a * tr; tr *= 1. - a * .86; if (tr < .03) break; }
     float o = smoothstep(0., .35, k); gl_FragColor = vec4(sum * o * uG, (1. - tr) * o); }`;
 let plumeG, discG, seeds = 0;
 function flames(b, exits, noAB) {
   if (!plumeG) { plumeG = new THREE.CylinderGeometry(1.75, 1.75, 1, 20, 1, false); plumeG.rotateX(Math.PI / 2); plumeG.translate(0, 0, .5); discG = new THREE.CircleGeometry(1, 28); }
-  const size = new THREE.Vector3(1, 1, 1), sh = { k: { value: 0 }, uT: U.time, t: { value: TEX.noise }, uS: { value: size }, uDia: { value: b.r * 2.7 }, uDen: { value: 1.05 / b.r }, uG: { value: 1 } }, md = new THREE.MeshBasicMaterial({ color: 0 }), list = [], plumes = [];
+  const size = new THREE.Vector3(1, 1, 1), sh = { k: { value: 0 }, uT: U.time, t: { value: TEX.noise }, uS: { value: size }, uDia: { value: b.r * 2.7 }, uDen: { value: 1.05 / b.r }, uG: { value: 1 }, uV: { value: 0 } }, md = new THREE.MeshBasicMaterial({ color: 0 }), list = [], plumes = [];
   for (const e of exits) {
     const g = new THREE.Group(); g.position.copy(e); const d = new THREE.Mesh(discG, md); d.scale.set(b.r * .92, b.r * b.flat * .92, 1); d.position.z = -.55; g.add(d); list.push(g); if (noAB) continue;
     const o = new THREE.Mesh(plumeG, new THREE.ShaderMaterial({ uniforms: { ...sh, uSeed: { value: (seeds++ * .37) % 7 } }, vertexShader: FLAME_VS, fragmentShader: FLAME_FS, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); o.position.z = -.25; o.renderOrder = 8; o.frustumCulled = true; g.add(o); plumes.push(o);
   }
-  return { list, set(heat) {
-    const h = clamp((heat - .55) / .45, 0, 1), t = U.time.value, L = b.r * (5 + h * 14) * (1 + .05 * Math.sin(t * 61) + .05 * Math.sin(t * 37 + 1)); sh.k.value = h; sh.uG.value = 1 - .42 * SKY.t.night; /* eyes used to the dark need less */ size.set(b.r, b.r * b.flat, L).multiplyScalar(WORLD.visScale); for (const o of plumes) { o.visible = h > .01; o.scale.set(b.r, b.r * b.flat, L); }
+  return { list, set(heat, hyp = 0) {
+    const h = clamp((heat - .55) / .45, 0, 1), t = U.time.value, L = b.r * (5 + h * 14 + hyp * 20) * (1 + .05 * Math.sin(t * 61) + .05 * Math.sin(t * 37 + 1)); sh.k.value = h; sh.uV.value = Math.min(1, hyp * 2.2); sh.uG.value = 1 - .42 * SKY.t.night; /* eyes used to the dark need less */ size.set(b.r, b.r * b.flat, L).multiplyScalar(WORLD.visScale); for (const o of plumes) { o.visible = h > .01; o.scale.set(b.r, b.r * b.flat, L); }
     md.color.setRGB(.05 + heat * .55 + h * 5.2, .02 + heat * .16 + h * 2.4, .01 + heat * .04 + h * .9); } };
 }
 let tears = 0;
@@ -168,9 +174,11 @@ export function aircraftModel(id, team = 0, hero = false) {
         else if (n.startsWith('noz')) { k.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(QY.setFromAxisAngle(Y, tvy)); const o = L.c.noAB ? 1 : .96 + heat * .08; if (id !== 'f22') k.scale.set(o, o, 1); }
       }
       if (sweep !== swept) { swept = sweep; for (const [k, n] of moving) if (n.startsWith('wing')) L.tips.forEach((t, i) => { if (t.x > 0 === (n === 'wingR')) tips[i].copy(t).sub(k.position).applyQuaternion(k.quaternion).add(k.position).multiplyScalar(s); }); } // the wing tips move with the wings
-      for (const f of fl.list) { f.position.copy(f.userData.at ??= f.position.clone()); if (hover > .01) { f.position.y -= hover * 1.25; f.position.z -= hover * 1.35; } f.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(Q.setFromAxisAngle(Y, tvy)); } fl.set(heat);
+      for (const f of fl.list) { f.position.copy(f.userData.at ??= f.position.clone()); if (hover > .01) { f.position.y -= hover * 1.25; f.position.z -= hover * 1.35; } f.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(Q.setFromAxisAngle(Y, tvy)); } fl.set(heat, this.hypK || 0);
       if (hero) { root.updateMatrixWorld(); for (const m of heats) if (m.userData.heat) { m.userData.heat.value = L.c.noAB ? 0 : clamp((heat - .45) / .55, 0, 1); m.userData.inv.value.copy(root.matrixWorld).invert(); } }
     },
+    /** 0 to 1: how hard the air is burning on the leading edges. */
+    hyper(k) { this.hypK = k; for (const m of heats) if (m.userData.hyp) m.userData.hyp.value = k; },
     lod(d) { const f = !hero && d > 900 && !this.broken; if (f !== far.visible) { far.visible = f; near.visible = !f; } root.visible = root.userData.on !== false; },
   };
 }
@@ -193,7 +201,7 @@ const BUILD = {
   ballistic: { len: 12.6, body: [[0, .06], [1.2, .26], [2.6, .42], [3.4, .44], [4.2, .55], [12.3, .55], [12.6, .45]], fins: [[11.2, 1.3, .6, .55, .6, 4, .785]], nose: [2.6, DARK], bands: [[4.3, .2, WHITE], [8.4, .2, WHITE]], col: GREEN },
 };
 export const ORDNANCE = Object.keys(BUILD), JETS = Object.keys(MODEL);
-const KIND = w => w.type === 'missile' ? (w.sam ? 'sam' : w.id === 'agm183' ? 'boost' : w.arm ? 'long' : w.kind === 'ground' ? 'agm' : w.cls === 'ir' ? 'aim9' : w.heavy || w.ramjet ? 'long' : 'amraam') : w.type;
+const KIND = w => w.type === 'missile' ? (w.sam ? 'sam' : w.id === 'agm183' || w.boost ? 'boost' : w.arm ? 'long' : w.kind === 'ground' ? 'agm' : w.cls === 'ir' ? 'aim9' : w.heavy || w.ramjet ? 'long' : 'amraam') : w.type;
 function shell(m) {
   const P = [], C = [], I = [], S = 14, z0 = -m.len / 2, put = (x, y, z, c) => { P.push(x, y, z); C.push(...c); return P.length / 3 - 1; }, rows = []; const cut = [...m.body]; for (const [a, l] of m.bands) for (const q of [a, a + .001, a + l, a + l + .001]) { const j = cut.findIndex(b => b[0] > q), p = cut[j - 1], n = cut[j]; if (j > 0) cut.splice(j, 0, [q, p[1] + (n[1] - p[1]) * (q - p[0]) / (n[0] - p[0])]); }
   cut.forEach(([z, r]) => { let c = m.col; if (z <= m.nose[0]) c = m.nose[1]; for (const [a, l, b] of m.bands) if (z > a && z <= a + l) c = b; if (z > m.len - .02) c = DARK; const row = []; for (let i = 0; i <= S; i++) { const a = i / S * 6.28318; row.push(put(Math.cos(a) * r, Math.sin(a) * r, z0 + z, c)); } rows.push(row); });

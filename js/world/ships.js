@@ -15,7 +15,7 @@ const LIB = {}, V = new THREE.Vector3(), skins = [];
 /** Solid boxes above the deck: x from, to, z from, to, height over the deck. */
 const TALL = { cvn: [[23, 36, 50, 106, 27]], cvk: [[20, 34, -15, 62, 32]], ddg: [[-8.5, 8.5, -37, 51, 15], [-2.5, 2.5, -24, -15, 34]], ffg: [[-6.3, 6.3, -29, 34, 8], [-3.3, 3.3, -18, -8, 21]] };
 /** Jets on deck: x, z, turn, which. */
-const PARK = { cvn: { own: [[30, -22, 1.0, 'f35'], [31, -4, 1.0, 'f35'], [32, 30, 1.0, 'f22'], [33, 48, 1.0, 'f15sa'], [-33, 104, -2.3, 'f35'], [18, 134, .5, 'f22'], [2, 140, .5, 'f35']] }, cvk: { foe: [[24, -52, .9, 'su35'], [23.5, 72, 1.0, 'su57'], [22, 92, 1.0, 'su35'], [17, 112, .8, 'su35'], [-27, 92, -2.4, 'su57']] } };
+const PARK = { cvn: { own: [[30, -22, 1.0, 'f18'], [31, -4, 1.0, 'f18'], [32, 30, 1.0, 'f35'], [33, 48, 1.0, 'f18'], [-33, 104, -2.3, 'f35'], [18, 134, .5, 'f18'], [2, 140, .5, 'f35']] }, cvk: { foe: [[24, -52, .9, 'su35'], [23.5, 72, 1.0, 'su57'], [22, 92, 1.0, 'su35'], [17, 112, .8, 'su35'], [-27, 92, -2.4, 'su57']] } };
 const SPEED = { cvn: 15, cvk: 14, ddg: 15, ffg: 15 }; // what the wake pretends, m/s. Nobody notices that the ships themselves keep their place
 export async function loadShips() {
   const [g, map, nrm] = await Promise.all([new GLTFLoader().loadAsync('models/ships.glb'), packed('models/ships.c', { srgb: true, aniso: 8 }), packed('models/ships.n', { aniso: 4 })]);

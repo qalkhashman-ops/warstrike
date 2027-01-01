@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { aircraftModel, ordnance, ORDNANCE, JETS } from '../entities/aircraftModels.js';
 import { Vapor } from '../entities/vapor.js';
+import { Plasma } from '../entities/plasma.js';
 import { unitModel, UNITS } from '../world/bases.js';
 import { lightCone } from '../entities/effects.js';
 import { cityMaterials } from '../world/city.js';
@@ -11,7 +12,7 @@ import { cityMaterials } from '../world/city.js';
 const keep = []; // never thrown away, or the driver would forget their shaders again
 export async function warm(post, tell) {
   const R = G.renderer, S = G.scene, show = new THREE.Group(), c = G.camera; R.debug.checkShaderErrors = G.debug;
-  JETS.forEach((id, i) => { for (const [team, hero] of i ? [[1, false]] : [[0, false], [0, true]]) { const model = aircraftModel(id, team, hero); if (!i) { new Vapor({ model }); model.tear(1); } model.root.position.set(i * 30, 0, 0); show.add(model.root); } });
+  JETS.forEach((id, i) => { for (const [team, hero] of !i ? [[0, false], [0, true]] : id === 'sr72' ? [[1, false], [0, true]] : [[1, false]]) { const model = aircraftModel(id, team, hero); if (!i) { new Vapor({ model }); model.tear(1); } if (hero && i) new Plasma({ model }); model.root.position.set(i * 30, 0, 0); show.add(model.root); } });
   ORDNANCE.forEach((k, i) => { const o = ordnance(k); o.position.set(i * 8, 12, 0); show.add(o); }); UNITS.forEach((k, i) => { const u = unitModel(k).root; u.position.set(i * 24, -20, 0); show.add(u); });
   show.add(lightCone(150, 3, 26, [2.4, 1.3, .55], { power: .9 }), lightCone(150, 3, 26, [2.4, 1.3, .55], { sweep: true })); for (const m of cityMaterials()) { const o = new THREE.Mesh(m.g, m.m); show.add(o); }
   show.position.copy(c.position).add(new THREE.Vector3(0, 0, -260).applyQuaternion(c.quaternion)); S.add(show); keep.push(show); S.updateMatrixWorld(true);
