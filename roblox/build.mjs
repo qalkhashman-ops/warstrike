@@ -7,7 +7,7 @@ const C = await load('js/config.js'), A = (await load('js/aircraft/index.js')).A
 const ids = fs.existsSync(HERE + '/assets.json') ? JSON.parse(fs.readFileSync(HERE + '/assets.json')) : {};
 const NONCOMMERCIAL = new Set(['typhoon', 'su35', 'f18']); // CC BY-NC-SA models stay out of Roblox
 const key = k => /^[A-Za-z_]\w*$/.test(k) && !/^(and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)$/.test(k) ? k : `[${JSON.stringify(k)}]`;
-const lua = v => v === null || v === undefined ? 'nil' : typeof v === 'number' ? String(+v.toPrecision(7)) : typeof v === 'boolean' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : v.V3 ? `Vector3.new(${v.V3.map(x => +x.toFixed(4)).join(', ')})` : Array.isArray(v) ? `{${v.map(lua).join(',')}}` : `{${Object.entries(v).filter(([, x]) => x !== null && x !== undefined).map(([k, x]) => `${key(k)}=${lua(x)}`).join(',')}}`;
+const lua = v => v === null || v === undefined ? 'nil' : typeof v === 'number' ? String(Number.isInteger(v) ? v : +v.toPrecision(7)) : typeof v === 'boolean' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : v.V3 ? `Vector3.new(${v.V3.map(x => +x.toFixed(4)).join(', ')})` : Array.isArray(v) ? `{${v.map(lua).join(',')}}` : `{${Object.entries(v).filter(([, x]) => x !== null && x !== undefined).map(([k, x]) => `${key(k)}=${lua(x)}`).join(',')}}`;
 const S = C.WORLD.visScale, v3 = (a, s = S) => ({ V3: a.map(x => x * s) }), both = l => l.flatMap(p => [v3(p), v3([-p[0], p[1], p[2]])]);
 const jets = {}, order = [];
 for (const [id, a] of Object.entries(A)) {
@@ -21,6 +21,7 @@ const H = chunk(world.heights, 180000), B = chunk(world.buildings, 180000, ';'),
 gen.Data = `-- Made by roblox/build.mjs from js/config.js and js/aircraft/. Do not edit.\nlocal D = {}\nD.WORLD = ${lua(C.WORLD)}\nD.PACE = ${lua(C.PACE)}\nD.MACH = ${C.MACH}\nD.WEAPONS = ${lua(C.WEAPONS)}\nD.AIRCRAFT = {\n${Object.entries(jets).map(([k, v]) => `\t${k} = ${lua(v)},`).join('\n')}\n}\nD.ORDER = ${lua(order)}\nD.sites = ${lua(world.sites)}\nD.pads = ${lua(world.pads)}\nD.targets = ${lua(world.targets)}\nD.heightParts = ${H.length}\nD.buildingParts = ${B.length}\nfunction D.capOf(spec, id) return spec.caps and spec.caps[id] or D.WEAPONS[id].cap end\nreturn D\n`;
 H.forEach((s, i) => { gen['Heights' + (i + 1)] = `return [[${s}]]\n`; }); B.forEach((s, i) => { gen['Buildings' + (i + 1)] = `return [[${s}]]\n`; });
 gen.Meta = `-- Size, centre and hinge of every imported part (roblox/tools/assets.py), and the numbers Roblox gave the uploaded files.\nreturn { assets = ${lua(ids.assets || {})}, jets = ${lua(meta.jets)}, ships = ${lua(meta.ships)}, land = ${lua(meta.land)} }\n`;
+for (const [k, v] of Object.entries(ids.assets || {})) if (!gen.Meta.includes(`${k}=${v}`)) throw new Error(`the number of ${k} was damaged`); // they have up to 15 digits
 const G = path.join(HERE, 'out/gen'); fs.rmSync(G, { recursive: true, force: true }); fs.mkdirSync(G, { recursive: true }); for (const k in gen) fs.writeFileSync(`${G}/${k}.lua`, gen[k]);
 // ---------- the place file ----------
 // Written as .rbxl, the binary format Studio itself saves (https://dom.rojo.space/binary.html). Every instance of a class must list the same properties.
