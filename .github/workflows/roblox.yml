@@ -8,14 +8,17 @@ concurrency: roblox
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - run: sudo apt-get update -qq && sudo apt-get install -yqq lua5.3 && pip install --quiet numpy pillow
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq lua5.3 && pip install --quiet numpy scipy pillow
       - name: Repack jets, ships and land
-        run: python3 roblox/tools/assets.py
+        run: |
+          python3 roblox/tools/assets.py
+          python3 roblox/tools/ground.py
+          python3 roblox/tools/art.py
       - name: Check that the jets fly exactly like the web game
         continue-on-error: true # a difference is worth knowing, but it does not stop the game from being published
         run: |

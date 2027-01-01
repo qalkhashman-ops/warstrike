@@ -77,4 +77,6 @@ function W.restore() for _, b in ipairs(W.buildings) do b.dead = false end end
 -- ---------- the theatre: the sea west of the highlands belongs to it ----------
 W.MAP = { x = 0, z = 0, west = 14000, fleet = { -31000, 1500, -2.9 } }
 function W.reach(p) return math.max(p.X, -p.X - W.MAP.west, math.abs(p.Z)) end
+--- How much of the ground here is wood, from 0 to 1.
+if Data.woods then W.woods = function(x, z) local i, j = floor((x + W.HALF) / 240), floor((z + W.HALF) / 240); if i < 0 or j < 0 or i > 255 or j > 255 then return 0 end; return (string.byte(Data.woods, j * 256 + i + 1) - 48) / 9 end end
 return W

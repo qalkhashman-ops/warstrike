@@ -3,8 +3,8 @@ local InsertService, DataStoreService, Players, RS = game:GetService("InsertServ
 local WS = RS:WaitForChild("WS"); local Meta, Data, Career, Missions = require(WS.Meta), require(WS.Data), require(WS.Career), { intercept = true, sweep = true, strike = true, hunt = true, fleet = true, ffa = true, open = true }
 local folder = RS:WaitForChild("Imported"); local remote = Instance.new("RemoteFunction"); remote.Name = "CareerCall"; remote.Parent = RS
 -- ---------- models ----------
-local want, done, loaded = 0, 0, 0; for name in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" then want = want + 1 end end; folder:SetAttribute("Want", want); folder:SetAttribute("Done", 0)
-for name, id in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" then task.spawn(function()
+local want, done, loaded = 0, 0, 0; for name in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" and string.sub(name, 1, 4) ~= "img_" then want = want + 1 end end; folder:SetAttribute("Want", want); folder:SetAttribute("Done", 0)
+for name, id in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" and string.sub(name, 1, 4) ~= "img_" then task.spawn(function()
 	for try = 1, 4 do
 		local ok, model = pcall(function() return InsertService:LoadAsset(id) end)
 		if ok and model then for _, d in ipairs(model:GetDescendants()) do if d:IsA("LuaSourceContainer") then d:Destroy() elseif d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false; d.CanQuery = false; d.CanTouch = false end end; model.Name = name; model.Parent = folder; loaded = loaded + 1; folder:SetAttribute("Loaded", loaded); break end
