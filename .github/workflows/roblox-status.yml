@@ -1,0 +1,13 @@
+name: Roblox review status
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node roblox/status.mjs
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY || secrets.AZ }}
