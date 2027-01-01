@@ -167,7 +167,9 @@ function V.runway(r)
 end
 -- ---------- light ----------
 local Lighting = game:GetService("Lighting"); local function effect(class, props) local e = Instance.new(class); for k, x in pairs(props) do e[k] = x end; e.Parent = Lighting; return e end
-local air = effect("Atmosphere", { Density = .28, Offset = .1, Color = Color3.fromRGB(190, 208, 230), Decay = Color3.fromRGB(110, 130, 160), Glare = .2, Haze = 1.4 }); local bloom = effect("BloomEffect", { Intensity = .55, Size = 28, Threshold = 1.6 }); local rays = effect("SunRaysEffect", { Intensity = .06, Spread = .7 }); V.grade = effect("ColorCorrectionEffect", { Contrast = .06, Saturation = .1 }); V.blur = effect("BlurEffect", { Size = 0 })
+local air = effect("Atmosphere", { Density = .28, Offset = .1, Color = Color3.fromRGB(190, 208, 230), Decay = Color3.fromRGB(110, 130, 160), Glare = .2, Haze = 1.4 }); local bloom = effect("BloomEffect", { Intensity = .7, Size = 32, Threshold = 1.35 }); local rays = effect("SunRaysEffect", { Intensity = .1, Spread = .8 }); V.grade = effect("ColorCorrectionEffect", { Contrast = .06, Saturation = .1 }); V.blur = effect("BlurEffect", { Size = 0 }); local mood = effect("ColorCorrectionEffect", { Contrast = .05 }); local lens = effect("DepthOfFieldEffect", { Enabled = false, FarIntensity = .35, NearIntensity = 0, InFocusRadius = 14 })
+--- Blurs what lies behind the jet in the hangar. d: distance to the jet in studs, or nothing to switch it off.
+function V.focus(d) lens.Enabled = d ~= nil; if d then lens.FocusDistance = d end end
 local clouds = Instance.new("Clouds"); clouds.Cover = .9; clouds.Density = .6; clouds.Enabled = false; clouds.Parent = workspace:FindFirstChildOfClass("Terrain")
 local dome; if V.img("sky_side") ~= "" then dome = Instance.new("Sky"); local a, u, d = V.img("sky_side"), V.img("sky_up"), V.img("sky_down"); dome.SkyboxBk = a; dome.SkyboxFt = a; dome.SkyboxLf = a; dome.SkyboxRt = a; dome.SkyboxUp = u; dome.SkyboxDn = d; dome.StarCount = 0 end
 -- time, brightness, density, haze, air, its decay, clouds: light side, far away, how many
@@ -180,6 +182,7 @@ local SKY = {
 local now = SKY.day
 function V.sky(name)
 	local s = SKY[name] or SKY.day; now = s; Lighting.ClockTime = s[1]; Lighting.Brightness = s[2]; air.Density = s[3]; air.Haze = s[4]; air.Color = s[5]; air.Decay = s[6]; clouds.Enabled = name == "storm"; clouds.Color = RGB(120, 124, 130); G.night = s[10]
+	mood.TintColor = name == "sunset" and RGB(255, 236, 216) or name == "night" and RGB(214, 226, 255) or name == "storm" and RGB(232, 240, 246) or RGB(255, 252, 246); mood.Saturation = name == "storm" and -.15 or name == "sunset" and .12 or .05
 	if dome then dome.Parent = s == SKY.day and Lighting or nil end; Lighting.OutdoorAmbient = name == "night" and RGB(44, 54, 82) or s == SKY.day and RGB(132, 146, 166) or RGB(108, 118, 138); Lighting.ExposureCompensation = name == "night" and .5 or 0
 end
 -- ---------- clouds: drawn pictures that always turn towards you ----------
