@@ -42,7 +42,7 @@ function material(listed, q, shade = false) {
         #endif
         vec3 e = p + vec3(0., size * .5, 0.) - cameraPosition; float d_ = length(e); vec3 F = e / d_, R = normalize(cross(F, vec3(0., 1., 0.)) + 1e-5), U_ = cross(R, F); if (d_ < size * .8) return; float el = -F.y, row = (el < .39 ? 0. : el < .82 ? 1. : 2.) + (fract(rnd * 29.) < .5 ? 3. : 0.), col = floor(rnd * 3.99) + con * 4., flip = fract(rnd * 17.) < .5 ? -1. : 1.;
         vec2 q = position.xy; vec3 v = e + (R * q.x * wide + U_ * q.y) * size * .5; vU = (vec2(col, row) + clamp(vec2(q.x * flip, -q.y) * .5 + .5, .012, .988)) * vec2(.125, .1666667); gl_Position = projectionMatrix * viewMatrix * vec4(cameraPosition + v, 1.);
-        vR = R * flip; vUp = U_; vF = F; vec4 inf = texture2D(tInf, uv); vSun = smoothstep(.03, .97, inf.b) * wsCloud(p); float t = fract(rnd * 31.); vA = mix(mix(vec3(.040, .066, .019), vec3(.078, .096, .026), t * t), mix(vec3(.019, .038, .017), vec3(.034, .054, .023), t), con) * (1. - WS_WET * .22) * mix(.72, 1., inf.a) * (.80 + .22 * sin(p.x * .0061 + sin(p.z * .0043) * 2.) + .22 * sin(p.z * .0083 + p.x * .0027)) * (.82 + .36 * fract(rnd * 53.));
+        vR = R * flip; vUp = U_; vF = F; vec4 inf = texture2D(tInf, uv); vSun = smoothstep(.03, .97, inf.b) * wsCloud(p); float t = fract(rnd * 31.); vA = mix(mix(vec3(.042, .057, .020), vec3(.072, .081, .027), t * t), mix(vec3(.025, .035, .017), vec3(.038, .049, .023), t), con) * (1. - WS_WET * .22) * mix(.72, 1., inf.a) * (.80 + .22 * sin(p.x * .0061 + sin(p.z * .0043) * 2.) + .22 * sin(p.z * .0083 + p.x * .0027)) * (.82 + .36 * fract(rnd * 53.)) * .74; { vec2 g_ = (inf.rg * 2. - 1.) * (1. - 2. * mod(floor(uv), 2.)); vSun *= clamp(.42 + .58 * dot(vec3(g_.x, sqrt(max(1. - dot(g_, g_), .02)), g_.y), WS_SUN) / WS_SUN.y, .12, 1.12); } // a wood on a slope turned away from the sun is darker as a whole
         if (uWx[4].z > .01) { vec2 g = (p.xz - uWx[5].xy) * uWx[5].z; vSun += uWx[4].z * exp(-dot(g, g)) * .12; }
         vT = exp(-wsTau(v, cameraPosition.y) * uWx[7].rgb - wsMist(v, cameraPosition.y)); vec3 g = normalize(v); g.y = max(g.y, 0.); vS = (wsSky(g) + uWx[4].z * vec3(.05, .06, .08)) * (1. - vT);
       }`,
@@ -51,7 +51,7 @@ function material(listed, q, shade = false) {
         #ifdef SHADE
         gl_FragColor = vec4(0., 0., 0., smoothstep(.15, .7, t.a) * .62 * vSun); return;
         #endif
-        vec3 vA_ = vA * texture2D(tT2, vU).rgb * 3.; float a = (t.a - .42) / max(fwidth(t.a), .06) + .5; if (a < .5) discard; vec2 q = t.rg * 2. - 1.; vec3 n = normalize(vR * q.x + vUp * q.y - vF * sqrt(max(1. - dot(q, q), .04))); float ao = .30 + t.b * 1.05, sun = vSun * smoothstep(.06, .55, t.b);
+        vec3 vA_ = vA * texture2D(tT2, vU).rgb * 3.; vA_ = vec3(clamp(vA_.r, vA_.g * .66, vA_.g * 1.2), vA_.g, min(vA_.b, vA_.g * .36)); /* leaves hold very little blue */ float a = (t.a - .42) / max(fwidth(t.a), .06) + .5; if (a < .5) discard; vec2 q = t.rg * 2. - 1.; vec3 n = normalize(vR * q.x + vUp * q.y - vF * sqrt(max(1. - dot(q, q), .04))); float ao = .30 + t.b * 1.05, sun = vSun * smoothstep(.06, .55, t.b);
         vec3 c = wsLight(vA_, n, sun, ao) * 1.5 + vA_ * WS_AMB * ao * (1. - vSun) * 1.5 /* sky light keeps a shaded wood green, not black */ + vA_ * WS_SUNC * sun * .30 * pow(max(dot(vF, WS_SUN), 0.), 3.) * t.b * vec3(1.3, 1.15, .5); gl_FragColor = vec4(c * vT + vS, clamp(a, 0., 1.)); }`,
   });
 }

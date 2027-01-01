@@ -6,9 +6,10 @@ import { G, U } from './state.js';
  * `world/sky.bin` holds both domes. A small fit of the same data colours the haze, so far ridges melt into the exact sky behind them.
  * Everything the weather changes sits in one array of numbers, WX, which every shader in the game shares. js/world/weather.js fills it in each frame. */
 export const SUN = new THREE.Vector3(-.81487, .34123, .46855).normalize();
-export const NW = 22, WX = { value: new Float32Array(NW * 4) }, FIT = 8;
+export const NW = 23, WX = { value: new Float32Array(NW * 4) }, FIT = 8;
 // 0 sunlight, 1 skylight (w: overcast above), 2 light bounced off the ground (w: wetness), 3 haze density, 1/height, mist density, 1/height
 // 20 tint of the sky (w: night)   21 glow round a low sun (w: stars)
+// 22 how the tint changes from the horizon up
 // 4 mist floor at the camera, rain, lightning, disc of the sun   5 lightning x, z, 1/radius, cloud shadow   6 cloud base, top, screen width, height   7 haze colour bias, sunlight at the camera   8.. sky fit   19 cloud drift
 export const wx = (i, x, y, z, w) => { const a = WX.value; i *= 4; if (x !== undefined) a[i] = x; if (y !== undefined) a[i + 1] = y; if (z !== undefined) a[i + 2] = z; if (w !== undefined) a[i + 3] = w; };
 export const CLOUD_SHADOW = { value: null }, VALLEY = { value: null }, CLOUD_VIEW = { value: null }, CLOUD_DIST = { value: null };
@@ -30,7 +31,7 @@ const vec3 WS_SUN = vec3(${f(SUN.x)}, ${f(SUN.y)}, ${f(SUN.z)});
 vec3 wsSky(vec3 d){
   float y = clamp(d.y, 0.0, .57), s = sqrt(y), x = dot(d.xz, WS_SUN.xz) / (max(length(d.xz), 1e-4) * ${f(Math.hypot(SUN.x, SUN.z))}), c = dot(d, WS_SUN) - 1.0, x2 = x * x;
   vec3 r = uWx[8].rgb + x * uWx[9].rgb + x2 * uWx[10].rgb + s * (uWx[11].rgb + x * uWx[12].rgb + x2 * uWx[13].rgb + y * uWx[16].rgb) + y * (uWx[14].rgb + x * uWx[15].rgb) + uWx[17].rgb * exp(c * 7.0) + uWx[18].rgb * exp(c * 40.0);
-  return max(r, vec3(.012 - .011 * WS_NIGHT)) + uWx[21].rgb * (exp(c * 2.6) * exp(-y * 7.0) + .55 * exp(c * 14.0));
+  r *= mix(vec3(1.), uWx[22].rgb, min(s * 2., 1.)); return max(r, vec3(.012 - .011 * WS_NIGHT)) + uWx[21].rgb * (exp(c * 2.6) * exp(-y * 7.0) + .55 * exp(c * 14.0));
 }
 // Two layers of air: haze that thins out slowly with height, and mist that lies in the valleys.
 float wsLay(float a, float b){ float k = b - a; return abs(k) < .01 ? exp(-a) : (exp(-a) - exp(-b)) / k; }
@@ -95,7 +96,7 @@ function domeMaterial(lut, disc) {
     varying vec3 vD; uniform sampler2D tS, tHigh; uniform float uT, uM;
     void main(){
       vec3 d = normalize(vD); float e = asin(clamp(d.y, -1., 1.)), ca = dot(normalize(d.xz + 1e-6), normalize(WS_SUN.xz)), toSun = dot(d, WS_SUN), grey = max(uWx[1].w, WS_NIGHT), own = smoothstep(.0, .07, d.y) * (1. - grey); vec3 c = vec3(0.);
-      if (own > 0.) { vec2 u = vec2(acos(clamp(ca, -1., 1.)) / 3.14159 * .984 + .008, clamp((.2 + .8 * sqrt(max(e, 0.) / 1.5708)) * .5, .006, .494)); c = mix(texture2D(tS, u).rgb, texture2D(tS, u + vec2(0., .5)).rgb, uM) * uWx[20].rgb + uWx[21].rgb * (exp((toSun - 1.) * 2.6) * exp(-max(d.y, 0.) * 7.) + .55 * exp((toSun - 1.) * 14.)); }
+      if (own > 0.) { vec2 u = vec2(acos(clamp(ca, -1., 1.)) / 3.14159 * .984 + .008, clamp((.2 + .8 * sqrt(max(e, 0.) / 1.5708)) * .5, .006, .494)); c = mix(texture2D(tS, u).rgb, texture2D(tS, u + vec2(0., .5)).rgb, uM) * uWx[20].rgb * mix(vec3(1.), uWx[22].rgb, min(sqrt(clamp(d.y, 0., .57)) * 2., 1.)) + uWx[21].rgb * (exp((toSun - 1.) * 2.6) * exp(-max(d.y, 0.) * 7.) + .55 * exp((toSun - 1.) * 14.)); }
       if (own < 1.) c = mix(wsSky(vec3(d.x, max(d.y, 0.), d.z)), c, own); float s = max(toSun, 0.);
       if (d.y > .02) { vec2 v = d.xz / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 hi = texture2D(tHigh, vec2(v.x + v.y, v.x - v.y) * .5 + .5).rg;
         if (uWx[1].w < .95 && hi.r > 0.) c = mix(c, c * .55 + WS_SUNC * vec3(.074, .083, .112) * mix(vec3(1.), vec3(1.15, .85, .7), step(.01, uWx[21].r)) * (1. - .35 * WS_NIGHT) + WS_SUNC * .10 * pow(s, 9.), hi.r * .5 * (1. - uWx[1].w)); // ice cloud and the trails of airliners

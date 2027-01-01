@@ -15,7 +15,7 @@ import { SKY } from '../world/weather.js';
 const SIZES = [1, .85, .72, .61, .5, .42], KEEP = 3;
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const hdr = (o = {}) => { const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o }); t.texture.format = THREE.RGBFormat; t.texture.internalFormat = 'R11F_G11F_B10F'; return t; };
-const quad = (uniforms, fragmentShader, defines = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false }));
+const quad = (uniforms, fragmentShader, defines = {}, vertexShader = VS) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, defines, vertexShader, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false }));
 const size = (t, w, h) => { if (t.width !== w || t.height !== h) t.setSize(w, h); }, v2 = () => ({ value: new THREE.Vector2(1, 1) }), tx = () => ({ value: null });
 
 /** Glow. The bright parts are shrunk five times and spread out on the way back up. It starts at a quarter of the picture's width, so all of it costs about as much as an eighth of the screen. */
@@ -35,8 +35,15 @@ class Glow {
 }
 const WIDE = [1.05, .95, .9, .85];
 
+/** The light meter: 48 points of the last picture, weighted towards the middle of the view and away from the jet, averaged the way a camera does it. It answers slowly, like an eye or an automatic iris, and only half-heartedly,
+ *  so a dark valley still looks dark. The result is a single pixel, read once per picture. */
+const METER = /* glsl */`varying vec2 vUv; uniform sampler2D tC, tP; uniform vec2 uS; uniform vec4 uM; // uM: how fast, key, strength, base
+  void main(){ float s = 0., w = 0.; for (int j = 0; j < 6; j++) for (int i = 0; i < 8; i++) { vec2 p = vec2((float(i) + .5) / 8., (float(j) + .5) / 6.), q = p - vec2(.5, .55); float k = exp(-dot(q, q) * 3.5) * (1. - .85 * step(abs(p.x - .5), .13) * step(abs(p.y - .42), .1)); vec3 c = min(texture2D(tC, p * uS).rgb, vec3(6.)); s += log2(max(dot(c, vec3(.2126, .7152, .0722)), .002)) * k; w += k; }
+    float want = uM.w * exp2(clamp((uM.y - s / w) * uM.z, -1.1, .9)), was = texture2D(tP, vec2(.5)).r; gl_FragColor = vec4(uM.x >= 1. ? want : was * pow(want / max(was, 1e-4), uM.x), 0., 0., 1.); }`;
+const DEVELOP_VS = 'varying vec2 vUv; varying float vEx; uniform sampler2D tE; void main(){ vUv = uv; vEx = texture2D(tE, vec2(.5)).r; gl_Position = vec4(position.xy, 0., 1.); }';
+
 const DEVELOP = /* glsl */`
-  varying vec2 vUv; uniform sampler2D tC, tB, tS; uniform highp sampler2D tD; uniform mat4 uRe; uniform vec2 uS, uZ, uK; uniform vec3 uBlur; uniform float uMask, uFocus, uDof, uNear, uAsp, uT, uB, uHurt, uG; uniform vec4 uHA[2], uHR; // uS: used part of the targets. uK: brightness, colour. uBlur: motion, radial, width in pixels
+  varying vec2 vUv; uniform sampler2D tC, tB, tS; uniform highp sampler2D tD; uniform mat4 uRe; uniform vec2 uS, uZ, uK; uniform vec3 uBlur; uniform float uMask, uFocus, uDof, uNear, uAsp, uT, uB, uHurt, uG; uniform vec4 uHA[2], uHR; uniform vec2 uL; varying float vEx; // uL: contrast, colour. vEx: exposure. uS: used part of the targets. uK: brightness, colour. uBlur: motion, radial, width in pixels
   vec2 at(vec2 uv){ return clamp(uv, 0., .9995) * uS; }
   vec3 safe(vec3 c){ return vec3(c.r > 0. ? min(c.r, 48.) : 0., c.g > 0. ? min(c.g, 48.) : 0., c.b > 0. ? min(c.b, 48.) : 0.); } // one bad pixel must never spread
   float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -45,8 +52,10 @@ const DEVELOP = /* glsl */`
     for (int i = 0; i < 2; i++) { vec2 a = uHA[i].xy, b = uHA[i].zw, k = vec2(uAsp, 1.), ab = (b - a) * k, p = (uv - a) * k; float t = clamp(dot(p, ab) / max(dot(ab, ab), 1e-6), 0., 1.); float r = length(p - ab * t) / (uHR.y * (1. + t * 1.6));
       if (r < 1.) { float m = smoothstep(1., .15, r) * (1. - t * .85) * smoothstep(0., .06, t); o += m * vec2(sin(uv.y * 210. - uT * 47. + sin(uv.x * 150. + uT * 31.) * 1.8), cos(uv.x * 190. + uT * 39. + sin(uv.y * 170.)) * .8); } }
     return o * uHR.x * uHR.z; }
-  vec3 film(vec3 c){ // ACES, fitted by Stephen Hill
-    c = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777) * (c / .6); c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .4329510) + .238081); return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * c, 0., 1.); }
+  // A camera's response: wide, soft in the shadows, and bright colours lose their saturation on the way to white, as they do on film and on a sensor (AgX by Troy Sobotka, fitted by Benjamin Wrensch).
+  // What comes out is already in the screen's own brightness steps.
+  vec3 film(vec3 c){ c = mat3(.842479062, .042328242, .042375655, .0784336, .878468636, .0784336, .079223745, .079166127, .879142974) * c; c = clamp((log2(max(c, 1e-6)) + 12.47393) / 16.5, 0., 1.);
+    vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + .4298 * x2 + .1191 * c - .00232; return mat3(1.196879005, -.052896852, -.052971636, -.098020881, 1.15190313, -.09804345, -.099029744, -.098961177, 1.151073673) * c; }
   void main(){
     vec3 c; vec2 sh = vec2(0.), vel = vec2(0.); float coc = 0., d = 0., z = 0.; if (uHR.x > .01) { sh = shimmer(vUv); if (dot(sh, sh) > 0. && 1. / (texture2D(tD, at(vUv)).x * uZ.x + uZ.y) < uHR.w) sh = vec2(0.); }
     if (uBlur.x + uBlur.y > 0. || uDof + uNear > 0.) { z = texture2D(tD, at(vUv)).x; d = 1. / (z * uZ.x + uZ.y); // nothing moves and nothing is out of focus: then the depth of the picture is not needed at all
@@ -60,11 +69,10 @@ const DEVELOP = /* glsl */`
       c /= w; }
     c = safe(c); vec2 q = vUv - .5; float r = dot(q, q);
     if (uG > .004) c = mix(c, texture2D(tS, vUv).rgb, smoothstep(0., .45, uG) * mix(.72, 1., smoothstep(0., .10, r))); // hard G: the view goes soft, a little less so in the middle
-    c = film((c + texture2D(tB, vUv).rgb * uB) * .82); float l = dot(c, vec3(.2126, .7152, .0722));
-    if (uG > 0.) c = mix(vec3(l), c, 1. - smoothstep(0., .85, uG)); // ...and loses its colour. Then the film grade: rich colour, violet-blue shadows, golden highlights, firm contrast
-    c = mix(c * vec3(.93, .97, 1.12), c * vec3(1.055, 1., .925), smoothstep(.03, .55, l)); c = mix(c, c * c * (3. - 2. * c), .22); c += vec3(.0022, .0026, .0060) * (1. - smoothstep(0., .25, l));
-    if (uK.y != 1.) c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uK.y); if (uK.x != 1.) c = 1. - pow(max(1. - c, 0.), vec3(uK.x)); c *= 1. - r * .46;
-    c = mix(c, vec3(.55, .03, .02), uHurt * smoothstep(.06, .5, r) * .8); { c = max(c, 0.); vec3 a = sqrt(c), b = sqrt(a); c = max(.662002687 * a + .684122060 * b - .323583601 * sqrt(b) - .0225411470 * c, 0.); } // the sRGB curve, from square roots
+    c = film((c + texture2D(tB, vUv).rgb * uB) * vEx * vec3(.965, 1., 1.055)); // the last factor is the white balance
+    c = pow(max(c * 1.115, 0.), vec3(uL.x)); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uL.y * (1. - smoothstep(0., .85, uG))); // contrast and colour; hard G drains the colour
+    if (uK.y != 1.) c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uK.y); if (uK.x != 1.) c = 1. - pow(max(1. - c, 0.), vec3(uK.x)); c *= 1. - r * .22;
+    c = clamp(mix(c, vec3(.76, .19, .15), uHurt * smoothstep(.06, .5, r) * .8), 0., 1.);
     c += (ign(gl_FragCoord.xy + uT * 7.) - .5) / 255.; gl_FragColor = vec4(c, dot(c, vec3(.299, .587, .114)));
   }`;
 const FINISH = /* glsl */`
@@ -80,8 +88,8 @@ export class Post {
   constructor(q) {
     this.maxDpr = Math.min(devicePixelRatio || 1, q.dpr); this.scale = 1; this.first = true; this.prev = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
     this.sets = []; this.bloom = new Glow(); // everything the sun lights stays under about 1.5; flames, flares and tracers are 3 to 14, so only those glow
-    this.u = { tC: tx(), tD: tx(), tB: tx(), tS: tx(), uRe: { value: new THREE.Matrix4() }, uS: v2(), uZ: v2(), uK: v2(), uBlur: { value: new THREE.Vector3() }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uB: { value: .3 }, uHurt: { value: 0 }, uG: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() } };
-    this.develop = quad(this.u, DEVELOP, { N: q.post }); this.f = { t: tx(), uS: this.u.uS, uPx: v2(), uLim: v2(), uT: { value: 0 }, uSharp: { value: 0 } }; this.finish = quad(this.f, FINISH);
+    this.u = { tC: tx(), tD: tx(), tB: tx(), tS: tx(), uRe: { value: new THREE.Matrix4() }, uS: v2(), uZ: v2(), uK: v2(), uBlur: { value: new THREE.Vector3() }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uB: { value: .3 }, uHurt: { value: 0 }, uG: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() }, tE: tx(), uL: { value: new THREE.Vector2(1.62, 1.16) } };
+    this.develop = quad(this.u, DEVELOP, { N: q.post }, DEVELOP_VS); this.ex = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.me = { tC: this.u.tC, tP: tx(), uS: this.u.uS, uM: { value: new THREE.Vector4(1, -2, .5, 1) } }; this.meter = quad(this.me, METER); this.seen = 0; this.f = { t: tx(), uS: this.u.uS, uPx: v2(), uLim: v2(), uT: { value: 0 }, uSharp: { value: 0 } }; this.finish = quad(this.f, FINISH);
     this.gov = new Governor(this); this.resize();
   }
   get hz() { return this.gov.hz; }
@@ -111,6 +119,7 @@ export class Post {
     const r = G.renderer, c = G.camera, u = this.u, w = this.w, h = this.h, was = this.set; this.fit(); const Z = this.set, sx = w / Z.w, sy = h / Z.h, t = Z.rt; u.uS.value.set(sx, sy);
     const cz = Math.min(1, Z.k * .76 + .32) * [1, .85, .72, .6][G.ease]; renderClouds(r, was.rt.depthTexture, w, h, this.W * cz, this.H * cz, sx, sy); t.viewport.set(0, 0, w, h); r.setRenderTarget(t); r.clear(); r.render(G.scene, c);
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.first) { this.prev.copy(this.vp); this.last.p.copy(c.position); this.last.q.copy(c.quaternion); this.first = false; }
+    { const T = SKY.t, now = performance.now() / 1000, dt = Math.min(now - (this.exT ?? now), .25); this.exT = now; this.me.uM.value.set(this.seen < 3 ? 1 : 1 - Math.exp(-(G.dt || dt) * 1.4), T.key ?? -2.1, T.adapt ?? .5, (T.expo ?? 1.62) * (SKY.w.expo ?? 1)); this.seen++; const [x, y] = this.ex; this.me.tP.value = x.texture; r.setRenderTarget(y); this.meter.render(r); this.ex = [y, x]; u.tE.value = y.texture; }
     this.bloom.strength = .13 * SKY.t.bloom * S.bloom / 100; this.bloom.threshold = SKY.t.night ? 1.15 : 2.6; u.uB.value = this.bloom.strength; if (S.bloom > 0) u.tB.value = this.bloom.run(r, t, sx, sy); const g = p.g * S.gblur / 100; this.soften(r, g, sx, sy);
     // how far can anything have moved since the last picture? Under a pixel there is nothing to blur
     const mb = p.mb * S.mblur / 100, far = (c.position.distanceTo(this.last.p) / Math.max(p.clear ?? 20, 20) + 2 * Math.acos(Math.min(1, Math.abs(c.quaternion.dot(this.last.q)))) * 1.2) * mb * h, on = far + p.radial * h * .5 > .8; this.last.p.copy(c.position); this.last.q.copy(c.quaternion);
@@ -119,7 +128,7 @@ export class Post {
     this.ldr.viewport.set(0, 0, w, h); r.setRenderTarget(this.ldr); this.develop.render(r);
     const f = this.f; f.uPx.value.set(1 / Z.w, 1 / Z.h); f.uLim.value.set(sx - .5 / Z.w, sy - .5 / Z.h); f.uT.value = G.time % 10; f.uSharp.value = (clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1 * S.sharp / 100 + Math.max(0, S.sharp - 100) * .004) * 1.5; r.setRenderTarget(null); this.finish.render(r); G.ink?.render(r);
   }
-  cut() { this.first = true; cutClouds(); }
+  cut() { this.first = true; this.seen = 0; cutClouds(); }
   /** A new frame-rate goal: the screen's own pace, or the limit from the settings if that is lower. */
   pace(hz) { this.gov.pace(hz); }
 }
