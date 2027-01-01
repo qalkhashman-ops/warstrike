@@ -83,7 +83,7 @@ export class Post {
     this.develop = quad(this.u, DEVELOP, { N: q.post }); this.f = { t: { value: this.ldr.texture }, uS: this.u.uS, uPx: v2(), uLim: v2(), uT: { value: 0 }, uSharp: { value: 0 } }; this.finish = quad(this.f, FINISH);
     this.gov = new Governor(this); this.resize();
   }
-  get hz() { return this.gov.hz; } get held() { return this.gov.held; }
+  get hz() { return this.gov.hz; }
   resize() {
     const w = innerWidth, h = innerHeight; G.renderer.setPixelRatio(this.maxDpr); G.renderer.setSize(w, h); G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
     const c = G.renderer.domElement, W = Math.max(8, c.width), H = Math.max(8, c.height), t = this.scene.rt; this.W = W; this.H = H; t.setSize(W, H); this.ldr.setSize(W, H); this.bloom.resize(W, H); this.first = true;
@@ -101,7 +101,7 @@ export class Post {
     go(this.scene.rt, this.sa, k * .5, 0, sx, sy); go(this.sa, this.sb, 0, k * .5 * y); go(this.sb, this.sa, k, 0); go(this.sa, this.sb, 0, k * y); this.u.tS.value = this.sb.texture;
   }
   render(p) {
-    const r = G.renderer, c = G.camera, u = this.u, w = this.w, h = this.h, sx = w / this.W, sy = h / this.H, t = this.scene.rt; this.gov.begin(); u.uS.value.set(sx, sy);
+    const r = G.renderer, c = G.camera, u = this.u, w = this.w, h = this.h, sx = w / this.W, sy = h / this.H, t = this.scene.rt; u.uS.value.set(sx, sy);
     renderClouds(r, t.depthTexture, w, h, this.W, this.H); t.viewport.set(0, 0, w, h); r.setRenderTarget(t); r.clear(); r.render(G.scene, c);
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.first) { this.prev.copy(this.vp); this.last.p.copy(c.position); this.last.q.copy(c.quaternion); this.first = false; }
     this.bloom.strength = .13 * SKY.t.bloom * S.bloom / 100; this.bloom.threshold = SKY.t.night ? 1.15 : 2.6; u.uB.value = this.bloom.strength; if (S.bloom > 0) u.tB.value = this.bloom.run(r, t, sx, sy); const g = p.g * S.gblur / 100; this.soften(r, g, sx, sy);
@@ -110,7 +110,7 @@ export class Post {
     u.uBlur.value.set(on ? mb : 0, on ? p.radial : 0, w); u.uZ.value.set(1 / c.far - 1 / c.near, 1 / c.near); u.uRe.value.multiplyMatrices(this.prev, c.matrixWorld).multiply(c.projectionMatrixInverse); this.prev.copy(this.vp); u.uAsp.value = w / h;
     u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0; u.uHurt.value = p.hurt; u.uG.value = g; u.uK.value.set(S.bright / 100, S.colour / 100);
     this.ldr.viewport.set(0, 0, w, h); r.setRenderTarget(this.ldr); this.develop.render(r);
-    const f = this.f; f.uPx.value.set(1 / this.W, 1 / this.H); f.uLim.value.set(sx - .5 / this.W, sy - .5 / this.H); f.uT.value = G.time % 10; f.uSharp.value = (clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1 * S.sharp / 100 + Math.max(0, S.sharp - 100) * .004) * 1.5; r.setRenderTarget(null); this.finish.render(r); this.gov.end();
+    const f = this.f; f.uPx.value.set(1 / this.W, 1 / this.H); f.uLim.value.set(sx - .5 / this.W, sy - .5 / this.H); f.uT.value = G.time % 10; f.uSharp.value = (clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1 * S.sharp / 100 + Math.max(0, S.sharp - 100) * .004) * 1.5; r.setRenderTarget(null); this.finish.render(r);
   }
   cut() { this.first = true; cutClouds(); }
   /** A new frame-rate goal: the screen's own pace, or the limit from the settings if that is lower. */

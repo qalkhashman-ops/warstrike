@@ -14,8 +14,8 @@ export const STYLE = {
   rocket: { w0: .25, w1: 4, life: 3.4, a: .7, c: [.86, .86, .88], swirl: .6, rate: 19, mpt: 40, hot: 1 },
   cruise: { w0: .6, w1: 5, life: 3.6, a: .22, c: [.8, .82, .86], swirl: .7, rate: 6, mpt: 40, hot: 0 },
   boost: { w0: 9, w1: 82, life: 26, a: .95, c: [.84, .82, .8], swirl: 3.6, rate: 1.7, mpt: 230, hot: 1 },
-  vortex: { w0: .1, w1: .85, life: 1.35, a: .56, c: [.95, .97, 1], swirl: .2, rate: 9, mpt: 28, hot: 0 },
-  strake: { w0: .22, w1: 1.1, life: .45, a: .2, c: [.95, .97, 1], swirl: .3, rate: 11, mpt: 24, hot: 0 },
+  vortex: { w0: .07, w1: .55, life: .75, a: .62, c: [.95, .97, 1], swirl: .12, rate: 7, mpt: 9, hot: 0, thread: 1 }, // thread: a wound-up core with no outline
+  strake: { w0: .16, w1: .85, life: .30, a: .42, c: [.95, .97, 1], swirl: .2, rate: 9, mpt: 9, hot: 0, thread: 1 },
   damage: { w0: 1.8, w1: 14, life: 5, a: .82, c: [.1, .095, .09], swirl: 1.4, rate: 5, mpt: 50, hot: 0 },
 };
 export class Trails {
@@ -28,22 +28,22 @@ export class Trails {
     this.att = ['iA', 'iB', 'iC', 'iD'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; });
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: { uT: U.time, ...SKYU, tP: { value: this.tex }, t: { value: TEX.noise } }, defines: { K },
-      vertexShader: SKY_GLSL + /* glsl */`precision highp sampler2D; attribute vec4 iA, iB, iC, iD; uniform sampler2D tP; uniform float uT; varying vec2 vU; varying vec3 vO, vS, vHT, vHS; varying vec4 vC; varying float vK, vHot, vW, vNr;
-      // iA: row, head, count, life   iB: rgb, alpha   iC: w0, w1, swirl, rate   iD: hot, seed, metres per noise tile
+      vertexShader: SKY_GLSL + /* glsl */`precision highp sampler2D; attribute vec4 iA, iB, iC, iD; uniform sampler2D tP; uniform float uT; varying vec2 vU; varying vec3 vO, vS, vHT, vHS; varying vec4 vC; varying float vK, vHot, vW, vNr, vTh;
+      // iA: row, head, count, life   iB: rgb, alpha   iC: w0, w1, swirl, rate   iD: hot, seed, metres per noise tile, thread
       const vec3 WIND = vec3(5.5, .6, 2.);
       float bt; vec3 at(float i, out float age){ i = clamp(i, 0., iA.z - 1.); vec4 p = texelFetch(tP, ivec2(int(mod(iA.y - i + float(K), float(K))), int(iA.x)), 0); age = max(uT - p.w, 0.); bt = p.w;
         float d = p.w * 3.1 + iD.y, g = smoothstep(.1, 5., age) * iC.z * 5.; return p.xyz + WIND * age * .35 * step(1.6, iA.w) + g * vec3(sin(d * 2.3 + age * .5), sin(d * 1.7 + 2.) * .7, cos(d * 2.9 + age * .4)); }
       void main(){ float i = position.x, a0, a1, a2; vec3 p = at(i, a0); float b0 = bt; vec3 q = at(i - 1., a1), r = at(i + 1., a2); vec3 tg = q - r; tg = length(tg) > 1e-3 ? normalize(tg) : vec3(0., 1., 0.);
         vec3 e = p - cameraPosition; vec3 sd = cross(tg, normalize(e)); float sl = length(sd); sd /= max(sl, .02); float k = clamp(a0 / iA.w, 0., 1.);
         float w = mix(iC.x, iC.y, 1. - pow(1. - k, 1.9)); w = max(w, length(e) * .0011); // never thinner than about a pixel
-        p += sd * position.y * w; vS = sd; vW = w / iD.z; vU = vec2(b0 * iC.w + iD.y, position.y * .5 + .5); vK = k; vO = p - cameraPosition; vNr = step(3., iC.y); vHot = iD.x * exp(-a0 * 24.);
+        p += sd * position.y * w; vS = sd; vW = w / iD.z; vU = vec2(b0 * iC.w + iD.y, position.y * .5 + .5); vK = k; vO = p - cameraPosition; vNr = step(3., iC.y); vTh = iD.w; vHot = iD.x * exp(-a0 * 24.);
         vC = vec4(iB.rgb, iB.w * smoothstep(1., .55, k) * (1. - k * .55) * smoothstep(0., 2.5, i) * mix(.30, 1., smoothstep(.03, .22, sl)) * smoothstep(1.5, 14., length(e)) * step(i, iA.z - 1.5) * smoothstep(0., 5., iA.z - 1. - i));
         WS_AIR_V(p) gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-      fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT; varying vec2 vU; varying vec3 vO, vS, vHT, vHS; varying vec4 vC; varying float vK, vHot, vW, vNr;
+      fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT; varying vec2 vU; varying vec3 vO, vS, vHT, vHS; varying vec4 vC; varying float vK, vHot, vW, vNr, vTh;
       void main(){ if (vC.a < .004) discard; float y = vU.y * 2. - 1.; vec2 q = vec2(vU.x, y * vW); // same scale along and across, so puffs come out round
         float n1 = texture2D(t, q * 1.3).b, n2 = texture2D(t, q * 4.1 + .3).g, n3 = texture2D(t, q * 11. + vec2(uT * .03, .6)).b, n = n1 * .5 + n2 * .32 + n3 * .3;
         float rag = mix(.55, 1.25, smoothstep(0., .5, vK)), body = smoothstep(0., mix(.5, 1.05, vK), (1. - abs(y)) - (n - .36) * rag * 1.15);
-        float a = vC.a * body * smoothstep(.12, .75, n + body * .35 - vK * .22) * mix(1., smoothstep(10., 75., length(vO)), vNr); if (a < .004) discard;
+        float a = vC.a * body * smoothstep(.12, .75, n + body * .35 - vK * .22) * mix(1., smoothstep(10., 75., length(vO)), vNr); if (vTh > .5) { body = exp(-y * y * 4.6) * smoothstep(1., .8, abs(y)); a = vC.a * body * (.45 + .9 * smoothstep(.25, .75, n1)) * smoothstep(7., 46., length(vO)); } if (a < .004) discard;
         vec3 vd = normalize(vO), up = normalize(cross(vS, vd)); vec3 nrm = normalize(vS * y - vd * sqrt(max(1. - y * y, 0.)) + up * (n2 - .5) * 1.3 + vS * (n3 - .5) * .9);
         float l = clamp(dot(nrm, WS_SUN) * .5 + .5, 0., 1.), fs = pow(max(dot(vd, WS_SUN), 0.), 5.);
         vec3 c = vC.rgb * (WS_AMB * 1.5 + .05 * (1. - WS_NIGHT * .85) + (WS_SUNC * WS_HERE) * .31831 * l * l * (.4 + n * .75) * .9 + (WS_SUNC * WS_HERE) * .10 * fs * (1. - body * .5));
@@ -66,7 +66,7 @@ export class Trails {
     for (let i = this.live.length - 1; i >= 0; i--) { const t = this.live[i]; if (!t.on && G.time - t.end > t.s.life) { this.live.splice(i, 1); this.free.push(t.row); } }
     for (const t of this.live) {
       const k = n++ * 4, s = t.s; A[k] = t.row; A[k + 1] = t.head; A[k + 2] = t.count; A[k + 3] = s.life; B[k] = s.c[0]; B[k + 1] = s.c[1]; B[k + 2] = s.c[2]; B[k + 3] = s.a * clamp(t.gain, 0, 1);
-      C[k] = s.w0 * t.scale; C[k + 1] = s.w1 * t.scale; C[k + 2] = s.swirl; C[k + 3] = s.rate; D[k] = s.hot && t.on ? 1 : 0; D[k + 1] = t.seed; D[k + 2] = s.mpt;
+      C[k] = s.w0 * t.scale; C[k + 1] = s.w1 * t.scale; C[k + 2] = s.swirl; C[k + 3] = s.rate; D[k] = s.hot && t.on ? 1 : 0; D[k + 1] = t.seed; D[k + 2] = s.mpt; D[k + 3] = s.thread || 0;
     }
     this.g.instanceCount = n; if (n) for (const a of this.att) a.needsUpdate = true; if (this.dirty) { this.tex.needsUpdate = true; this.dirty = false; }
   }

@@ -2,8 +2,8 @@
 export const WORLD = { limit: 28500, ceiling: 15500, visScale: 1.25 };
 export const FRIEND = 0, HOSTILE = 1;
 /** How much faster than the real jet everything flies, and how much harder it turns. The numbers in js/aircraft/ stay the real ones; these make it quick.
- * bleed: drag from turning, so that the quick turns cost speed. climb: how strongly climbing and diving trade speed for height. */
-export const PACE = { speed: 1.53, turn: 5.4, heft: .84, slow: .6, bleed: 3.7, climb: 2.1 };
+ * bleed: drag from turning, so that the quick turns cost speed. weight: how hard gravity pulls, so that it still counts next to lift that is several times stronger than life. */
+export const PACE = { speed: 1.53, turn: 5.4, heft: .84, slow: .6, bleed: 3.7, weight: 2.4 };
 export const MACH = 330; // near sea level; used for display and for supersonic effects
 
 /* cls: ir | radar | ground.  range: reach against a head-on target.  accel, burn: motor.  speed: top speed.  g: sideways pull at full speed; a coasting missile slows down and loses it.

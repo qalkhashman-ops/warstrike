@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { G, U, damp, clamp, smooth, say, walkVisible } from './core/state.js';
 import { QUALITY } from './config.js';
+import { speedTest, tagParts } from './core/speedtest.js';
 import { buildTextures } from './core/textures.js';
 import { installHaze, buildSky } from './core/sky.js';
 import { buildShadows, updateShadows } from './core/shadows.js';
@@ -43,7 +44,7 @@ async function boot() {
   const params = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
   G.debug = params.has('debug'); G.hz = +params.get('hz') || 60; G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = { ...QUALITY[G.qName] }; if (q.lite && !params.get('q') && Math.min(innerWidth, innerHeight) >= 640 && (navigator.deviceMemory || 4) >= 4) q.lite = false; // a tablet shows the difference and has the memory: full-size textures and jets even on LOW
   G.hzMax = G.hz; tint('warm'); const L = $('load').style; $('tip').textContent = TIPS[Math.random() * TIPS.length | 0];
-  const bar = (p, t) => { const q = p * 3; L.setProperty('--p1', clamp(q, 0, 1)); L.setProperty('--p2', clamp(q - 1, 0, 1)); L.setProperty('--p3', clamp(q - 2, 0, 1)); if (t) $('loadt').textContent = sent(t); }, step = async (t, p, f) => { bar(p, t); await tick(); await f(); if (G.debug) { G.renderer?.getContext().finish(); console.info('STEP', t); } };
+  const bar = (p, t) => { const q = p * 3; L.setProperty('--p1', clamp(q, 0, 1)); L.setProperty('--p2', clamp(q - 1, 0, 1)); L.setProperty('--p3', clamp(q - 2, 0, 1)); if (t) $('loadt').textContent = sent(t); }, step = async (t, p, f) => { bar(p, t); await tick(); const n = G.scene?.children.length || 0; await f(); if (G.scene) tagParts(n, { 'SCATTERING SUNLIGHT': 'sky', 'RAISING MOUNTAINS': 'land', 'PLANTING FORESTS': 'woods', 'BUILDING CITIES': 'cities', 'STARTING TRAFFIC': 'cities', 'GATHERING CLOUDS': 'clouds' }[t] || 'rest'); if (G.debug) { G.renderer?.getContext().finish(); console.info('STEP', t); } };
   await step('STARTING RENDERER', .04, () => {
     G.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' }); // the canvas only ever receives the finished picture. The tone curve is in js/core/post.js
     G.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; G.renderer.info.autoReset = false;
@@ -54,7 +55,7 @@ async function boot() {
   await step('ARMING', .88, () => { buildBases(); buildRamp(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); buildStorm(q); });
   await step('CHECKING SYSTEMS', .92, () => {
     G.input = new Input(); G.audio = new Audio(); post = new Post(q); player = new Player(); radar = new Radar(); hud = new Hud(); menu = new Menu(deploy); toMenu(); G.radar = radar;
-    sheet = new Settings({ quality: n => { store.set('wsQuality', n); const u = new URL(location.href); u.searchParams.delete('q'); u.hash = ''; location.replace(u); }, resized: resize, closed: () => menu.glow() });
+    sheet = new Settings({ quality: n => { store.set('wsQuality', n); const u = new URL(location.href); u.searchParams.delete('q'); u.hash = ''; location.replace(u); }, resized: resize, closed: () => menu.glow(), test: tell => speedTest({ frame, post, hud, player }, tell) });
     on('cap', () => { G.hz = pace.hz = screenRate(G.hzMax); post.pace(G.hz); }); on(['btn', 'btna', 'lefty'], () => { const r = document.documentElement.style, t = $('touch'); r.setProperty('--btn', S.btn / 100); r.setProperty('--btna', S.btna / 100); t.classList.toggle('lefty', S.lefty); t.dir = S.lefty ? 'rtl' : 'ltr'; }); on(['fov', 'dist'], () => { if (G.mode === 'pause' && player.p?.alive) { player.dist2 = undefined; player.cam(1); } }); on(['autores', 'keep'], () => post.gov.forget());
     addEventListener('pointerdown', () => G.audio.start(), { once: true }); addEventListener('keydown', e => { if (e.code === 'Escape' && sheet.open) sheet.show(false); });
     addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') pause(true); });
@@ -89,7 +90,7 @@ function choices(can) { $('respawn').hidden = !can; $('again').classList.toggle(
 function respawn() {
   if (lives < 1 || !G.mission || G.mission.over !== null) return; lives--; offered = false; downT = 0; $('lives').textContent = lives; $('now').hidden = true; $('down').hidden = true; flash(); setMode('play'); player.deploy(menu.id, menu.loadout, G.mission.back()); player.p.shield = 6; G.hurt = G.shake = 0; G.slowT = 0; post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined, thr: undefined }); G.input.lock(); radar.resize(); swoop({ p: G.camera.position.clone(), q: G.camera.quaternion.clone(), fov: 50 }, false); say(lives ? `${lives} RESPAWN${lives > 1 ? 'S' : ''} LEFT` : 'LAST JET', 'warn'); buzz(40);
 }
-function pause(v) { if (v && G.mode !== 'play') return; if (v) { setMode('pause'); $('pause').hidden = false; { const c = G.renderer.domElement; $('pinfo').textContent = `${sent(G.q.label)} quality, ${post.w} by ${post.h}, ${lastFps} frames a second${S.cap ? ` (limit ${S.cap})` : ''}${post.held && post.held < post.hz * .9 ? `. Held at ${post.held}, screen can do ${G.hz}` : ''}`; } G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock(); } else { $('pause').hidden = true; setMode('play'); G.input.edge = {}; G.input.lock(); last = performance.now(); } }
+function pause(v) { if (v && G.mode !== 'play') return; if (v) { setMode('pause'); $('pause').hidden = false; { const c = G.renderer.domElement; $('pinfo').textContent = `${sent(G.q.label)} quality, ${post.w} by ${post.h} (${Math.round(post.scale * 100)}%), ${lastFps} frames a second${S.cap ? ` (limit ${S.cap})` : ''}${post.gov.hot > 1 ? '. The tablet is hot and slows itself down' : ''}`; } G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock(); } else { $('pause').hidden = true; setMode('play'); G.input.edge = {}; G.input.lock(); last = performance.now(); } }
 G.onPlayerDown = () => { G.audio.quiet(); downT = 2.2; };
 let settled = true;
 /** Pay out the sortie once, however it ended. A failed mission still pays for what was shot down. */
@@ -112,7 +113,7 @@ export function sim(dt, a) {
 }
 let warp = 1;
 function loop(now) {
-  requestAnimationFrame(loop); if (!dueFrame(now)) return; const real = (now - last) / 1000; last = now; if (real <= 0) return; const slow = G.mode === 'play' && G.slowT > 0; if (slow) G.slowT -= real; warp += ((slow ? .32 : 1) - warp) * Math.min(1, real * (slow ? 14 : 4)); const dt = Math.min(real, .05) * warp, /* a stall dodge plays in slow motion while it saves you */ a = G.input.read();
+  requestAnimationFrame(loop); if (G.testing) { last = now; return; } if (!dueFrame(now)) return; const real = (now - last) / 1000; last = now; if (real <= 0) return; const slow = G.mode === 'play' && G.slowT > 0; if (slow) G.slowT -= real; warp += ((slow ? .32 : 1) - warp) * Math.min(1, real * (slow ? 14 : 4)); const dt = Math.min(real, .05) * warp, /* a stall dodge plays in slow motion while it saves you */ a = G.input.read();
   if (a.mute) say(G.audio.toggle() ? 'SOUND ON' : 'SOUND OFF'); if (sheet.open) a.pause = a.ok = false; if (G.mode === 'pause') { if (a.pause || a.ok) pause(false); } else if (a.pause && G.mode === 'play') return pause(true); if ((G.mode === 'down' || G.mode === 'menu') && a.ok) return G.mode === 'menu' ? menu.go() : offered ? respawn() : deploy(); if (a.revive && !$('now').hidden) respawn();
   if (G.mode !== 'pause') sim(dt, a); frame(G.mode === 'pause' ? 0 : dt); if (real < .2 || G.debug) post.adapt(Math.min(real, .2)); fps(real);
 }

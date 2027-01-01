@@ -25,3 +25,4 @@ button { font: inherit; color: inherit; cursor: pointer; background: none; borde
 
 /* size, visibility and side of the buttons, from the settings */
 #lever { position: absolute; left: 0; bottom: 0; transform: scale(var(--btn)); transform-origin: left bottom; opacity: var(--btna); } #lever > * { pointer-events: auto; touch-action: none; } #pads { transform: scale(var(--btn)); transform-origin: right bottom; opacity: var(--btna); } #touch.lefty #lever { left: auto; right: 0; transform-origin: right bottom; } #touch.lefty #pads { transform-origin: left bottom; }
+.sheet #ui { display: none; }

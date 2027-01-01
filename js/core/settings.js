@@ -17,7 +17,8 @@ export const GROUPS = [
     { id: 'clouds', name: 'Volumetric clouds', type: 'toggle', def: true, note: 'Off is faster. Clouds still hide you from heat seekers.' },
     { id: 'shade', name: 'Tree shadows', type: 'toggle', def: true },
     { id: 'traffic', name: 'City traffic', type: 'toggle', def: true },
-    { id: 'heat', name: 'Heat haze behind engines', type: 'toggle', def: true } ] },
+    { id: 'heat', name: 'Heat haze behind engines', type: 'toggle', def: true },
+    { id: 'test', name: 'Speed test', type: 'action', act: 'Run', note: 'Shows what costs your tablet the most. Pause a flight first, then open the settings there. Takes about 20 seconds.' } ] },
   { id: 'camera', name: 'Camera', items: [
     { id: 'fov', name: 'Field of view', type: 'range', def: 100, min: 75, max: 135, step: 5, unit: '%' },
     { id: 'dist', name: 'Camera distance', type: 'range', def: 100, min: 60, max: 180, step: 5, unit: '%' },

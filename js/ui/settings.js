@@ -23,6 +23,7 @@ export class Settings {
     else if (act === 'choice') { const i = ITEMS[id], o = i.opts.find(q => String(q[0]) === v)[0]; G.audio?.click(); if (id === 'quality') { if (o !== G.qName) this.o.quality(o); return; } set(id, o); }
     else if (act === 'capon') { set('cap', S.cap ? 0 : Math.min(120, G.hzMax || 60)); G.audio?.click(); this.build(true); return; }
     else if (act === 'step') { set('cap', Math.round(S.cap + +v)); G.audio?.click(); this.sync(true); return; }
+    else if (act === 'test') { this.speed(b); return; }
     else if (act === 'reset') { reset(); G.audio?.swish(); this.build(); return; }
     else if (act === 'wipe') { if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Tap again to erase it all'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Start over'; }, 3500); } else { Career.reset(); b.classList.remove('sure'); b.textContent = 'Career erased'; b.disabled = true; } return; }
     this.sync();
@@ -34,9 +35,14 @@ export class Settings {
       if (i.type === 'range') return `<div class="set" data-row="${i.id}"><label><span>${i.name}</span><output></output></label><input type="range" aria-label="${i.name}" data-id="${i.id}" min="${i.min}" max="${i.max}" step="${i.step}">${i.why ? `<p class="note why">${i.why}</p>` : note}</div>`;
       if (i.type === 'choice') return `<div class="set" data-row="${i.id}"><div class="lab"><span>${i.name}</span></div><div class="chips">${i.opts.map(([v, n]) => `<button data-act="choice" data-id="${i.id}" data-v="${v}">${n}</button>`).join('')}</div>${note}</div>`;
       if (i.type === 'cap') return `<div class="set" data-row="cap"><button class="lab" role="switch" data-act="capon" aria-checked="${!!S.cap}"><span>${i.name}</span><i class="sw"></i></button>${S.cap ? `<div class="cap"><button data-act="step" data-v="-1" aria-label="One less">−</button><input id="cap" type="number" inputmode="numeric" enterkeyhint="done" min="${i.min}" max="${i.max}" step="1" aria-label="Frames per second"><button data-act="step" data-v="1" aria-label="One more">+</button><span>frames a second. Tap the number to type, ${i.min} to ${i.max}.</span></div>` : ''}<p class="note" id="capnote"></p></div>`;
-      return `<div class="set"><div class="lab"><span>${i.name}</span><button class="act ${i.danger ? 'danger' : ''}" data-act="${i.id}">${i.act}</button></div></div>`; }).join('');
+      return `<div class="set"><div class="lab"><span>${i.name}</span><button class="act ${i.danger ? 'danger' : ''}" data-act="${i.id}">${i.act}</button></div>${note}${i.id === 'test' ? '<div id="speed"></div>' : ''}</div>`; }).join(''); if (this.result) this.table();
     if (!quiet) { l.scrollTop = 0; [...l.children].forEach((e, i) => e.style.setProperty('--i', Math.min(i, 9))); replay(l, 'enter', 900); } this.sync(true);
   }
+  async speed(b) {
+    const e = $('speed'); if (G.mode !== 'pause') { e.innerHTML = '<p class="note">Start a flight, pause it, and run the test from the settings there.</p>'; return; } if (G.testing) return; b.disabled = true; G.audio?.click();
+    try { this.result = await this.o.test(t => { e.innerHTML = `<p class="note">${t}</p>`; }); this.table(); } finally { b.disabled = false; }
+  }
+  table() { const e = $('speed'), r = this.result; if (e) { e.innerHTML = `<table class="speed">${r.rows.map(([a, v]) => `<tr><td>${a}</td><td>${v}</td></tr>`).join('')}</table><p class="note">${r.info}</p>`; e.scrollIntoView({ block: 'nearest' }); } }
   sync(typed) {
     const l = $('opts'); for (const t of l.querySelectorAll('input[type=range]')) { const i = ITEMS[t.dataset.id]; t.value = S[i.id]; t.style.setProperty('--f', `${(S[i.id] - i.min) / (i.max - i.min) * 100}%`); const row = t.closest('.set'); row.querySelector('output').textContent = S[i.id] + (i.unit || ''); if (i.needs) { const ok = i.needs(S); t.disabled = !ok; row.classList.toggle('dim', !ok); row.querySelector('.why').hidden = ok; } }
     for (const b of l.querySelectorAll('[data-act=toggle]')) b.setAttribute('aria-checked', !!S[b.dataset.id]); for (const b of l.querySelectorAll('[data-act=choice]')) { const v = b.dataset.id === 'quality' ? G.qName : S[b.dataset.id], on = String(v) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
