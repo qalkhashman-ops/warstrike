@@ -31,5 +31,8 @@ def main():
     S, A = np.zeros((1024, 1024, 3)), np.zeros((1024, 1024)); x, y = grid(256, 256); rr = np.random.default_rng(12)
     for f in range(16):
         a, b, c = (tile_noise(256, 256, 100 + f * 3 + i, lo, sl) for i, (lo, sl) in enumerate(((2, 2.6), (5, 2.1), (12, 1.7)))); d = np.hypot(x * 1.02, y * 1.02); q = .56 - d + .17 * a + .11 * b + .05 * c; al = np.clip(q * 2.1, 0, 1) * (1 - sm(.78, .97, d)) * .9; L = np.clip(.86 + .10 * (-y - x * .5) + .05 * b - .10 * np.clip(q, 0, 1), 0, 1); i, j = f // 4 * 256, f % 4 * 256; A[i:i + 256, j:j + 256] = np.where(al < .01, 0, al); S[i:i + 256, j:j + 256] = L[..., None] * np.array([.985, .992, 1.])
-    save('vapor', S, A); print('effects', len(os.listdir(R.IMG)), 'pictures')
+    save('vapor', S, A)
+    n = 1024; a, b, c = (tile_noise(n, n, 300 + i, lo, sl) for i, (lo, sl) in enumerate(((2, 1.6), (12, 1.1), (60, .5)))); g = .205 + .014 * a + .012 * b + .016 * c; yy, xx = np.mgrid[0:n, 0:n]; seam = np.minimum(np.minimum(xx % 256, 256 - xx % 256), np.minimum(yy % 256, 256 - yy % 256)); g = g * (1 - .30 * np.exp(-(seam / 1.6) ** 2)); r = np.random.default_rng(31); tone = r.uniform(.90, 1.08, (4, 4))[yy // 256, xx // 256]; g = g * tone
+    save('tarmac', np.stack([g, g * 1.01, g * 1.05], -1))
+    save('sun', (np.clip((.46 - np.hypot(*np.meshgrid(np.linspace(-1, 1, 256), np.linspace(-1, 1, 256)))) * 14, 0, 1) + .10 * np.clip(1 - np.hypot(*np.meshgrid(np.linspace(-1, 1, 256), np.linspace(-1, 1, 256))), 0, 1) ** 2)[..., None] * np.array([1, .97, .90])); print('effects', len(os.listdir(R.IMG)), 'pictures')
 if __name__ == '__main__': main()
