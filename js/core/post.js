@@ -10,7 +10,9 @@ import { SKY } from '../world/weather.js';
  *   scene   the world in linear light. 32 bits a pixel instead of 64: a tablet spends more of its time moving pixels to and from memory than working them out.
  *   develop motion blur, depth of field, heat haze, glow, tone curve and colour, written as an ordinary 8-bit picture with its brightness in the fourth channel
  *   finish  smooth edges, sharpness, scaling up to the screen, film grain
- * All targets are made once at full size. A lower resolution only uses a corner of them (uS), so it can change on any frame without a hitch. */
+ * Every step writes and reads whole targets on a tablet, however small the picture inside them is. So there is a set of targets for each of a few sizes, made when first needed; within one size the
+ * picture uses a corner (uS), and it can change on any frame without a hitch. No multisampling: storing four samples a pixel and boiling them down again cost a Mali chip more than the whole game. */
+const SIZES = [1, .85, .72, .61, .5, .42], KEEP = 3;
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const hdr = (o = {}) => { const t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o }); t.texture.format = THREE.RGBFormat; t.texture.internalFormat = 'R11F_G11F_B10F'; return t; };
 const quad = (uniforms, fragmentShader, defines = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -77,20 +79,25 @@ const FINISH = /* glsl */`
 export class Post {
   constructor(q) {
     this.maxDpr = Math.min(devicePixelRatio || 1, q.dpr); this.scale = 1; this.first = true; this.prev = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
-    const rt = hdr({ samples: q.samples, depthBuffer: true }); rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); this.scene = { rt }; // everything the sun lights stays under about 1.5; flames, flares and tracers are 3 to 14, so only those glow
-    this.ldr = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.bloom = new Glow();
-    this.u = { tC: { value: rt.texture }, tD: { value: rt.depthTexture }, tB: tx(), tS: tx(), uRe: { value: new THREE.Matrix4() }, uS: v2(), uZ: v2(), uK: v2(), uBlur: { value: new THREE.Vector3() }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uB: { value: .3 }, uHurt: { value: 0 }, uG: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() } };
-    this.develop = quad(this.u, DEVELOP, { N: q.post }); this.f = { t: { value: this.ldr.texture }, uS: this.u.uS, uPx: v2(), uLim: v2(), uT: { value: 0 }, uSharp: { value: 0 } }; this.finish = quad(this.f, FINISH);
+    this.sets = []; this.bloom = new Glow(); // everything the sun lights stays under about 1.5; flames, flares and tracers are 3 to 14, so only those glow
+    this.u = { tC: tx(), tD: tx(), tB: tx(), tS: tx(), uRe: { value: new THREE.Matrix4() }, uS: v2(), uZ: v2(), uK: v2(), uBlur: { value: new THREE.Vector3() }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uB: { value: .3 }, uHurt: { value: 0 }, uG: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() } };
+    this.develop = quad(this.u, DEVELOP, { N: q.post }); this.f = { t: tx(), uS: this.u.uS, uPx: v2(), uLim: v2(), uT: { value: 0 }, uSharp: { value: 0 } }; this.finish = quad(this.f, FINISH);
     this.gov = new Governor(this); this.resize();
   }
   get hz() { return this.gov.hz; }
   resize() {
-    const w = innerWidth, h = innerHeight; G.renderer.setPixelRatio(this.maxDpr); G.renderer.setSize(w, h); G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
-    const c = G.renderer.domElement, W = Math.max(8, c.width), H = Math.max(8, c.height), t = this.scene.rt; this.W = W; this.H = H; t.setSize(W, H); this.ldr.setSize(W, H); this.bloom.resize(W, H); this.first = true;
-    const d = t.depthTexture; if (d.image.width !== W || d.image.height !== H) { d.image.width = W; d.image.height = H; d.needsUpdate = true; } // the clouds read this depth before the target is drawn again; at the old size the framebuffer is incomplete and the screen stays black
+    const w = innerWidth, h = innerHeight; this.maxDpr = Math.min(devicePixelRatio || 1, G.q.dpr, Math.sqrt(3.9e6 / (w * h))); G.renderer.setPixelRatio(this.maxDpr); G.renderer.setSize(w, h); G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
+    const c = G.renderer.domElement, W = Math.max(8, c.width), H = Math.max(8, c.height), old = this.set; this.W = W; this.H = H; this.first = true; for (const s of this.sets) this.drop(s); this.sets.length = 0; this.set = null; this.fit(old?.k);
+  }
+  drop(s) { s.rt.depthTexture.dispose(); s.rt.dispose(); s.ldr.dispose(); }
+  /** Picks the smallest set of targets the picture fits into. Growing happens at once, shrinking after a moment, so a wavering resolution does not swap them all the time. */
+  fit(force) {
+    const need = SIZES.findLast(k => k >= this.scale - .003) ?? 1, now = this.set; if (force === undefined && now) { if (now.k === need) { this.less = 0; return; } if (need < now.k && ++this.less < 40) return; } this.less = 0; let s = this.sets.find(q => q.k === need);
+    if (!s) { const w = Math.max(8, Math.round(this.W * need)), h = Math.max(8, Math.round(this.H * need)), rt = hdr({ depthBuffer: true }); rt.setSize(w, h); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); s = { k: need, w, h, rt, ldr: new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }) }; this.sets.push(s); if (this.sets.length > KEEP) { const o = this.sets.find(q => q !== s && q !== now); this.sets.splice(this.sets.indexOf(o), 1); this.drop(o); } }
+    this.set = s; this.scene = { rt: s.rt }; this.ldr = s.ldr; this.u.tC.value = s.rt.texture; this.u.tD.value = s.rt.depthTexture; this.f.t.value = s.ldr.texture; this.bloom.resize(s.w, s.h);
   }
   /** The size the world is drawn at right now. */
-  get w() { return Math.max(8, Math.round(this.W * this.scale)); } get h() { return Math.max(8, Math.round(this.H * this.scale)); }
+  get w() { return Math.max(8, Math.min(Math.round(this.W * this.scale), this.set?.w ?? 1e5)); } get h() { return Math.max(8, Math.min(Math.round(this.H * this.scale), this.set?.h ?? 1e5)); }
   adapt(dt) { this.gov.step(dt); }
   /** Quarter-size copy of the picture, blurred wider the harder the pilot has been pulling. Only runs while it shows. */
   soften(r, g, sx, sy) {
@@ -101,8 +108,8 @@ export class Post {
     go(this.scene.rt, this.sa, k * .5, 0, sx, sy); go(this.sa, this.sb, 0, k * .5 * y); go(this.sb, this.sa, k, 0); go(this.sa, this.sb, 0, k * y); this.u.tS.value = this.sb.texture;
   }
   render(p) {
-    const r = G.renderer, c = G.camera, u = this.u, w = this.w, h = this.h, sx = w / this.W, sy = h / this.H, t = this.scene.rt; u.uS.value.set(sx, sy);
-    renderClouds(r, t.depthTexture, w, h, this.W, this.H); t.viewport.set(0, 0, w, h); r.setRenderTarget(t); r.clear(); r.render(G.scene, c);
+    const r = G.renderer, c = G.camera, u = this.u, w = this.w, h = this.h, was = this.set; this.fit(); const Z = this.set, sx = w / Z.w, sy = h / Z.h, t = Z.rt; u.uS.value.set(sx, sy);
+    const cz = Math.min(1, Z.k * .76 + .32) * [1, .85, .72, .6][G.ease]; renderClouds(r, was.rt.depthTexture, w, h, this.W * cz, this.H * cz, sx, sy); t.viewport.set(0, 0, w, h); r.setRenderTarget(t); r.clear(); r.render(G.scene, c);
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.first) { this.prev.copy(this.vp); this.last.p.copy(c.position); this.last.q.copy(c.quaternion); this.first = false; }
     this.bloom.strength = .13 * SKY.t.bloom * S.bloom / 100; this.bloom.threshold = SKY.t.night ? 1.15 : 2.6; u.uB.value = this.bloom.strength; if (S.bloom > 0) u.tB.value = this.bloom.run(r, t, sx, sy); const g = p.g * S.gblur / 100; this.soften(r, g, sx, sy);
     // how far can anything have moved since the last picture? Under a pixel there is nothing to blur
@@ -110,7 +117,7 @@ export class Post {
     u.uBlur.value.set(on ? mb : 0, on ? p.radial : 0, w); u.uZ.value.set(1 / c.far - 1 / c.near, 1 / c.near); u.uRe.value.multiplyMatrices(this.prev, c.matrixWorld).multiply(c.projectionMatrixInverse); this.prev.copy(this.vp); u.uAsp.value = w / h;
     u.uMask.value = p.mask; u.uFocus.value = p.focus; u.uDof.value = p.dof; u.uNear.value = p.near || 0; u.uT.value = G.time % 100; if (p.heat) { u.uHA.value[0].copy(p.heat.a); u.uHA.value[1].copy(p.heat.b); u.uHR.value.copy(p.heat.r); } else u.uHR.value.x = 0; u.uHurt.value = p.hurt; u.uG.value = g; u.uK.value.set(S.bright / 100, S.colour / 100);
     this.ldr.viewport.set(0, 0, w, h); r.setRenderTarget(this.ldr); this.develop.render(r);
-    const f = this.f; f.uPx.value.set(1 / this.W, 1 / this.H); f.uLim.value.set(sx - .5 / this.W, sy - .5 / this.H); f.uT.value = G.time % 10; f.uSharp.value = (clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1 * S.sharp / 100 + Math.max(0, S.sharp - 100) * .004) * 1.5; r.setRenderTarget(null); this.finish.render(r);
+    const f = this.f; f.uPx.value.set(1 / Z.w, 1 / Z.h); f.uLim.value.set(sx - .5 / Z.w, sy - .5 / Z.h); f.uT.value = G.time % 10; f.uSharp.value = (clamp(1.5 - this.maxDpr * this.scale / Math.min(devicePixelRatio || 1, 2.5), 0, 1) * 1.1 * S.sharp / 100 + Math.max(0, S.sharp - 100) * .004) * 1.5; r.setRenderTarget(null); this.finish.render(r); G.ink?.render(r);
   }
   cut() { this.first = true; cutClouds(); }
   /** A new frame-rate goal: the screen's own pace, or the limit from the settings if that is lower. */

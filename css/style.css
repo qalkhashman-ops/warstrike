@@ -2,7 +2,7 @@
   --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; background: #0d1428; color: var(--ink); font: 14px/1.4 "Roboto Condensed", "Arial Narrow", system-ui, sans-serif; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-canvas { display: block; } #view, #hud { position: fixed; inset: 0; width: 100%; height: 100%; } #view { touch-action: none; } #hud { pointer-events: none; }
+canvas { display: block; } #view { position: fixed; inset: 0; width: 100%; height: 100%; } #view { touch-action: none; }
 button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; text-align: inherit; } [hidden] { display: none !important; } button:focus-visible { outline: 2px solid var(--hu); outline-offset: 2px; } u { display: block; height: 100%; width: 100%; background: var(--hu); transform-origin: left; } em { display: block; height: 3px; background: rgba(235, 245, 235, .18); overflow: hidden; } u.low { background: var(--rd); }
 
 #ui, #touch { display: none; position: fixed; inset: 0; pointer-events: none; } [data-mode=play] #ui, [data-mode=pause] #ui { display: block; } #ui { font-family: var(--mono); text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }

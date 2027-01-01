@@ -9,7 +9,7 @@ import { heightAt } from './terrain.js';
  * that stand where the land cover map says "wood". Trees in towns, along streets and around bases come from a list instead.
  * Every tree is a picture of a grown tree with some twenty thousand leaves, taken from three heights and two sides, with its own surface directions, so sun, shade and lightning fall on it correctly.
  * Near ones also lay their shadow on the ground. */
-const K = 14, C0 = 192, MAX = 520, PER = 2 * (N - 1); let mesh, shadeM, inst, reach, mat; const lists = [], fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
+const K = 14, C0 = 192, MAX = 520, PER = 2 * (N - 1); let mesh, shadeM, inst, reach, full, mat; const lists = [], fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
 function material(listed, q, shade = false) {
   return new THREE.ShaderMaterial({
     defines: { ...(listed ? { LISTED: 1 } : {}), ...(shade ? { SHADE: 1 } : {}) }, side: THREE.DoubleSide, alphaToCoverage: !shade && q.samples > 0, ...(shade ? { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 } : {}),
@@ -56,7 +56,7 @@ function material(listed, q, shade = false) {
   });
 }
 export function buildTrees(q) {
-  reach = q.trees; const g = new THREE.InstancedBufferGeometry(), P = [], J = [], I = []; let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+  full = q.trees; reach = [...full]; const g = new THREE.InstancedBufferGeometry(), P = [], J = [], I = []; let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
   for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const x = (i + .08 + r() * .84) / K, z = (j + .08 + r() * .84) / K, h = r(), k = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(a, b, 0); J.push(x, z, h); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aJ', new THREE.Float32BufferAttribute(J, 3)); g.setIndex(I); inst = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); inst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iN', inst);
   mesh = new THREE.Mesh(g, material(false, q)); mesh.frustumCulled = false; mesh.renderOrder = .45; G.scene.add(still(mesh)); shadeM = new THREE.Mesh(g, material(false, q, true)); shadeM.frustumCulled = false; shadeM.renderOrder = 1; G.scene.add(still(shadeM)); { const g2 = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aJ', 'iN']) g2.setAttribute(k, g.attributes[k]); g2.setIndex(g.index); shadeM.geometry = g2; } const sMat = material(true, q, true), wild = new Map(), nS = W.sites.length;
@@ -81,7 +81,7 @@ function put(x, z, s, i, j) { // i, j: the square's place in the survey
   const c = sph.center; c.x = x + s / 2; c.y = y / (k * k); c.z = z + s / 2; sph.radius = s * .95 + 30; const p = fr.planes; for (let e = 0; e < 6; e++) if (p[e].normal.x * c.x + p[e].normal.y * c.y + p[e].normal.z * c.z + p[e].constant < -sph.radius) return; const A = inst.array, n = cells++ * 3; A[n] = x; A[n + 1] = z; A[n + 2] = s;
 }
 export function updateTrees() {
-  const c = G.camera, p = c.position, R1 = reach[1], C1 = C0 * 2, px = p.x, py = p.y, pz = p.z; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); if (!mapped) { survey(); mapped = true; } cells = 0; let nS = 0;
+  const c = G.camera, p = c.position, K = [1, .84, .7, .56][G.ease]; reach[0] = full[0] * K; reach[1] = full[1] * K; if (mat) mat.uniforms.uR.value.set(reach[0], reach[1]); const R1 = reach[1], C1 = C0 * 2, px = p.x, py = p.y, pz = p.z; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); if (!mapped) { survey(); mapped = true; } cells = 0; let nS = 0;
   if (py < 9000) {
     const a = Math.floor((px - 1560) / C0), b = Math.floor((px + 1560) / C0), d = Math.floor((pz - 1560) / C0), e = Math.floor((pz + 1560) / C0), low = Math.abs(py - Math.max(0, heightAt(px, pz))) < 1700;
     if (low) for (let j = d; j <= e; j++) for (let i = a; i <= b; i++) { const u = (i + .5) * C0 - px, v = (j + .5) * C0 - pz; if (u * u + v * v < 1620 * 1620 && i * C0 >= -HALF) put(i * C0, j * C0, C0, i + H0, j + H0); } nS = cells;

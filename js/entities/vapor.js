@@ -55,7 +55,7 @@ export class Vapor {
   update(dt, near) {
     const p = this.p, m = p.model, T = G.trails, g = Math.abs(p.g), q = clamp(p.ias / 170, 0, 1.2), damp_ = SKY.wx?.rain > 0 ? 1.2 : 1, humid = clamp(1.25 - p.pos.y / 7000, .35, 1.1) * damp_ * (p.spec.noAB ? .5 : 1), abil = p.special?.dir ? .30 : p.special?.t > 0 && p.special.id !== 'dash' ? .55 : 0;
     // Lift on the wing sets how much cloud there is. High alpha at low speed also counts, which is what makes a Cobra smoke.
-    const load = Math.pow(clamp((g - 4.6) / 6, 0, 1), 1.25) * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.ias - 60) / 90, 0, 1), want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
+    const torn = smooth(1.0, 1.55, Math.abs(p.aoa)) * .6, load = (Math.pow(clamp((g - 4.6) / 6, 0, 1), 1.25) * q + clamp((Math.abs(p.aoa) - .3) * 1.4, 0, 1) * clamp((p.ias - 60) / 90, 0, 1)) * (1 - torn), want = p.alive ? clamp((load + abil * q) * humid, 0, 1) : 0;
     this.k += (want - this.k) * damp(want > this.k ? 9 : 5, dt); const mach = p.speed / MACH, near1 = p.alive ? Math.exp(-(((mach - 1.0) / .055) ** 2)) : 0; this.hang = clamp((this.hang || 0) + (near1 > .15 ? dt : -dt * 1.5), 0, 4); const tr = near1 * humid * clamp((3.2 - this.hang) / 1.4, 0, 1); /* it flashes up on the way through, not for as long as you stay there */ this.c += (tr - this.c) * damp(5, dt);
     const see = near < 5000; this.cloud.visible = this.k > .03 && see; this.cloud.material.uniforms.uK.value = this.k * (.94 + .06 * Math.sin(p.age * 31)); this.cone.visible = this.c > .04 && see; this.cone.material.uniforms.uK.value = this.c * .85;
     const rope = p.alive && near < 6000 ? clamp((g - 3.6) / 4.2 + abil, 0, 1) * humid * clamp((p.ias - 80) / 80, 0, 1) : 0;

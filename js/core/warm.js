@@ -19,6 +19,6 @@ export async function warm(post, tell) {
   all(true); R.setRenderTarget(post.scene.rt); try { const t = R.compileAsync(S, c); tell?.(.3); await Promise.race([t, new Promise(r => setTimeout(r, 12000))]); } catch (e) { console.warn('warm', e); } finally { R.setRenderTarget(null); }
   tell?.(.7); const tex = new Set(); S.traverse(o => { for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k]?.isTexture) tex.add(m[k]); for (const k in m.uniforms || {}) if (m.uniforms[k].value?.isTexture) tex.add(m.uniforms[k].value); } });
   for (const t of tex) if (!t.isRenderTargetTexture && !t.isDepthTexture && t.image) R.initTexture(t);
-  tell?.(.85); const auto = R.shadowMap.autoUpdate; R.shadowMap.needsUpdate = true; G.renderer.info.reset(); post.render({ mb: .2, radial: .01, heat: null, mask: 60, focus: 200, dof: .5, near: 0, hurt: .1, g: .5 }); R.shadowMap.autoUpdate = auto;
+  tell?.(.85); const auto = R.shadowMap.autoUpdate; R.shadowMap.needsUpdate = true; G.renderer.info.reset(); G.ink?.clearRect(); G.ink?.fillText('0', 0, 0); post.render({ mb: .2, radial: .01, heat: null, mask: 60, focus: 200, dof: .5, near: 0, hurt: .1, g: .5 }); R.shadowMap.autoUpdate = auto;
   all(false); S.remove(show); post.cut();
 }

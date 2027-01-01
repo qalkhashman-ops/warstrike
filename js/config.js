@@ -57,8 +57,8 @@ for (const k in WEAPONS) { const w = WEAPONS[k]; w.id = k; w.kind = w.cls === 'g
 // detail: how far each terrain level reaches, in patch widths. lite: half-size textures. trail: ribbon trail slots. trees: how far single trees and clumps reach. cloud: picture divider, ray steps, light steps.
 export const QUALITY = {
   low: { label: 'LOW', dpr: 1.5, shadow: 1024, splits: [130], detail: 1.5, samples: 0, post: 6, smoke: 1800, lights: 1, lite: true, trail: 40, trees: [1500, 4600], cloud: [4, 30, 2], drops: 900 },
-  medium: { label: 'MED', dpr: 1.75, shadow: 2048, splits: [130], detail: 2.0, samples: 0, post: 8, smoke: 3000, lights: 1, lite: false, trail: 56, trees: [2100, 7000], cloud: [3, 38, 2], drops: 1500 },
-  high: { label: 'HIGH', dpr: 2.25, shadow: 2048, splits: [80, 520], detail: 2.6, samples: 4, post: 12, smoke: 5000, lights: 2, lite: false, trail: 72, trees: [2800, 9500], cloud: [2, 52, 3], drops: 2200 },
+  medium: { label: 'MED', dpr: 1.65, shadow: 2048, splits: [130], detail: 2.0, samples: 0, post: 8, smoke: 3000, lights: 1, lite: false, trail: 56, trees: [2100, 7000], cloud: [3, 38, 2], drops: 1500 },
+  high: { label: 'HIGH', dpr: 2, shadow: 2048, splits: [130], detail: 2.4, samples: 0, post: 10, smoke: 5000, lights: 2, lite: false, trail: 72, trees: [2800, 9500], cloud: [3, 46, 2], drops: 2200 },
 };
 
 /** How many of a weapon this jet carries. Bombers have bigger magazines. */

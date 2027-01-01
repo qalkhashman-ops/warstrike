@@ -5,7 +5,7 @@ export const G = {
   scene: null, camera: null, renderer: null, q: null,
   time: 0, dt: 0, mode: 'menu', player: null,
   aircraft: [], ground: [], missiles: [],
-  shake: 0, blurKick: 0, fine: 1, // fine: sharpness of the picture right now, 1 = full. Close-up detail nobody could see at a lower one is left out
+  shake: 0, blurKick: 0, fine: 1, ease: 0, // ease: 0 to 3, how much of the far distance is simplified because the tablet cannot keep up even at its lowest resolution. fine: sharpness of the picture right now, 1 = full. Close-up detail nobody could see at a lower one is left out
   score: 0, kills: 0, mission: null, W: null,
   feed: [], input: null, audio: null, fx: null, weapons: null, terrain: null,
 };
