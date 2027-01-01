@@ -10,8 +10,8 @@ import { lit } from '../core/shadows.js';
 
 // ---------- a small workshop ----------
 // red, green, blue, roughness, metal
-const M = { white: [.53, .54, .53, .36, 0], ru: [.33, .42, .46, .38, 0], cn: [.42, .45, .46, .38, 0], dim: [.30, .31, .32, .42, 0], steel: [.40, .41, .42, .36, .9], chrome: [.90, .91, .93, .10, 1], alu: [.55, .56, .57, .40, .85], tread: [.040, .039, .038, .95, 0], rubber: [.017, .017, .018, .74, 0], hose: [.022, .022, .024, .55, 0], brass: [.55, .42, .20, .34, .9], red: [.50, .03, .02, .42, 0], yellow: [.70, .46, .03, .45, 0], carbon: [.060, .056, .052, .75, .2], green: [.045, .150, .080, .44, 0], dark: [.030, .031, .033, .6, 0] };
-const STYLE = { su35: ['ru', 'green'], su57: ['ru', 'green'], j20: ['cn', 'green'], j36: ['cn', 'green'], sr72: ['dim', 'alu'], ngf: ['dim', 'alu'] };
+const M = { white: [.53, .54, .53, .36, 0], dim: [.30, .31, .32, .42, 0], steel: [.40, .41, .42, .36, .9], chrome: [.90, .91, .93, .10, 1], alu: [.55, .56, .57, .40, .85], tread: [.040, .039, .038, .95, 0], rubber: [.017, .017, .018, .74, 0], hose: [.022, .022, .024, .55, 0], brass: [.55, .42, .20, .34, .9], red: [.50, .03, .02, .42, 0], yellow: [.70, .46, .03, .45, 0], carbon: [.060, .056, .052, .75, .2], dark: [.030, .031, .033, .6, 0] };
+const STYLE = { sr72: ['dim', 'alu'], ngf: ['dim', 'alu'] };
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0), X1 = v3(1, 0, 0), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), a1 = v3(), b1 = v3(), c1 = v3(), n1 = v3();
 class Shop {
   constructor(fine) { this.fine = fine; this.P = []; this.N = []; this.C = []; this.S = []; this.I = []; this.shade = null; }
