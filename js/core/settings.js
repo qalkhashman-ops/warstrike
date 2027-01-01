@@ -6,6 +6,7 @@ export const GROUPS = [
     { id: 'cap', name: 'Frame rate limit', type: 'cap', def: 0, min: 30, max: 999 },
     { id: 'showfps', name: 'Show frame rate', type: 'toggle', def: true },
     { id: 'autores', name: 'Automatic resolution', type: 'toggle', def: true, note: 'Lowers sharpness for a moment when the tablet cannot keep up.' },
+    { id: 'keep', name: 'Automatic resolution favours', type: 'choice', def: 'smooth', opts: [['smooth', 'Smoothness'], ['balanced', 'Balance'], ['sharp', 'Sharpness']], needs: s => s.autores, why: 'Only with automatic resolution.' },
     { id: 'res', name: 'Resolution', type: 'range', def: 100, min: 40, max: 100, step: 5, unit: '%', needs: s => !s.autores, why: 'Turn off automatic resolution to set it yourself.' },
     { id: 'sharp', name: 'Sharpness', type: 'range', def: 100, min: 0, max: 250, step: 10, unit: '%' },
     { id: 'bright', name: 'Brightness', type: 'range', def: 100, min: 60, max: 160, step: 5, unit: '%' },

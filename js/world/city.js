@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, U, clamp, rand } from '../core/state.js';
+import { G, U, clamp, rand, still } from '../core/state.js';
 import { SKY_GLSL, SKYU } from '../core/sky.js';
 import { TEX } from '../core/textures.js';
 import { W } from './data.js';
@@ -45,7 +45,7 @@ export function buildCities(q) {
     const g = (key % 100) >> 1, vil = key & 1, [P, Nn, F, I] = shapes[g], ge = new THREE.InstancedBufferGeometry();
     ge.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); ge.setAttribute('aF', new THREE.Float32BufferAttribute(F, 1)); ge.setIndex(I); ge.instanceCount = l.length;
     const A = new Float32Array(l.length * 4), S = new Float32Array(l.length * 4), K = new Float32Array(l.length * 4), lo = new THREE.Vector3(1e9, 1e9, 1e9), hi = new THREE.Vector3(-1e9, -1e9, -1e9); l.forEach((b, i) => { A.set([b.x, b.y - (b.base ? 0 : 2), b.z, b.rot], i * 4); S.set([b.w, b.h + (b.base ? 0 : 2), b.d, b.type], i * 4); K.set([b.tint, b.shade, 0, (b.i * 7.13) % 97], i * 4); const r = Math.hypot(b.w, b.d) / 2; lo.min(V.set(b.x - r, b.y - 2, b.z - r)); hi.max(V.set(b.x + r, b.top, b.z + r)); });
-    const a = [['iA', A], ['iS', S], ['iK', K]].map(([k, v]) => { const at = new THREE.InstancedBufferAttribute(v, 4); ge.setAttribute(k, at); return at; }); const m = new THREE.Mesh(ge, mat); m.frustumCulled = false; G.scene.add(m);
+    const a = [['iA', A], ['iS', S], ['iK', K]].map(([k, v]) => { const at = new THREE.InstancedBufferAttribute(v, 4); ge.setAttribute(k, at); return at; }); const m = new THREE.Mesh(ge, mat); m.frustumCulled = false; G.scene.add(still(m));
     const gr = { m, l, a, vil, c: new THREE.Sphere(lo.clone().add(hi).multiplyScalar(.5), lo.distanceTo(hi) / 2 + 4), near: mat, far, only: l.every(b => b.type === 19), big, all: l.length }; groups.push(gr); l.forEach((b, i) => { b.g = gr; b.k = i; });
   }
 }
@@ -150,7 +150,7 @@ export const cityMaterials = () => [groups.find(g => !g.vil && !g.only)].filter(
 let FARB = 9000; const fr = new THREE.Frustum(), pm = new THREE.Matrix4();
 /** Once per frame, with the camera where it is now: only what is in view gets drawn. */
 export function viewCities() {
-  const c = G.camera; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); for (const g of groups) { const d = c.position.distanceTo(g.c.center) - g.c.radius; const v = g.m.visible = d < (g.only ? FARB * .30 : g.big ? 30000 : FARB) && fr.intersectsSphere(g.c); if (v) { g.m.geometry.instanceCount = d > FARB ? g.big : g.all; const m = d > 2600 ? g.far : g.near; if (g.m.material !== m) g.m.material = m; } }
+  const c = G.camera; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); for (const g of groups) { const d = c.position.distanceTo(g.c.center) - g.c.radius; const v = g.m.visible = d < (g.only ? FARB * .30 : g.big ? 30000 : FARB) && fr.intersectsSphere(g.c); if (v) { g.m.geometry.instanceCount = d > FARB ? g.big : g.all; const m = d > 2600 * (.4 + .6 * G.fine) ? g.far : g.near; if (g.m.material !== m) g.m.material = m; } }
 }
 export function updateCities(dt) {
   for (let i = falling.length - 1; i >= 0; i--) { const f = falling[i], b = f.b; f.t += dt; setDamage(b, Math.min(1, f.t / (.5 + b.h / 45))); if (f.t < 2.6 && Math.random() < dt * 22) { const s = Math.max(b.w, b.d); G.fx?.smoke(V.set(b.x + rand(-.5, .5) * s, b.y + rand(.1, .5) * b.h, b.z + rand(-.5, .5) * s), { x: rand(-9, 9), y: rand(2, 9), z: rand(-9, 9) }, rand(6, 12), s * .25, s * rand(.6, 1), .46, .45, .43, .75, .7); } if (f.t > 3) falling.splice(i, 1); }

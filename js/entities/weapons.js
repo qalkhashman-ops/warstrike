@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G, clamp, rand, say, smooth, enemiesOf } from '../core/state.js';
+import { G, clamp, damp, rand, say, smooth, enemiesOf } from '../core/state.js';
 import { WEAPONS, PACE, capOf } from '../config.js';
 import { ordnance } from './aircraftModels.js';
 import { surfaceAt, waterAt, lineOfSight } from '../world/terrain.js';
@@ -13,15 +13,19 @@ export function segDist(a, b, p) { const dx = b.x - a.x, dy = b.y - a.y, dz = b.
 function turnTo(v, want, max) { // rotate velocity towards a unit vector by at most `max` radians
   const sp = v.length(); D.copy(v).divideScalar(sp); const a = D.angleTo(want); if (a < 1e-4) return; O.copy(D); const k = Math.min(1, max / a); v.copy(O).lerp(want, k).normalize().multiplyScalar(sp);
 }
+const COVER = .88; // the share of missiles that miss a jet right down on the ground
 const TRAIL = { missile: 'missile', rocket: 'rocket', cruise: 'cruise' };
 /** Can this seeker be fooled right now, and how badly? The same rules judge you and the AI.
  *  time: best when the missile is one to three seconds out. angle: best when it sees your side, worst nose-on or straight up the tailpipe.
  *  heat: a jet in burner is brighter than any flare. pull: a hard turn makes the seeker choose. */
 export function flareOdds(p, m) {
   D.copy(m.pos).sub(p.pos); const d = D.length(); D.divideScalar(d); const close = Math.max(-V.copy(m.vel).sub(p.vel).dot(D), 60), tti = d / close, cs = Math.abs(p.fwd.dot(D));
-  const time = smooth(6, 3.2, tti) * smooth(.3, .8, tti), side = .10 + .90 * (1 - cs * cs) ** .8, heat = clamp(1.28 - p.heat * 1.02, .16, 1.15), pull = .5 + .5 * clamp((Math.abs(p.g) - 1.5) / 4.5, 0, 1);
-  return { odds: clamp(1.55 * time * side * heat * pull * (p.spec.irShield ? 1.15 : 1) * Math.pow(m.w.ccm || 1, .8), 0, .97), time, side, heat, pull, tti };
+  const you = p.isPlayer, turn = clamp((Math.abs(p.g) - 1.5) / 4.5, 0, 1), across = (1 - cs * cs) ** .8; // your flares burn hotter than theirs and forgive more: an early or late press, a lit burner, a lazy turn
+  const time = you ? smooth(8.5, 4.5, tti) * smooth(.15, .5, tti) : smooth(6, 3.2, tti) * smooth(.3, .8, tti), side = you ? .5 + .5 * across : .10 + .90 * across, heat = you ? clamp(1.35 - p.heat * .72, .42, 1.15) : clamp(1.28 - p.heat * 1.02, .16, 1.15), pull = you ? .74 + .26 * turn : .5 + .5 * turn;
+  return { odds: clamp((you ? 2.0 : 1.55) * time * side * heat * pull * (p.spec.irShield ? 1.15 : 1) * Math.pow(m.w.ccm || 1, .8), 0, .97), time, side, heat, pull, tti };
 }
+/** How well the ground hides a jet from a missile, 0 to 1. Against hills, trees and roofs a seeker finds its target less and less the lower it flies: nothing above 650 metres, nearly everything below 45. */
+export const cover = p => smooth(650, 45, p.pos.y - surfaceAt(p.pos.x, p.pos.z));
 class Missile {
   constructor(w, owner, target, pos, dir, vel) {
     this.kind = 'msl'; this.w = w; this.owner = owner; this.team = owner.team; this.target = target; this.alive = true; this.t = 0; this.radius = 3; this.label = w.name; this.decoy = null; this.lostT = 0; this.e = 0; this.hp = 6; this.notch = 0; this.los = 0;
@@ -54,7 +58,10 @@ class Missile {
       if (w.cls === 'radar') { V.copy(this.pos).sub(t.pos).divideScalar(d); const across = smooth(.30, .10, Math.abs(V.dot(t.vel) / Math.max(t.speed, 1))), low = this.pos.y > t.pos.y + 60 || t.pos.y - surfaceAt(t.pos.x, t.pos.z) < 700 ? 1.25 : .55; this.notch = Math.max(0, this.notch + (across > .4 ? across * low * w.ccm : -.5) * dt); if (this.notch > 2.6 && d > 900) { if (Math.random() < dt * .9) { this.lose(t.isPlayer ? 'MISSILE NOTCHED' : null, 'TARGET NOTCHED YOUR MISSILE'); return; } } }
       if ((this.los -= dt) < 0) { this.los = .4; if (d > 600 && !lineOfSight(this.pos, t.pos)) { this.blind = (this.blind || 0) + .4; if (this.blind > 1.1) { this.lose(t.isPlayer ? 'MISSILE LOST YOU BEHIND TERRAIN' : null, 'MISSILE LOST SIGHT OF TARGET'); return; } } else this.blind = 0; }
     }
-    const tv = this.decoy ? this.decoy.v : t?.vel, tgo = clamp(d / cs, 0, w.kind === 'air' ? 9 : 5); W.copy(tg); if (tv) W.addScaledVector(tv, tgo);
+    if (w.kind === 'air' && t?.fwd && !this.decoy) { // the last second and a half decides: does it still see the jet, or a tree beside it?
+      const c = t.rwy ? 0 : cover(t); this.low = this.low === undefined ? c : this.low + (c - this.low) * damp(1.6, dt); if (!this.sure && d / cs < 1.5) { this.sure = true; if (Math.random() < this.low * COVER) { this.past = t; this.off = new THREE.Vector3(rand(-1, 1), rand(-.5, .2), rand(-1, 1)).setLength(rand(38, 70)); if (t.isPlayer) { say('GROUND HID YOU FROM THE MISSILE', 'good'); G.mission?.dodged(this); } else if (this.owner.isPlayer) say('TARGET TOO LOW, MISSILE LOST IT', 'warn'); } }
+    }
+    const tv = this.decoy ? this.decoy.v : t?.vel, tgo = clamp(d / cs, 0, w.kind === 'air' ? 9 : 5); W.copy(tg); if (this.off) W.add(this.off); if (tv) W.addScaledVector(tv, tgo);
     if (w.loft && d > 3500) W.y += Math.min(d * w.loft, 9000); if (w.cls === 'radar' && d > 5000) W.y += Math.min(d * .10, 1500); // long shots climb for reach, which also draws the arc
     if ((w.type === 'bomb' || w.type === 'glide') && d > 500) W.y += d * (w.type === 'glide' ? .1 : .14); if (w.type === 'missile' && t?.kind === 'ground' && d > 1200) W.y += 120;
     if (w.skim && d > 900) { let top = 0; for (let k = 0; k <= 4; k++) { const f = k * 260 / cs, x = this.pos.x + this.vel.x * f, z = this.pos.z + this.vel.z * f; top = Math.max(top, surfaceAt(x, z), roofAt(x, z, 16)); } W.y = this.pos.y + clamp((top + w.skim - this.pos.y) * 3, -d * .5, d * .8); }
@@ -100,14 +107,17 @@ function strike(e, m) {
   if (e.struck < lives && Math.random() > first) { e.hp = Math.min(e.hp, e.maxHp * (1 - e.struck / lives) * .7); e.hurtBy(m.w.dmg, o); return; }
   const r = Math.random(); e.hp = Math.min(e.hp, 1); if (miss < 5 ? r < .6 : r < .25) { e.hp = 0; e.credit(); if (o?.isPlayer) say('DIRECT HIT', 'good'); if (you) e.hurtBy(1, o); e.destroy(); } else if (r < .8) { if (e.loseWing(side, o) && o?.isPlayer) say('WING OFF, HE IS GOING DOWN', 'good'); } else e.fall(o);
 }
+const FOES = [[], []], FRESH = [false, false];
+/** Everything a bullet of this side can hit, listed once a frame and only while something is being fired. */
+function foes(t) { const l = FOES[t]; if (FRESH[t]) return l; FRESH[t] = true; enemiesOf(t, undefined, l); for (const m of G.missiles) if (!m.strategic && m.team !== t && m.w.kind === 'air') l.push(m); return l; }
 export class Weapons {
   constructor() {
     this.max = 900; this.b = Array.from({ length: this.max }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, d: 0, o: null, s: 1 })); this.i = 0;
     const g = new THREE.BoxGeometry(.10, .10, 13), m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false });
     this.mesh = new THREE.InstancedMesh(g, m, this.max); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.renderOrder = 8; this.cB = new THREE.Color(9, 4.6, 1.5); this.cR = new THREE.Color(3, 8, 3);
-    for (let i = 0; i < this.max; i++) { this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); this.mesh.setColorAt(i, this.cB); } G.scene.add(this.mesh);
+    for (let i = 0; i < this.max; i++) { this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); this.mesh.setColorAt(i, this.cB); } this.mesh.count = 0; this.mesh.visible = false; G.scene.add(this.mesh);
   }
-  bullet(pos, vel, dmg, owner, size) { const i = this.i = (this.i + 1) % this.max, b = this.b[i]; b.on = true; b.p.copy(pos); b.v.copy(vel); b.t = 2.1; b.d = dmg; b.o = owner; b.s = size; this.mesh.setColorAt(i, owner.team ? this.cR : this.cB); this.mesh.instanceColor.needsUpdate = true; }
+  bullet(pos, vel, dmg, owner, size) { const i = this.i = (this.i + 1) % this.max, b = this.b[i]; b.on = true; b.p.copy(pos); b.v.copy(vel); b.t = 2.1; b.d = dmg; b.o = owner; b.s = size; }
   /** Fires the cannon this frame. Rounds converge slightly towards `aim` if given. The drum empties, then the barrels cool and it refills. */
   gun(p, dt, aim) {
     const s = p.spec.gun, g = p.gun; g.firing = false; if (!s) return false; if (g.jam || !p.alive || p.dying) return false; g.firing = true; g.idle = 0; const rps = s.rpm / 60; g.ammo -= rps * dt; if (g.ammo <= 0) { g.ammo = 0; g.jam = true; }
@@ -132,9 +142,9 @@ export class Weapons {
   sam(site, target) { const w = WEAPONS[site.w || 'sam'], p = V.copy(site.pos); p.y += 7; const dir = W.copy(target.pos).sub(p).normalize(); dir.y = Math.max(dir.y, .55); dir.normalize(); const m = new Missile(w, site, target, p, dir, S.copy(dir).multiplyScalar(120)); G.missiles.push(m); for (let i = 0; i < 14; i++) G.fx.smoke(p, V.set(rand(-16, 16), rand(0, 5), rand(-16, 16)), rand(3, 7), 2.5, rand(10, 17), .62, .52, .40, .6); return m; }
   /** One flare press. Mashing the button saturates the air and makes each further flare worth less; one well-timed pair in a hard break is worth more than ten. */
   flare(p) {
-    if (p.cmT > 0 || !p.alive || p.dying) return false; p.cmT = .16; const f = G.fx.countermeasures(p, 2 * (p.spec.cmDense || 1)), stale = 1 / (1 + p.sat * .85); p.sat = Math.min(6, p.sat + 1); G.audio?.flare(p.pos); let best = null;
+    if (p.cmT > 0 || !p.alive || p.dying) return false; p.cmT = .16; const f = G.fx.countermeasures(p, 2 * (p.spec.cmDense || 1)), stale = 1 / (1 + p.sat * (p.isPlayer ? .35 : .85)); p.sat = Math.min(6, p.sat + 1); G.audio?.flare(p.pos); let best = null;
     for (const m of G.missiles) if (m.alive && m.target === p && !m.decoy && !m.strategic && m.w.kind === 'air' && m.pos.distanceTo(p.pos) < 6000) {
-      const o = flareOdds(p, m); if (m.w.cls === 'radar') { o.odds *= .55 * smooth(.6, .15, Math.abs(p.fwd.dot(D.copy(m.pos).sub(p.pos).normalize()))); o.chaff = true; } o.odds *= stale; o.stale = stale; const hit = Math.random() < o.odds; if (hit) { m.decoy = f; if (p.isPlayer) { G.mission?.dodged(m); } } if (!best || o.tti < best.tti) best = { ...o, hit };
+      const o = flareOdds(p, m); if (m.w.cls === 'radar') { const cs = Math.abs(p.fwd.dot(D.copy(m.pos).sub(p.pos).normalize())); o.odds *= p.isPlayer ? .45 + .45 * smooth(.9, .3, cs) : .55 * smooth(.6, .15, cs); o.chaff = true; } o.odds *= stale; o.stale = stale; const hit = Math.random() < o.odds; if (hit) { m.decoy = f; if (p.isPlayer) { G.mission?.dodged(m); } } if (!best || o.tti < best.tti) best = { ...o, hit };
     }
     p.lastFlare = best && { ...best, at: G.time }; return best || true;
   }
@@ -142,15 +152,15 @@ export class Weapons {
   curtain(p, n = 34) { const f = G.fx.countermeasures(p, n); G.audio?.flare(p.pos); for (const m of G.missiles) if (m.alive && m.target === p && !m.strategic && Math.random() < .85) m.decoy = f; for (const a of G.aircraft) if (a.pilot?.tgt === p) { a.pilot.lock = 0; a.pilot.fireT = Math.max(a.pilot.fireT, 5); } for (const g of G.ground) if (g.target === p) { g.lock = 0; g.cool = Math.max(g.cool, 5); } }
   update(dt) {
     const a = G.missiles; for (let i = a.length - 1; i >= 0; i--) { if (a[i].alive) a[i].update(dt); if (!a[i].alive) a.splice(i, 1); }
-    const E = new Map(), foes = t => { let l = E.get(t); if (!l) { l = enemiesOf(t, undefined, []); for (const m of G.missiles) if (!m.strategic && m.team !== t && m.w.kind === 'air') l.push(m); E.set(t, l); } return l; }; let dirty = false;
+    FRESH[0] = FRESH[1] = false; let n = 0;
     for (let i = 0; i < this.max; i++) {
-      const b = this.b[i]; if (!b.on) continue; dirty = true; b.t -= dt; V.copy(b.p); b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); let dead = b.t <= 0;
-      if (!dead) for (const e of foes(b.o.team)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? (b.o.isPlayer ? 11 + Shield.aim * .03 : 8.5) : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : b.o.isPlayer ? 1.7 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); dead = true; break; } }
+      const b = this.b[i]; if (!b.on) continue; b.t -= dt; V.copy(b.p); b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); let dead = b.t <= 0;
+      if (!dead) for (const e of foes(b.o.team ? 1 : 0)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? (b.o.isPlayer ? 11 + Shield.aim * .03 : 8.5) : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : b.o.isPlayer ? 1.7 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); dead = true; break; } }
       if (!dead) { const h = surfaceAt(b.p.x, b.p.z); if (b.p.y < h) { b.p.y = h + .5; const wet = waterAt(b.p.x, b.p.z); if (G.camera.position.distanceToSquared(b.p) < 1.6e7) { G.fx.smoke(b.p, W.set(rand(-3, 3), rand(8, 20) * b.s, rand(-3, 3)), 1.5, 1.5, 7 * b.s, wet ? .7 : .34, wet ? .75 : .29, wet ? .8 : .23, .6); if (!wet) G.fx.fire(b.p, Z, .1, 1.5, 3.5 * b.s, 7, 3.6, 1.2, 1); } dead = true; } else if (b.p.y < 1300 && hitsBuilding(b.p)) { G.fx.sparks(b.p, 2, 30, .8); dead = true; } }
-      if (dead) { b.on = false; this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; }
-      const k = b.s * clamp(G.camera.position.distanceTo(b.p) / 300, 1, 6); this.mesh.setMatrixAt(i, M.compose(b.p, Q.setFromUnitVectors(F, D.copy(b.v).normalize()), S.set(k, k, 1 + b.s * .3)));
+      if (dead) { b.on = false; continue; }
+      const k = b.s * clamp(G.camera.position.distanceTo(b.p) / 300, 1, 6); this.mesh.setColorAt(n, b.o.team ? this.cR : this.cB); this.mesh.setMatrixAt(n++, M.compose(b.p, Q.setFromUnitVectors(F, D.copy(b.v).normalize()), S.set(k, k, 1 + b.s * .3)));
     }
-    if (dirty) this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.count = n; this.mesh.visible = n > 0; if (n) { const m = this.mesh.instanceMatrix, c = this.mesh.instanceColor; m.clearUpdateRanges(); m.addUpdateRange(0, n * 16); m.needsUpdate = true; c.clearUpdateRanges(); c.addUpdateRange(0, n * 3); c.needsUpdate = true; }
   }
-  clear() { for (const m of G.missiles) { m.alive = false; G.scene.remove(m.mesh); if (m.cone) G.scene.remove(m.cone); } G.missiles.length = 0; G.trails.clear(); for (let i = 0; i < this.max; i++) { this.b[i].on = false; this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); } this.mesh.instanceMatrix.needsUpdate = true; }
+  clear() { for (const m of G.missiles) { m.alive = false; G.scene.remove(m.mesh); if (m.cone) G.scene.remove(m.cone); } G.missiles.length = 0; G.trails.clear(); for (let i = 0; i < this.max; i++) this.b[i].on = false; this.mesh.count = 0; this.mesh.visible = false; }
 }

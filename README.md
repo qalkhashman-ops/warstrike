@@ -31,6 +31,10 @@ Missions: Cruise Missile Intercept, Factory Strike, Launcher Hunt (SEAD / TEL), 
 - pull: a hard break helps
 - count: mashing the button makes each flare worth less
 
+Your own flares forgive far more than the enemy's do: pressed anywhere between half a second and five seconds out, most missiles take them.
+
+**Low flying:** the closer a jet is to the ground, the harder it is to hit with a missile. Above 650 metres it makes no difference, at 300 about half of them lose it, right down at 50 metres nearly all do. That counts for you and for everyone you shoot at. The line GROUND COVER shows how well you are hidden.
+
 Radar missiles are beaten by flying at right angles to them for a few seconds (notching), by chaff while you do that, or by a mountain.
 
 **Hits:** a missile that bursts beside a jet can tear a wing off: it spins down, out of control, and explodes on the ground. A perfect hit destroys it on the spot.
@@ -83,7 +87,7 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 
 Speed: ground pictures ship as compressed GPU textures (ETC2), one of everything is drawn once behind the loading screen so nothing has to be built in mid-flight, only what is in view is drawn, nearest first, and haze is worked out per corner instead of per pixel.
 
-Quality: LOW and MED suit phones and tablets. The game lowers its internal resolution by itself, but only where that really gains frames. The pause screen shows the resolution and frame rate in use. `?debug=1` logs the frame rate.
+Quality: LOW and MED suit phones and tablets. The game steers its own resolution a few percent at a time to hold the frame rate (`js/core/governor.js`): down as soon as frames come late, up again when there is room, and a little lower when Android reports that the tablet is getting hot. Settings > Picture decides whether it favours smoothness or sharpness. The render targets never change size, so none of this causes a hitch (`js/core/post.js`). The pause screen shows the resolution and frame rate in use. `?debug=1` logs the frame rate.
 
 Website: Settings > Pages > Deploy from a branch > `main`, root.
 Android: every push to `main` builds the app, starts it on an emulator, flies it, and only then replaces the download above.

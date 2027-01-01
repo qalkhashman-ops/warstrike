@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.graphics.Canvas;
 import android.graphics.PixelFormat;
 import android.util.Log;
@@ -77,6 +78,16 @@ public class MainActivity extends Activity {
     /** The settings screen calls this with the player's frame limit (0 = none). Picks the slowest screen mode the limit divides evenly, so 60 runs on a 60 Hz screen and 72 on a 144 Hz one,
      *  or the fastest mode if none fits, and returns its refresh rate. */
     private class Shell {
+        /** How warm the tablet is: Android's own status (0 cool to 6 shutting down) times 1000, plus how near it is to slowing down, in percent. */
+        @JavascriptInterface public int heat() {
+            if (Build.VERSION.SDK_INT < 29) return 0;
+            try {
+                PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                float room = Build.VERSION.SDK_INT >= 30 ? pm.getThermalHeadroom(10) : 0;
+                return pm.getCurrentThermalStatus() * 1000 + (Float.isNaN(room) ? 0 : Math.max(0, Math.min(999, Math.round(room * 100))));
+            } catch (RuntimeException e) { return 0; }
+        }
+
         @JavascriptInterface public int setCap(int cap) {
             Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
             if (d == null) return hz;
@@ -114,6 +125,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100); // the HUD must not grow with the system font size
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); // the page's own process counts as much as the app's
         web.addJavascriptInterface(new Shell(), "Shell"); // only pages from this app are ever loaded here
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new WebChromeClient() {

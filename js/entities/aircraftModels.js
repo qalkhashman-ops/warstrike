@@ -6,6 +6,7 @@ import { G, U, clamp } from '../core/state.js';
 import { WORLD } from '../config.js';
 import { AIRCRAFT } from '../aircraft/index.js';
 import { TEX } from '../core/textures.js';
+import { AIR_GLSL } from '../core/sky.js';
 import { lit } from '../core/shadows.js';
 import { packed } from '../world/data.js';
 
@@ -25,9 +26,13 @@ export async function loadAircraft(q, onProgress) {
 }
 /** Loads the full-detail model of one jet. Only one is kept, so memory stays flat however many jets the roster has. */
 export async function loadHero(id) {
-  if (!wantFull || full[id]) return !!full[id]; try { const g = await loader.loadAsync(`models/${MODEL[id].file}.glb`); full[id] = normalise(id, g.scene); } catch { return false; }
+  if (!wantFull || full[id]) return !!full[id]; try { const g = await loader.loadAsync(`models/${MODEL[id].file}.glb`), L = normalise(id, g.scene); await shrink(L.tex.map); full[id] = L; } catch { return false; }
   for (const k in full) if (k !== id) { const o = full[k]; delete full[k]; for (const p of o.parts) p.g.dispose(); for (const t of [o.tex.map, o.tex.normalMap, o.tex.orm]) t?.dispose(); for (const m in mats) if (m.startsWith(k) && /F(#|$)/.test(m)) { mats[m].dispose(); delete mats[m]; } }
   return true;
+}
+/** On LOW a colour map of 4096 pixels is halved before it reaches the graphics chip: 64 MB less to send and to keep, and from behind the jet nobody is close enough to see the difference. */
+async function shrink(t) {
+  const b = t?.image, M = G.q.label === 'LOW' ? 2048 : 4096; if (!b || b.width <= M) return; const s = await createImageBitmap(b, { resizeWidth: M, resizeHeight: M, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); t.source.data = s; b.close?.(); t.needsUpdate = true;
 }
 function normalise(id, scene) {
   const c = MODEL[id], root = new THREE.Group(); root.add(scene); scene.rotation.y = YAW[c.forward]; root.updateMatrixWorld(true);
@@ -61,12 +66,19 @@ function surface(id, team, cls, hero, L, extra) {
   const base = { map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.orm, metalnessMap: tex.orm, roughness: 1, metalness: 1 };
   const cut = extra?.cut || NOCUT; const band = (r0, r1, m0, m1) => s => { torn(s, cut); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(${r0}, ${r1}, smoothstep(.05, .95, roughnessFactor));`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor = mix(${m0}, ${m1}, metalnessFactor);`); };
   let m;
-  if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: c.glass?.[0] ?? 0x4a3512, transparent: true, opacity: c.glass?.[1] ?? .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: 1.1, depthWrite: false }), 'canopy'); m.userData.glass = true; return mats[key] = m; }
+  if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: c.glass?.[0] ?? 0x4a3512, transparent: true, opacity: c.glass?.[1] ?? .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: .6, depthWrite: false }), 'canopy', s => mirror(s, m)); m.userData.glass = true; return mats[key] = m; }
   if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4); });
   else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1); });
   else if (cls === 'store') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0xffffff, envMapIntensity: .9 }), 'ac-store', band('.5', '.75', '.1', '.3'));
   else m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a9a9a, envMapIntensity: .5 }), 'ac-dark', band('.5', '.85', '.05', '.5'));
   return mats[key] = m;
+}
+/** Canopy glass: a curved mirror laid over the tinted pane. It shows the sky, a sharp horizon, the land below and the sun, strongest where you look along it. */
+function mirror(s, m) {
+  const c = m.color, top = Math.max(c.r, c.g, c.b, .001); s.uniforms.uPane = { value: new THREE.Vector3(c.r / top, c.g / top, c.b / top).lerp(new THREE.Vector3(1, 1, 1), .62) };
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uPane;\n' + AIR_GLSL).replace('#include <opaque_fragment>', `{ vec3 vd = normalize(vViewPosition), r = inverseTransformDirection(reflect(-vd, normal), viewMatrix); float nv = clamp(dot(vd, normal), 0., 1.), F = .38 + .62 * pow(1. - nv, 3.), a0 = diffuseColor.a, g = max(dot(r, WS_SUN), 0.);
+    vec3 land = WS_BNC * 1.5 + WS_AMB * .10, e = mix(land, wsSky(vec3(r.x, max(r.y, 0.), r.z)) * (1. + .5 * max(r.y, 0.)), smoothstep(-.05, .03, r.y)) * uPane + WS_SUNC * (pow(g, 1200.) * 7. + pow(g, 60.) * .16) * uWx[4].w; float a = a0 + (1. - a0) * F; outgoingLight = (outgoingLight * a0 * (1. - F) + e * F) / a; diffuseColor.a = a; }
+    #include <opaque_fragment>`);
 }
 /** Afterburner light spilling onto the tail surfaces. Only the player's jet has it, so its materials are separate instances. */
 function glow(s, m, exits, gain) {

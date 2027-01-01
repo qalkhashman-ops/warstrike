@@ -28,7 +28,7 @@ export class Trails {
     this.att = ['iA', 'iB', 'iC', 'iD'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; });
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, uniforms: { uT: U.time, ...SKYU, tP: { value: this.tex }, t: { value: TEX.noise } }, defines: { K },
-      vertexShader: /* glsl */`precision highp sampler2D; attribute vec4 iA, iB, iC, iD; uniform sampler2D tP; uniform float uT; varying vec2 vU; varying vec3 vO, vS; varying vec4 vC; varying float vK, vHot, vW, vNr;
+      vertexShader: SKY_GLSL + /* glsl */`precision highp sampler2D; attribute vec4 iA, iB, iC, iD; uniform sampler2D tP; uniform float uT; varying vec2 vU; varying vec3 vO, vS, vHT, vHS; varying vec4 vC; varying float vK, vHot, vW, vNr;
       // iA: row, head, count, life   iB: rgb, alpha   iC: w0, w1, swirl, rate   iD: hot, seed, metres per noise tile
       const vec3 WIND = vec3(5.5, .6, 2.);
       float bt; vec3 at(float i, out float age){ i = clamp(i, 0., iA.z - 1.); vec4 p = texelFetch(tP, ivec2(int(mod(iA.y - i + float(K), float(K))), int(iA.x)), 0); age = max(uT - p.w, 0.); bt = p.w;
@@ -38,8 +38,8 @@ export class Trails {
         float w = mix(iC.x, iC.y, 1. - pow(1. - k, 1.9)); w = max(w, length(e) * .0011); // never thinner than about a pixel
         p += sd * position.y * w; vS = sd; vW = w / iD.z; vU = vec2(b0 * iC.w + iD.y, position.y * .5 + .5); vK = k; vO = p - cameraPosition; vNr = step(3., iC.y); vHot = iD.x * exp(-a0 * 24.);
         vC = vec4(iB.rgb, iB.w * smoothstep(1., .55, k) * (1. - k * .55) * smoothstep(0., 2.5, i) * mix(.30, 1., smoothstep(.03, .22, sl)) * smoothstep(1.5, 14., length(e)) * step(i, iA.z - 1.5) * smoothstep(0., 5., iA.z - 1. - i));
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-      fragmentShader: '#define WS_VEIL\n' + SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT; varying vec2 vU; varying vec3 vO, vS; varying vec4 vC; varying float vK, vHot, vW, vNr;
+        WS_AIR_V(p) gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+      fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D t; uniform float uT; varying vec2 vU; varying vec3 vO, vS, vHT, vHS; varying vec4 vC; varying float vK, vHot, vW, vNr;
       void main(){ if (vC.a < .004) discard; float y = vU.y * 2. - 1.; vec2 q = vec2(vU.x, y * vW); // same scale along and across, so puffs come out round
         float n1 = texture2D(t, q * 1.3).b, n2 = texture2D(t, q * 4.1 + .3).g, n3 = texture2D(t, q * 11. + vec2(uT * .03, .6)).b, n = n1 * .5 + n2 * .32 + n3 * .3;
         float rag = mix(.55, 1.25, smoothstep(0., .5, vK)), body = smoothstep(0., mix(.5, 1.05, vK), (1. - abs(y)) - (n - .36) * rag * 1.15);
@@ -47,7 +47,7 @@ export class Trails {
         vec3 vd = normalize(vO), up = normalize(cross(vS, vd)); vec3 nrm = normalize(vS * y - vd * sqrt(max(1. - y * y, 0.)) + up * (n2 - .5) * 1.3 + vS * (n3 - .5) * .9);
         float l = clamp(dot(nrm, WS_SUN) * .5 + .5, 0., 1.), fs = pow(max(dot(vd, WS_SUN), 0.), 5.);
         vec3 c = vC.rgb * (WS_AMB * 1.5 + .05 * (1. - WS_NIGHT * .85) + (WS_SUNC * WS_HERE) * .31831 * l * l * (.4 + n * .75) * .9 + (WS_SUNC * WS_HERE) * .10 * fs * (1. - body * .5));
-        c += vec3(7., 2.9, .8) * vHot * body; gl_FragColor = vec4(wsApplyHaze(c, vO, cameraPosition.y), min(a, 1.)); }`,
+        c += vec3(7., 2.9, .8) * vHot * body; gl_FragColor = vec4(c * vHT + vHS, min(a, 1.)); }`,
     });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6; G.scene.add(mesh); this.dirty = false;
   }

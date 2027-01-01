@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { G } from '../core/state.js';
+import { G, still } from '../core/state.js';
 import { S } from '../core/settings.js';
 import { SKY_GLSL, SKYU, WX } from '../core/sky.js';
 import { W, N, CELL, SIZE, HALF } from './data.js';
@@ -59,21 +59,40 @@ export function buildTrees(q) {
   reach = q.trees; const g = new THREE.InstancedBufferGeometry(), P = [], J = [], I = []; let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
   for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const x = (i + .08 + r() * .84) / K, z = (j + .08 + r() * .84) / K, h = r(), k = P.length / 3; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(a, b, 0); J.push(x, z, h); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aJ', new THREE.Float32BufferAttribute(J, 3)); g.setIndex(I); inst = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); inst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iN', inst);
-  mesh = new THREE.Mesh(g, material(false, q)); mesh.frustumCulled = false; mesh.renderOrder = .45; G.scene.add(mesh); shadeM = new THREE.Mesh(g, material(false, q, true)); shadeM.frustumCulled = false; shadeM.renderOrder = 1; G.scene.add(shadeM); { const g2 = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aJ', 'iN']) g2.setAttribute(k, g.attributes[k]); g2.setIndex(g.index); shadeM.geometry = g2; } const sMat = material(true, q, true), wild = new Map(), nS = W.sites.length;
+  mesh = new THREE.Mesh(g, material(false, q)); mesh.frustumCulled = false; mesh.renderOrder = .45; G.scene.add(still(mesh)); shadeM = new THREE.Mesh(g, material(false, q, true)); shadeM.frustumCulled = false; shadeM.renderOrder = 1; G.scene.add(still(shadeM)); { const g2 = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aJ', 'iN']) g2.setAttribute(k, g.attributes[k]); g2.setIndex(g.index); shadeM.geometry = g2; } const sMat = material(true, q, true), wild = new Map(), nS = W.sites.length;
   // listed trees, in squares small enough to skip when they are out of sight
   const d = new DataView(W.trees), n = d.getUint32(0, true), cells = new Map(), quad = new THREE.PlaneGeometry(2, 2); mat = material(true, q);
   for (let i = 0, o = 4; i < n; i++, o += 6) { const w = W.groups[d.getUint8(o)], k = d.getUint8(o + 1), x = w.x + d.getInt16(o + 2, true) / 10, z = w.z + d.getInt16(o + 4, true) / 10, c = Math.floor(x / 1400) * 4096 + Math.floor(z / 1400); let l = cells.get(c); if (!l) cells.set(c, l = []); l.push(x, heightAt(x, z) - .4, z, (k & ~1) / 10, k & 1); if (d.getUint8(o) >= nS) { let s_ = wild.get(c); if (!s_) wild.set(c, s_ = []); s_.push(x, heightAt(x, z) - .4, z, (k & ~1) / 10, k & 1); } } // towns have their shadows painted on the ground already
   for (const [src, M_, ord, sh] of [[cells, mat, .45, false], [wild, sMat, 1, true]]) for (const l of src.values()) {
     const m = l.length / 5, A = new Float32Array(m * 4), B = new Float32Array(m), ge = new THREE.InstancedBufferGeometry(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < m; i++) { const [x, y, z, h, k] = l.slice(i * 5, i * 5 + 5); A.set([x, y, z, h], i * 4); B[i] = k; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     ge.setAttribute('position', quad.attributes.position); ge.setIndex(quad.index); ge.setAttribute('iP', new THREE.InstancedBufferAttribute(A, 4)); ge.setAttribute('iK', new THREE.InstancedBufferAttribute(B, 1)); ge.instanceCount = m;
-    const o = new THREE.Mesh(ge, M_); o.frustumCulled = false; o.renderOrder = ord; G.scene.add(o); lists.push({ o, sh, c: new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2 + 8, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 20) });
+    const o = new THREE.Mesh(ge, M_); o.frustumCulled = false; o.renderOrder = ord; G.scene.add(still(o)); lists.push({ o, sh, r: sh ? 1500 : reach[1] * .6, c: new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2 + 8, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 20) });
   }
 }
+/** Most squares hold no wood at all. They are found once, so the graphics chip is never asked about trees that cannot be there. Each square also remembers how high its middle lies. */
+let mapped = false; const Q = Math.ceil(SIZE / C0), wood = new Uint8Array(Q * Q), mid = new Float32Array(Q * Q);
+function survey() {
+  for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = Math.max(0, Math.floor(i * C0 / CELL) - 1), b = Math.min(N - 1, Math.ceil((i + 1) * C0 / CELL) + 1), c = Math.max(0, Math.floor(j * C0 / CELL) - 1), d = Math.min(N - 1, Math.ceil((j + 1) * C0 / CELL) + 1); let w = 0; for (let y = c; y <= d; y++) for (let x = a; x <= b; x++) { const v = W.wood[y * N + x]; if (v > w) w = v; } wood[j * Q + i] = w > 255 * .28 ? 1 : 0; mid[j * Q + i] = Math.max(0, heightAt((i + .5) * C0 - HALF, (j + .5) * C0 - HALF)); }
+}
+const mirQ = i => { i %= 2 * Q; if (i < 0) i += 2 * Q; return i < Q ? i : 2 * Q - 1 - i; }, H0 = HALF / C0; // the land is mirrored beyond the edges of the map
+let cells = 0;
+function put(x, z, s, i, j) { // i, j: the square's place in the survey
+  if (cells >= MAX) return; const k = s > C0 ? 2 : 1; let any = 0, y = 0; for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) { const q = mirQ(j + b) * Q + mirQ(i + a); any |= wood[q]; y += mid[q]; } if (!any) return;
+  const c = sph.center; c.x = x + s / 2; c.y = y / (k * k); c.z = z + s / 2; sph.radius = s * .95 + 30; const p = fr.planes; for (let e = 0; e < 6; e++) if (p[e].normal.x * c.x + p[e].normal.y * c.y + p[e].normal.z * c.z + p[e].constant < -sph.radius) return; const A = inst.array, n = cells++ * 3; A[n] = x; A[n + 1] = z; A[n + 2] = s;
+}
 export function updateTrees() {
-  const c = G.camera, p = c.position; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); let n = 0; const A = inst.array, C1 = C0 * 2, R1 = reach[1], i0 = Math.floor((p.x - R1) / C1), i1 = Math.floor((p.x + R1) / C1), j0 = Math.floor((p.z - R1) / C1), j1 = Math.floor((p.z + R1) / C1);
-  const put = (x, z, s) => { if (n >= MAX) return; const mx = x + s / 2, mz = z + s / 2, y = heightAt(mx, mz); if (y < .1 && W.H && heightAt(x, z) <= 0 && heightAt(x + s, z + s) <= 0 && heightAt(x + s, z) <= 0 && heightAt(x, z + s) <= 0) return; sph.center.set(mx, y, mz); sph.radius = s * .95 + 30; if (!fr.intersectsSphere(sph)) return; A[n * 3] = x; A[n * 3 + 1] = z; A[n * 3 + 2] = s; n++; };
-  let nS = 0; if (p.y < 9000) { const a = Math.floor((p.x - 1560) / C0), b = Math.floor((p.x + 1560) / C0), c = Math.floor((p.z - 1560) / C0), e = Math.floor((p.z + 1560) / C0); if (Math.abs(p.y - Math.max(0, heightAt(p.x, p.z))) < 1700) for (let j = c; j <= e; j++) for (let i = a; i <= b; i++) if (Math.hypot((i + .5) * C0 - p.x, (j + .5) * C0 - p.z) < 1620 && i * C0 >= -HALF) put(i * C0, j * C0, C0); } nS = n; const had = (x, z) => nS > 0 && Math.hypot(x + C0 / 2 - p.x, z + C0 / 2 - p.z) < 1620 && Math.abs(x + C0 / 2 - p.x) < 1700;
-  if (p.y < 9000) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * C1, z = j * C1; if (x + C1 < -HALF) continue; const y = Math.max(0, heightAt(x + C0, z + C0)), dy = Math.max(0, Math.abs(p.y - y) - 220), dx = Math.max(Math.abs(p.x - x - C0) - C0, 0), dz = Math.max(Math.abs(p.z - z - C0) - C0, 0), d = Math.hypot(dx, dy, dz); if (d > R1) continue; if (d < reach[0]) for (const [u, v] of [[x, z], [x + C0, z], [x, z + C0], [x + C0, z + C0]]) if (!had(u, v)) put(u, v, C0); if (Math.hypot(dx + C1, dz + C1, dy + 100) > reach[0] * .74) put(x, z, C1); }
-  mesh.geometry.instanceCount = n; mesh.visible = n > 0; shadeM.geometry.instanceCount = nS; shadeM.visible = S.shade && nS > 0 && WX.value[19] > .05; inst.clearUpdateRanges(); inst.addUpdateRange(0, n * 3); inst.needsUpdate = true; G.treeCells = n;
-  for (const l of lists) l.o.visible = p.distanceTo(l.c.center) - l.c.radius < (l.sh ? (S.shade ? 1500 : -1e9) : R1 * .6) && fr.intersectsSphere(l.c);
+  const c = G.camera, p = c.position, R1 = reach[1], C1 = C0 * 2, px = p.x, py = p.y, pz = p.z; fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); if (!mapped) { survey(); mapped = true; } cells = 0; let nS = 0;
+  if (py < 9000) {
+    const a = Math.floor((px - 1560) / C0), b = Math.floor((px + 1560) / C0), d = Math.floor((pz - 1560) / C0), e = Math.floor((pz + 1560) / C0), low = Math.abs(py - Math.max(0, heightAt(px, pz))) < 1700;
+    if (low) for (let j = d; j <= e; j++) for (let i = a; i <= b; i++) { const u = (i + .5) * C0 - px, v = (j + .5) * C0 - pz; if (u * u + v * v < 1620 * 1620 && i * C0 >= -HALF) put(i * C0, j * C0, C0, i + H0, j + H0); } nS = cells;
+    const i0 = Math.floor((px - R1) / C1), i1 = Math.floor((px + R1) / C1), j0 = Math.floor((pz - R1) / C1), j1 = Math.floor((pz + R1) / C1), n2 = reach[0] * reach[0], f2 = (reach[0] * .74) ** 2;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = i * C1, z = j * C1; if (x + C1 < -HALF) continue; const I = i * 2 + H0, J = j * 2 + H0; if (!(wood[mirQ(J) * Q + mirQ(I)] | wood[mirQ(J) * Q + mirQ(I + 1)] | wood[mirQ(J + 1) * Q + mirQ(I)] | wood[mirQ(J + 1) * Q + mirQ(I + 1)])) continue;
+      const y = mid[mirQ(J) * Q + mirQ(I)], dy = Math.max(0, Math.abs(py - y) - 220), dx = Math.max(Math.abs(px - x - C0) - C0, 0), dz = Math.max(Math.abs(pz - z - C0) - C0, 0), dd = dx * dx + dy * dy + dz * dz; if (dd > R1 * R1) continue;
+      if (dd < n2) for (let q = 0; q < 4; q++) { const g = q & 1, h = q >> 1, u = x + g * C0 + C0 / 2 - px, v = z + h * C0 + C0 / 2 - pz; if (!(low && u * u + v * v < 1620 * 1620)) put(x + g * C0, z + h * C0, C0, I + g, J + h); }
+      const fx = dx + C1, fz = dz + C1, fy = dy + 100; if (fx * fx + fy * fy + fz * fz > f2) put(x, z, C1, I, J);
+    }
+  }
+  const n = cells; mesh.geometry.instanceCount = n; mesh.visible = n > 0; shadeM.geometry.instanceCount = nS; shadeM.visible = S.shade && nS > 0 && WX.value[19] > .05; inst.clearUpdateRanges(); inst.addUpdateRange(0, n * 3); inst.needsUpdate = n > 0; G.treeCells = n;
+  for (const l of lists) { const q = l.c.center, x = q.x - px, y = q.y - py, z = q.z - pz, r = l.r + l.c.radius; l.o.visible = x * x + y * y + z * z < r * r && (!l.sh || S.shade) && fr.intersectsSphere(l.c); }
 }
