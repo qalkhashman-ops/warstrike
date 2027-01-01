@@ -12,7 +12,7 @@ A modern air combat game built with Three.js. It runs in a browser and as an And
 Missions: Cruise Missile Intercept, Factory Strike, Launcher Hunt (SEAD / TEL), Carrier Strike, Air Superiority, Free For All.
 
 ## Reasons to keep flying
-- **Chains and medals**: kills less than 15 seconds apart make a chain, and each one pays 10% more, up to double. 25 medals, each shown as a service ribbon.
+- **Chains and medals**: kills less than 15 seconds apart make a chain, and each one pays 10% more, up to double. 26 medals, each shown as a service ribbon.
 - **Team battle**: two teams, everybody comes back, every jet lost costs a ticket. A board at the end.
 - **Upgrades**: every jet earns its own experience and spends it on up to eight parts with three steps each (`js/game/upgrades.js`).
 - **Paint**: five paint jobs per jet for kills in it, six more from beaten rivals (`js/game/paints.js`).
