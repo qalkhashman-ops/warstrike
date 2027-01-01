@@ -6,6 +6,7 @@ import { buildTextures } from './core/textures.js';
 import { installHaze, buildSky } from './core/sky.js';
 import { buildShadows, updateShadows } from './core/shadows.js';
 import { Post } from './core/post.js';
+import { Clock, Queue } from './core/pace.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js';
 import { loadWorld } from './world/data.js';
@@ -127,11 +128,11 @@ export function sim(dt, a) {
   { const n = $('now'), show = G.mode === 'play' && !!player.p?.dying && lives > 0 && G.mission?.over === null; if (n.hidden === show) n.hidden = !show; } // falling out of the sky: no need to wait for the ground
   if (G.mode === 'play') { const m = G.mission; if (downT > 0 && (downT -= dt) <= 0) return lives > 0 && m?.over === null ? offer() : debrief(m?.over ? 'MISSION COMPLETE' : 'AIRCRAFT LOST', !!m?.over); if (m && m.over !== null && !(downT > 0) && (m.overT -= dt) <= 0) debrief(m.over ? 'MISSION COMPLETE' : 'MISSION FAILED', m.over); }
 }
-let warp = 1;
+let warp = 1, queue = null; const clock = new Clock(), ONCE = { dx: 0, dy: 0, mx: 0, my: 0, ability: false, dodge: false, firePress: false, flare: false, target: false, next: false, prev: false, view: false, slot: undefined, thrSet: undefined, revive: false };
 function loop(now) {
-  requestAnimationFrame(loop); if (G.testing) { last = now; return; } if (!dueFrame(now)) return; const real = (now - last) / 1000; last = now; if (real <= 0) return; const slow = G.mode === 'play' && G.slowT > 0; if (slow) G.slowT -= real; warp += ((slow ? .32 : 1) - warp) * Math.min(1, real * (slow ? 14 : 4)); const dt = Math.min(real, .05) * warp, /* a stall dodge plays in slow motion while it saves you */ a = G.input.read();
+  requestAnimationFrame(loop); if (G.testing) { last = now; return; } queue ??= new Queue(G.renderer.getContext()); if (queue.full(now) || !dueFrame(now)) return; const real = (now - last) / 1000; last = now; if (real <= 0) return; const slow = G.mode === 'play' && G.slowT > 0; if (slow) G.slowT -= real; warp += ((slow ? .32 : 1) - warp) * Math.min(1, real * (slow ? 14 : 4)); const dt = clock.tick(real) * warp, /* a stall dodge plays in slow motion while it saves you */ a = G.input.read();
   if (a.mute) say(G.audio.toggle() ? 'SOUND ON' : 'SOUND OFF'); if (sheet.open) a.pause = a.ok = false; if (G.mode === 'pause') { if (a.pause || a.ok) pause(false); } else if (a.pause && G.mode === 'play') return pause(true); if ((G.mode === 'down' || G.mode === 'menu') && a.ok) return G.mode === 'menu' ? menu.go() : offered ? respawn() : deploy(); if (a.revive && !$('now').hidden) respawn();
-  if (G.mode !== 'pause') sim(dt, a); frame(G.mode === 'pause' ? 0 : dt); if (real < .2 || G.debug) post.adapt(Math.min(real, .2)); fps(real);
+  if (G.mode !== 'pause') { if (dt <= .05) sim(dt, a); else { const m = G.mode; sim(dt / 2, a); if (G.mode === m) sim(dt / 2, { ...a, ...ONCE }); } } /* a long frame is flown in two halves; a button pressed once counts once */ frame(G.mode === 'pause' ? 0 : dt); queue.add(now); if (real < .2 || G.debug) post.adapt(Math.min(real, .2)); fps(real);
 }
 /** Frame rate in the status panel. With ?debug it also goes to the log, plus the average brightness of the 3D picture. */
 let fN = 0, fT = 0, lastFps = 0;
