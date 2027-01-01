@@ -4,7 +4,7 @@ The solo game, rebuilt in Luau. GitHub builds and publishes it, so no computer a
 
 ## Setting it up, from a phone or tablet
 
-1. The game it publishes into (place 16826032987) and the owner (user 1193269217) are written in `.github/workflows/roblox.yml`. **Everything in that game is replaced.**
+1. The game it publishes into (place 72513270278722) and the owner (user 1193269217) are written in `.github/workflows/roblox.yml`. **Everything in that game is replaced.**
 2. Create an API key at create.roblox.com/dashboard/credentials under your own account, with **assets** (read, write) and **universe** (publish, for that game). Leave "Restrict IP addresses" off: GitHub's machines change address.
 3. In this repository: Settings > Secrets and variables > Actions > New repository secret, named `ROBLOX_API_KEY`. Never put the key anywhere else.
 4. Actions > Publish to Roblox > Run workflow.
