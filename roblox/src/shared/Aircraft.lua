@@ -212,7 +212,7 @@ end
 --- A missile took a wing. The jet rolls towards the missing side and falls until it hits the ground.
 function A:loseWing(side, src)
 	if not self.alive or self.wing ~= 0 or self.shield > 0 then return false end; if src then self.hitBy = src end; self.wing = side; self.dying = 90; self.hovering = false; self.special = nil; self.hp = min(self.hp, self.maxHp * .2); self.spin = side * rand(2.6, 4.6); self.tumble = rand(-.5, .5); self.wasHit = 1
-	G.fx.explode(self.pos + self.right * (side * 7), 9, { vel = self.vel }); if self.isPlayer then say("WING GONE, NO CONTROL", "bad"); G.shake = 2 end; self:credit(); return true
+	G.fx.explode(self.pos + self.right * (side * 7), 9, { vel = self.vel }); if self.isPlayer then G.audio.tear(); say("WING GONE, NO CONTROL", "bad"); G.shake = 2 end; self:credit(); return true
 end
 function A:damage(n, src)
 	if not self.alive or self.shield > 0 then return false end
@@ -220,7 +220,7 @@ function A:damage(n, src)
 	if self.isPlayer then n = n * (.34 + .08 * (G.mission and G.mission.tier or 4)) end; self.hp = self.hp - n; self:hurtBy(n, src); if self.dying > 0 then return true end
 	if self.hp <= 0 then self:credit(); local r = math.random(); if r < .4 then self:destroy() elseif r < .7 then self:loseWing(math.random() < .5 and -1 or 1, src) else self:fall(src) end end; return true
 end
-function A:hurtBy(n, src) self.wasHit = .5; self.calm = 0; if src then self.hitBy = src end; if self.isPlayer then G.hurt = min(1, G.hurt + n / 45); G.shake = max(G.shake, min(1.4, n / 34)); G.audio.hit() end end
+function A:hurtBy(n, src) self.wasHit = .5; self.calm = 0; if src then self.hitBy = src end; if self.isPlayer then G.hurt = min(1, G.hurt + n / 45); G.shake = max(G.shake, min(1.4, n / 34)); G.audio.hit(n) end end
 function A:fall(src) if self.dying > 0 then return end; if src then self.hitBy = src end; self:credit(); self.dying = 90; self.spin = rand(-3, 3); self.special = nil; self.hovering = false; G.fx.explode(self.pos, 13, { vel = self.vel }); if self.isPlayer then say("ON FIRE, NO CONTROL", "bad"); G.shake = 1.6 end end
 function A:credit() local s = self.hitBy; if self.credited then return end; self.credited = true; if self.isPlayer then say("SHOT DOWN BY " .. (s and s.label or "GROUND FIRE"), "bad") end; if G.mission then G.mission:killed(self, s) end end
 function A:crash(y)
@@ -228,7 +228,7 @@ function A:crash(y)
 	if not self.credited and (self.wasHit > 0 or not self.isPlayer) then self:credit() end; self:destroy(true)
 end
 function A:destroy(ground)
-	if not self.alive then return end; self.alive = false; self.hp = 0; G.fx.explode(self.pos, ground and 34 or 25, { vel = not ground and self.vel or nil, ground = ground }); if ground then G.fx.column(self.pos, 12, 40) end; if self.isPlayer and G.onPlayerDown then G.onPlayerDown() end
+	if not self.alive then return end; self.alive = false; self.hp = 0; G.fx.explode(self.pos, ground and 34 or 25, { vel = not ground and self.vel or nil, ground = ground, jet = true, mine = self.hitBy and self.hitBy.isPlayer or self.isPlayer }); if ground then G.fx.column(self.pos, 12, 40) end; if self.isPlayer and G.onPlayerDown then G.onPlayerDown() end
 end
 
 --- Autopilot shared by the aim circle and the AI: rolls the lift vector onto a world direction and pulls.

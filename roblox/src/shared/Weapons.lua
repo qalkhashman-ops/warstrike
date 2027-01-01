@@ -172,7 +172,7 @@ function W.update(dt)
 		local b = B[i]; b.t = b.t - dt; local from = b.p; b.v = b.v - UP * (9.8 * dt); b.p = from + b.v * dt; local dead, you = b.t <= 0, b.o.isPlayer
 		if not dead then for _, e in ipairs(foes(b.o.team)) do if e.alive and abs(e.pos.X - b.p.X) < 80 + e.radius * (e.ship and 2 or 1) then
 			local hit; if e.ship then hit = e:solid(b.p, 1) else hit = segDist(from, b.p, e.pos) < (e.kind == "air" and (you and 13 or 8.5) or e.kind == "msl" and e.radius + 2 or e.radius * .8) end
-			if hit then hurt(e, b.d * (e.kind == "ground" and (b.o.spec and b.o.spec.gun.armor or .8) or you and 1.7 or 1), b.o); G.fx.spark(b.p); dead = true; break end
+			if hit then hurt(e, b.d * (e.kind == "ground" and (b.o.spec and b.o.spec.gun.armor or .8) or you and 1.7 or 1), b.o); G.fx.spark(b.p); if b.o.isPlayer then G.audio.pang(b.p) end; dead = true; break end
 		end end end
 		if not dead then local h = surfaceAt(b.p.X, b.p.Z); if b.p.Y < h then G.fx.spark(V3(b.p.X, h, b.p.Z), true); dead = true elseif b.p.Y < 1300 and World.hitsBuilding(b.p) then G.fx.spark(b.p); dead = true end end
 		if not dead then n = n + 1; B[n] = b end

@@ -25,8 +25,9 @@ G.fx.explode = function(pos, size, o)
 	X.emitter(p, "spark", { Lifetime = NumberRange.new(.35, 1.1), Speed = NumberRange.new(r * 4, r * 13), Drag = 1.6, Rotation = NumberRange.new(0, 0), Orientation = Enum.ParticleOrientation.VelocityParallel, LightInfluence = 0, LightEmission = 1, Brightness = 3, Acceleration = V3(0, -9, 0), Size = keys({ 0, r * .8 }, { 1, 0 }), Squash = NumberSequence.new(1.2), Transparency = keys({ 0, 0 }, { .7, .1 }, { 1, 1 }) }):Emit(30)
 	if wet then X.emitter(p, "smoke", { Lifetime = NumberRange.new(1.2, 2.6), Speed = NumberRange.new(r * 2, r * 6), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(18, 18), Drag = 1.2, Acceleration = V3(0, -9, 0), Size = keys({ 0, r }, { 1, r * 4 }), Transparency = keys({ 0, .1 }, { .6, .5 }, { 1, 1 }), Color = ColorSequence.new(Color3.fromRGB(238, 246, 250)) }):Emit(22)
 	elseif ground then X.emitter(p, "smoke", { Lifetime = NumberRange.new(1.6, 3.4), Speed = NumberRange.new(r * 2, r * 5), EmissionDirection = Enum.NormalId.Top, SpreadAngle = Vector2.new(88, 88), Drag = 2.4, Size = keys({ 0, r }, { 1, r * 4.5 }), Transparency = keys({ 0, .3 }, { .5, .6 }, { 1, 1 }), Color = ColorSequence.new(Color3.fromRGB(146, 132, 110)) }):Emit(20) end
+	if ground and not wet and size > 24 and not far(pos, 4000) then View.rubble(pos * S, 9, r * .16, r * 2.2, Color3.fromRGB(70, 62, 52), Enum.Material.Slate, 7) end
 	if size > 10 and not far(pos, 5000) then for _ = 1, math.min(3 + math.floor(size / 14), 7) do debris(pos * S, r, drift) end end
-	F.sound("blast1", pos, math.clamp(size / 30, .4, 1.6)); task.delay(5, function() p:Destroy(); live = live - 1 end)
+	G.audio.boom(pos, size, o); task.delay(5, function() p:Destroy(); live = live - 1 end)
 end
 local columns = {}
 G.fx.column = function(pos, size, life)

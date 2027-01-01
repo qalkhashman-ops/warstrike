@@ -1,9 +1,9 @@
--- Terrain heights, buildings and sites. Port of js/world/terrain.js and data.js, on a 513 x 513 grid (one point every 120 m).
+-- Terrain heights, buildings and sites. Port of js/world/terrain.js and data.js, on a 1025 x 1025 grid (one point every 60 m).
 -- The same grid was used to make the terrain meshes, so what you see is exactly what you can hit.
 local Core = require(script.Parent.Core)
 local Data = require(script.Parent.Data)
 local clamp, floor = Core.clamp, math.floor
-local W = { sites = Data.sites, pads = Data.pads, targets = Data.targets, buildings = {}, SIZE = 61440, HALF = 30720, N = 512 }
+local W = { sites = Data.sites, pads = Data.pads, targets = Data.targets, buildings = {}, SIZE = 61440, HALF = 30720, N = Data.heightN }
 local CELL, N1 = W.SIZE / W.N, W.N + 1
 local H = {}
 do -- unpack: one character per point where the land is smooth, three where it jumps (see tools/assets.py)

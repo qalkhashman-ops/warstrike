@@ -51,6 +51,7 @@ function V.jet(id, hero)
 	end end
 	if #j.list == 0 then simple(function(size, at, c) local p = V.part({ Size = size * S, Color = c, Material = Enum.Material.Metal, CastShadow = true, Parent = f }); table.insert(j.list, { part = p, name = "body", at = CFrame.new(at * S), side = 1 }) end, spec) end
 	local hub = V.part({ Name = "Hub", Size = V3(.1, .1, .1), Transparency = 1, Parent = f }); j.hub = hub; local r = spec.burner.r * S
+	j.rings = {}; for _, e in ipairs(spec.exits) do table.insert(j.rings, { at = CFrame.new(e * S - V3(0, 0, r * .5)) * CFrame.Angles(0, math.pi / 2, 0), part = V.part({ Name = "Nozzle", Shape = Enum.PartType.Cylinder, Size = V3(.03, r * 1.5, r * 1.5), Color = Color3.fromRGB(255, 120, 60), Material = Enum.Material.Neon, Transparency = 1, Parent = f }) }) end
 	if not spec.noAB then
 		local hot = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 190)), ColorSequenceKeypoint.new(.25, Color3.fromRGB(255, 130, 110)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 80, 220)) }); local cool = ColorSequence.new(Color3.fromRGB(255, 120, 70), Color3.fromRGB(110, 90, 230)); local seq = function(a, b) return NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(.5, b), NumberSequenceKeypoint.new(1, 1) }) end
 		for _, e in ipairs(spec.exits) do local a, b, c = attach(hub, e * S - V3(0, 0, r)), attach(hub, e * S), attach(hub, e * S); table.insert(j.flames, { at = e * S, r = r, a = a, core = V.flame(beam(hub, a, b, r * 3.6, r * 2.6, V.img("burner") ~= "" and ColorSequence.new(Color3.new(1, 1, 1)) or hot, NumberSequence.new(0, .1)), "burner"), sheath = beam(hub, a, c, r * 2.0, r * .9, cool, seq(.45, .8)), b = b, c = c }) end
@@ -77,13 +78,13 @@ function J:update(p, dt, near)
 	end
 	self.t = self.t + dt; local h = clamp((p.heat - .55) / .45, 0, 1); if not p.alive then h = 0 end
 	for _, f in ipairs(self.flames) do local on = h > .02; f.core.Enabled = on; f.sheath.Enabled = on; if on then local L = f.r * (6 + h * 15 + p.hyp * 20) * (1 + .05 * math.sin(self.t * 61) + .04 * math.sin(self.t * 37)); local d = CFrame.fromEulerAnglesYXZ(-self.tvp, self.tvy, 0):VectorToWorldSpace(V3(0, 0, 1)); f.b.Position = f.at + d * L * 1.15; f.c.Position = f.at + d * L * .8 end end
-	self.light.Brightness = h * 3.5; if self.fx then V.jetFx.update(self, p, dt, cf, h) end
+	self.light.Brightness = h * 3.5; local warm = p.alive and self.shown and clamp((p.heat - .22) / .5, 0, 1) or 0; for _, q in ipairs(self.rings) do V.move(q.part, cf * q.at); if math.abs((q.w or -1) - warm) > .02 then q.w = warm; q.part.Transparency = 1 - warm * .92; q.part.Color = Color3.fromRGB(255, 92 + 120 * math.max(warm, h), 40 + 130 * h) end end; if self.fx then V.jetFx.update(self, p, dt, cf, h) end
 	if self.gear then local k = p.gearK; for _, l in ipairs(self.gear) do local low = l.top + (l.foot + l.r - l.top) * k; l.strut.Size = V3(.16, math.max(l.top - low, .2), .16) * S; V.move(l.strut, cf * CFrame.new(V3(l.x, (l.top + low) / 2, l.z) * S)); V.move(l.wheel, cf * CFrame.new(V3(l.x, low, l.z) * S)); local hide = (k < .03 or not self.shown) and 1 or 0; l.strut.Transparency = hide; l.wheel.Transparency = hide end end
 end
 function J:show(on) if self.shown == on then return end; self.shown = on; for _, q in ipairs(self.list) do q.part.LocalTransparencyModifier = on and 0 or 1 end end
 function J:destroy() self.folder:Destroy() end
 --- Ends the trails gently instead of cutting them off.
-function J:leave() for _, q in ipairs(self.list) do q.part:Destroy() end; self.light.Brightness = 0; if self.fx then V.jetFx.stop(self) end; task.delay(4, function() self.folder:Destroy() end) end
+function J:leave() for _, q in ipairs(self.list) do q.part:Destroy() end; for _, q in ipairs(self.rings) do q.part:Destroy() end; self.light.Brightness = 0; if self.fx then V.jetFx.stop(self) end; task.delay(4, function() self.folder:Destroy() end) end
 -- ---------- ships and vehicles ----------
 function V.ship(u)
 	local f = Instance.new("Folder"); local list = {}; local k = 1.2 * S; local model = V.imported:FindFirstChild("ships"); local by, base; if model then by, base = measure(model) end
@@ -105,16 +106,29 @@ local function triangle(a, b, c, color, parent) -- two wedges, for the plain lan
 	ab, ac, bc = b - a, c - a, c - b; local right = ac:Cross(ab).Unit; local up = bc:Cross(right).Unit; local back = bc.Unit; local h = math.abs(ab:Dot(up))
 	for _, w in ipairs({ { ab, V3(.2, h, math.abs(ab:Dot(back))), CFrame.fromMatrix((a + b) / 2, right, up, back) }, { ac, V3(.2, h, math.abs(ac:Dot(back))), CFrame.fromMatrix((a + c) / 2, -right, up, -back) } }) do if w[2].Y > .05 and w[2].Z > .05 then local p = Instance.new("WedgePart"); p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false; p.CastShadow = false; p.Material = Enum.Material.Grass; p.Color = color; p.Size = w[2]; p.CFrame = w[3]; p.Parent = parent end end
 end
-function V.land(tick)
-	local have = false; local files = {}; for k in pairs(Meta.land) do files[#files + 1] = k end; table.sort(files); for _, key in ipairs(files) do local model = V.imported:FindFirstChild(key); local by, base; if model then by, base = measure(model) end; if by then have = true; for name, info in pairs(Meta.land[key]) do local p, turn = take(by, base, name, info, 16 * S); if p then p.CFrame = CFrame.new(v(info.c) * 16 * S) * turn; p.CastShadow = false; p.Name = name; p.Parent = root end end; tick() end end
+local sets, ice, season = {}, nil, nil; local clumps, spot = {}, {}; local lastI, lastJ, parked
+--- Lays out the land of one season. Each keeps its own folder, and only the one in use is in the world.
+local function build(which, tick)
+	local f = Instance.new("Folder"); f.Name = "Land_" .. which; local files, have = {}, false; for k in pairs(Meta[which] or {}) do files[#files + 1] = k end; table.sort(files)
+	for _, key in ipairs(files) do local model = V.imported:FindFirstChild(key); local by, base; if model then by, base = measure(model) end; if by then have = true; for name, info in pairs(Meta[which][key]) do local p, turn = take(by, base, name, info, 16 * S); if p then p.CFrame = CFrame.new(v(info.c) * 16 * S) * turn; p.CastShadow = true; p.Name = name; p.Parent = f end end end; if tick then tick() end end; return have and f or nil
+end
+local function floes()
+	local f = Instance.new("Folder"); f.Name = "Ice"; for _, q in ipairs(Data.ice or {}) do local t = V.shape("ice", "ice" .. q[3]); if t then local k = 10 * S; local p, turn = V.copy(t, t.size * k); p.CFrame = CFrame.new(q[1] * S, 0, q[2] * S) * CFrame.Angles(0, q[4], 0) * CFrame.new(t.mid * k) * turn; p.Parent = f end end; return f
+end
+function V.season(which, tick)
+	if sets[which] == nil then sets[which] = build(which, tick) or false end; if not sets[which] then return season ~= nil end; if season and sets[season] then sets[season].Parent = nil end; season = which; sets[which].Parent = root
+	if which == "snow" and not ice then ice = floes() end; if ice then ice.Parent = which == "snow" and root or nil end; V.clearTrees(which); return true
+end
+function V.land(which, tick)
+	local have = V.season(which, tick) or V.season(which == "snow" and "land" or "snow", tick)
 	if have then return true end; local f = Instance.new("Folder"); f.Name = "PlainLand"; local n = 48; local st = World.SIZE / n; local function at(i, j) local x, z = -World.HALF + i * st, -World.HALF + j * st; return V3(x, World.heightAt(math.min(x, World.HALF - 1), math.min(z, World.HALF - 1)), z) * S end
 	for j = 0, n - 1 do for i = 0, n - 1 do local a, b, c, d = at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1); local top = math.max(a.Y, b.Y, c.Y, d.Y) / S; if top > 0 then local col = top > 2000 and Color3.fromRGB(225, 228, 232) or top > 1300 and Color3.fromRGB(116, 108, 98) or Color3.fromRGB(78, 98, 56); triangle(a, c, b, col, f); triangle(b, c, d, col, f) end end; if j % 4 == 0 then tick() end end; f.Parent = root; return false
 end
 local sea = {}
 function V.sea()
 	local pic = V.img("water"); for j = -4, 4 do for i = -4, 4 do
-		local p = V.part({ Name = "Sea", Size = V3(2048, 1, 2048), Color = Color3.fromRGB(38, 122, 146), Material = Enum.Material.SmoothPlastic, Reflectance = .08 })
-		if pic ~= "" then for k = 1, 2 do local t = Instance.new("Texture"); t.Face = Enum.NormalId.Top; t.Texture = pic; t.StudsPerTileU = k == 1 and 128 or 512; t.StudsPerTileV = t.StudsPerTileU; t.Transparency = k == 1 and .45 or .4; t.ZIndex = k; t.Parent = p end end; table.insert(sea, { p, i * 2048, j * 2048 })
+		local p = V.part({ Name = "Sea", Size = V3(2048, 1, 2048), Color = Color3.fromRGB(38, 122, 146), Material = Enum.Material.SmoothPlastic, Reflectance = .1 })
+		if pic ~= "" then for k = 1, 2 do local t = Instance.new("Texture"); t.Face = Enum.NormalId.Top; t.Texture = pic; t.StudsPerTileU = k == 1 and 128 or 512; t.StudsPerTileV = t.StudsPerTileU; t.Transparency = k == 1 and .72 or .68; t.ZIndex = k; t.Parent = p end end; table.insert(sea, { p, i * 2048, j * 2048 })
 	end end
 end
 local sx, sz
@@ -132,14 +146,32 @@ function V.city(tick)
 		local name, round = shapeOf(b); local h = b.h + 4; local at = CFrame.new(V3(b.x, b.y + b.h / 2 - 2, b.z) * S) * CFrame.Angles(0, b.rot, 0); local t = name and V.shape("city", name); local p
 		if t then local turn; p, turn = V.copy(t, V3(b.w, h, round and b.w or b.d) * S); p.CFrame = at * turn
 		else local l = PLAIN[b.type] or { Enum.Material.Concrete, 186, 182, 174 }; local k = .72 + .42 * b.shade; p = Instance.new("Part"); p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false; p.Material = l[1]; p.Color = Color3.fromRGB(math.min(255, l[2] * k), math.min(255, l[3] * k), math.min(255, l[4] * k)); p.Size = V3(b.w, h, b.d) * S; p.CFrame = at end
-		p.CastShadow = b.h > 24; p.Parent = f; houses[b] = { part = p, at = at, size = V3(b.w, h, b.d) * S }; if i % 300 == 0 then tick() end
+		p.CastShadow = b.h > 9; p.Parent = f; houses[b] = { part = p, at = at, size = V3(b.w, h, b.d) * S, name = t and name, wide = V3(b.w, h, round and b.w or b.d) * S }; if i % 300 == 0 then tick() end
 	end; f.Parent = root; V.cityFolder = f
 end
-function V.wreck(b) local h = houses[b]; if not h or h.ruin then return end; h.part.Parent = nil; h.ruin = V.part({ Size = V3(h.size.X, h.size.Y * .3, h.size.Z), CFrame = h.at * CFrame.new(0, -h.size.Y * .35, 0) * CFrame.Angles(.05, 0, .04), Color = Color3.fromRGB(38, 34, 32), Material = Enum.Material.Slate, CastShadow = true }) end
-function V.restore() for _, h in pairs(houses) do if h.ruin then h.ruin:Destroy(); h.ruin = nil; h.part.Parent = V.cityFolder end end end
+workspace.Gravity = 9 -- real gravity at this scale; only loose pieces feel it
+local loose = {}
+--- Throws solid pieces that tumble, hit the ground and each other. at, spread: studs.
+function V.rubble(at, count, size, push, color, material, life)
+	if #loose > 110 then return end; local y = World.surfaceAt(at.X / S, at.Z / S) * S; local n = Vector3.new(World.surfaceAt(at.X / S - 20, at.Z / S) - World.surfaceAt(at.X / S + 20, at.Z / S), 40, World.surfaceAt(at.X / S, at.Z / S - 20) - World.surfaceAt(at.X / S, at.Z / S + 20)).Unit
+	local floor = V.part({ Name = "Floor", Size = V3(90, 2, 90), Transparency = 1, CanCollide = true, CFrame = CFrame.new(at.X, y, at.Z) * CFrame.fromMatrix(V3(), n:Cross(V3(0, 0, 1)).Unit, n) * CFrame.new(0, -1, 0) }); game:GetService("Debris"):AddItem(floor, life + 1)
+	for _ = 1, count do
+		local k = size * (.35 + math.random() * .9); local p = V.part({ Name = "Rubble", Size = V3(k * (.5 + math.random()), k * (.3 + math.random() * .7), k * (.5 + math.random())), Color = color, Material = material or Enum.Material.Concrete, CastShadow = true, CanCollide = true, CFrame = CFrame.new(at + V3(math.random() - .5, .3 + math.random() * .7, math.random() - .5) * size * 2.4) * CFrame.Angles(math.random() * 6, math.random() * 6, 0) })
+		p.Anchored = false; p.AssemblyLinearVelocity = (V3(math.random() - .5, math.random() * .9 + .15, math.random() - .5) * 2) * push; p.AssemblyAngularVelocity = V3(math.random() - .5, math.random() - .5, math.random() - .5) * 16; loose[#loose + 1] = p
+	end
+	task.delay(life, function() for i = #loose, 1, -1 do if loose[i].Parent == nil then table.remove(loose, i) end end end); for i = #loose - count + 1, #loose do if loose[i] then game:GetService("Debris"):AddItem(loose[i], life * (.7 + math.random() * .3)) end end
+end
+function V.wreck(b) local h = houses[b]; if not h or h.ruin then return end; h.part.Parent = nil; if h.glow then h.glow.Parent = nil end; h.ruin = V.part({ Size = V3(h.size.X, h.size.Y * .3, h.size.Z), CFrame = h.at * CFrame.new(0, -h.size.Y * .35, 0) * CFrame.Angles(.05, 0, .04), Color = Color3.fromRGB(38, 34, 32), Material = Enum.Material.Slate, CastShadow = true }); V.rubble(h.at.Position, 14, math.clamp(h.size.Magnitude * .12, .5, 3.4), math.clamp(h.size.Magnitude * .5, 5, 16), Color3.fromRGB(122, 114, 104), nil, 9) end
+function V.restore() for _, h in pairs(houses) do if h.ruin then h.ruin:Destroy(); h.ruin = nil; h.part.Parent = V.cityFolder; if h.glow then h.glow.Parent = V.glowFolder end end end end
+--- Lit windows: their own glowing shapes, made the first time night falls.
+function V.cityLights(on)
+	if on and not V.glowFolder then V.glowFolder = Instance.new("Folder"); V.glowFolder.Name = "CityLights"; local warm = { Color3.fromRGB(255, 190, 110), Color3.fromRGB(255, 214, 150), Color3.fromRGB(214, 228, 255) }; local i = 0
+		for b, h in pairs(houses) do local t = h.name and V.shape("city", "lit_" .. h.name); if t then i = i + 1; local full = V.shape("city", h.name).size; local q = V3(t.size.X / full.X * h.wide.X, t.size.Y / full.Y * h.wide.Y, t.size.Z / full.Z * h.wide.Z); local p, turn = V.copy(t, q); for _, c in ipairs(p:GetChildren()) do c:Destroy() end; p.TextureID = ""; p.Material = Enum.Material.Neon; p.Color = warm[string.find(h.name, "glass") and 3 or i % 2 + 1]; p.CFrame = h.at * CFrame.new(t.mid * h.wide) * turn; h.glow = p; if not h.ruin then p.Parent = V.glowFolder end end end end
+	if V.glowFolder then V.glowFolder.Parent = on and root or nil end
+end
 -- ---------- trees: clumps around the camera, only where the picture of the ground shows a wood ----------
 local STEP, RING = 64, 24 -- metres between clumps, clumps across
-local clumps, spot = {}, {}; local lastI, lastJ, parked
+local winter = false; function V.clearTrees(which) winter = which == "snow"; V.winter = winter; for k, p in pairs(clumps) do p[1]:Destroy(); clumps[k] = nil end; spot = {}; lastI = nil end
 local function hash(i, j, k) local v = math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - math.floor(v) end
 function V.trees(cam)
 	if not World.woods then return end; local low = cam.Y - World.surfaceAt(cam.X, cam.Z) < 1300
@@ -150,7 +182,7 @@ function V.trees(cam)
 		if spot[k] ~= id then
 			spot[k] = id; local x, z = (i + .15 + hash(i, j, 1) * .7) * STEP, (j + .15 + hash(i, j, 2) * .7) * STEP; local cf
 			if hash(i, j, 3) < World.woods(x, z) * 1.5 then local y = World.heightAt(x, z); if y > 4 and math.abs(World.heightAt(x + 20, z) - y) < 9 and math.abs(World.heightAt(x, z + 20) - y) < 9 then cf = CFrame.new(V3(x, y, z) * S) * CFrame.Angles(0, hash(i, j, 4) * 6.28, 0) end end
-			local p = clumps[k]; if cf and not p then local t = V.shape("props", "trees" .. k % 3); if t then local q, turn = V.copy(t, t.size * 10 * S); q.Parent = root; p = { q, CFrame.new(t.mid * 10 * S) * turn }; clumps[k] = p end end
+			local p = clumps[k]; if cf and not p then local t = V.shape("props", (winter and "wtrees" or "trees") .. k % 3); if t then local q, turn = V.copy(t, t.size * 10 * S); local skin = q:FindFirstChildOfClass("SurfaceAppearance"); q.CastShadow = true; if skin and winter then skin.Color = Color3.fromRGB(150, 176, 176) end; q.Parent = root; p = { q, CFrame.new(t.mid * 10 * S) * turn }; clumps[k] = p end end
 			if p then moved[#moved + 1] = p[1]; where[#where + 1] = cf and cf * p[2] or CFrame.new(0, -8000, 0) end
 		end
 	end end
@@ -169,19 +201,24 @@ local air = effect("Atmosphere", { Density = .28, Offset = .2, Color = Color3.fr
 --- Blurs what lies behind the jet in the hangar. d: distance to the jet in studs, or nothing to switch it off.
 function V.focus(d) lens.Enabled = d ~= nil; if d then lens.FocusDistance = d end end
 local clouds = Instance.new("Clouds"); clouds.Cover = .9; clouds.Density = .6; clouds.Enabled = false; clouds.Parent = workspace:FindFirstChildOfClass("Terrain")
-local dome; if V.img("sky_side") ~= "" then dome = Instance.new("Sky"); local a, u, d = V.img("sky_side"), V.img("sky_up"), V.img("sky_down"); dome.SkyboxBk = a; dome.SkyboxFt = a; dome.SkyboxLf = a; dome.SkyboxRt = a; dome.SkyboxUp = u; dome.SkyboxDn = d; dome.StarCount = 0 end
--- time, brightness, density, haze, air, its decay, clouds: light side, far away, how many
-local RGB = Color3.fromRGB
+local RGB = Color3.fromRGB; local domes = {}
+-- sun: how high it stands, in degrees. near, far, glow: the clouds close by, at the horizon, and in front of the sun
 local SKY = {
-	day = { 9.1, 3.3, .30, 1.3, RGB(199, 214, 228), RGB(112, 134, 164), RGB(255, 255, 255), RGB(206, 226, 240), 1, 0, RGB(62, 74, 96), .12 },
-	sunset = { 17.6, 2.9, .34, 2.1, RGB(232, 178, 138), RGB(146, 84, 78), RGB(255, 190, 150), RGB(232, 172, 142), .9, 0, RGB(66, 58, 74), .1 },
-	night = { 0.5, 1.9, .30, 1, RGB(52, 68, 102), RGB(18, 24, 42), RGB(70, 80, 108), RGB(44, 54, 80), .5, 1, RGB(26, 34, 56), .35 },
-	storm = { 13, 1.3, .42, 2.6, RGB(134, 142, 150), RGB(70, 76, 84), RGB(140, 145, 154), RGB(126, 134, 143), 1, .25, RGB(86, 94, 106), 0 } }
-local now = SKY.day
+	sunset = { sun = 8.5, clock = 17.35, bright = 3.1, expose = .12, density = .335, haze = 2.15, glare = .75, air = RGB(255, 186, 190), decay = RGB(126, 92, 150), shade = RGB(88, 76, 118), top = RGB(54, 18, 10), tint = RGB(255, 242, 240), color = .1, contrast = .14, near = RGB(255, 222, 214), far = RGB(238, 176, 188), glow = RGB(255, 240, 220), many = .75, sea = RGB(20, 54, 68), shine = .2, disc = 13, night = .12 },
+	day = { sun = 34, clock = 9.1, bright = 3.5, expose = .15, density = .27, haze = .9, glare = .3, air = RGB(198, 218, 236), decay = RGB(96, 126, 166), shade = RGB(58, 74, 102), top = RGB(26, 16, 2), tint = RGB(255, 252, 246), color = .06, contrast = .12, near = RGB(255, 255, 255), far = RGB(206, 228, 244), glow = RGB(255, 252, 240), many = 1, sea = RGB(18, 92, 122), shine = .16, disc = 11, night = 0 },
+	dawn = { sun = 9, clock = 17.35, bright = 3.2, expose = .12, density = .37, haze = 2.3, glare = 1.3, air = RGB(255, 206, 150), decay = RGB(120, 124, 150), shade = RGB(82, 88, 108), top = RGB(54, 28, 4), tint = RGB(255, 248, 232), color = .08, contrast = .12, near = RGB(255, 226, 190), far = RGB(246, 200, 160), glow = RGB(255, 240, 196), many = .7, sea = RGB(28, 74, 92), shine = .2, disc = 14, night = 0 },
+	night = { clock = .5, bright = 2.3, expose = .45, density = .28, haze = 1, glare = 0, air = RGB(40, 76, 98), decay = RGB(14, 28, 46), shade = RGB(30, 48, 66), top = RGB(0, 10, 8), tint = RGB(214, 236, 250), color = .05, contrast = .1, near = RGB(58, 84, 100), far = RGB(34, 62, 78), glow = RGB(90, 120, 130), many = .35, sea = RGB(8, 26, 36), shine = .32, disc = 11, night = 1 },
+	storm = { clock = 13, bright = 1.1, expose = .05, density = .46, haze = 2.9, glare = 0, air = RGB(112, 122, 133), decay = RGB(52, 59, 69), shade = RGB(84, 94, 108), top = RGB(0, 0, 0), tint = RGB(226, 236, 246), color = -.14, contrast = .1, near = RGB(112, 119, 130), far = RGB(96, 105, 116), glow = RGB(120, 126, 136), many = 1, sea = RGB(26, 44, 54), shine = .16, disc = 11, night = .3 } }
+for name, q in pairs(SKY) do if V.img(name .. "_side") ~= "" then local k, a, u, d = Instance.new("Sky"), V.img(name .. "_side"), V.img(name .. "_up"), V.img(name .. "_down"); k.Name = name; k.SkyboxBk = a; k.SkyboxFt = a; k.SkyboxLf = a; k.SkyboxRt = a; k.SkyboxUp = u; k.SkyboxDn = d; k.StarCount = name == "night" and 3000 or 0; k.SunAngularSize = q.disc; domes[name] = k end end
+local now, sunDir = SKY.day, V3(-.8, .15, .58).Unit
+--- Turns the clock in the afternoon until the sun stands at the wanted height.
+local function raise(deg, clock)
+	Lighting.GeographicLatitude = 35; local want, lo, hi = math.sin(math.rad(deg)), 12, 18.4; for _ = 1, 14 do local m = (lo + hi) / 2; Lighting.ClockTime = m; if Lighting:GetSunDirection().Y > want then lo = m else hi = m end end; if math.abs(Lighting:GetSunDirection().Y - want) > .04 then Lighting.ClockTime = clock end
+end
 function V.sky(name)
-	local s = SKY[name] or SKY.day; now = s; Lighting.ClockTime = s[1]; Lighting.Brightness = s[2]; air.Density = s[3]; air.Haze = s[4]; air.Color = s[5]; air.Decay = s[6]; clouds.Enabled = name == "storm"; clouds.Color = RGB(120, 124, 130); G.night = s[10]
-	mood.TintColor = name == "sunset" and RGB(255, 236, 216) or name == "night" and RGB(214, 226, 255) or name == "storm" and RGB(232, 240, 246) or RGB(255, 252, 246); mood.Saturation = name == "storm" and -.15 or name == "sunset" and .12 or 0
-	if dome then dome.Parent = s == SKY.day and Lighting or nil end; Lighting.OutdoorAmbient = s[11]; Lighting.Ambient = RGB(14, 17, 24); Lighting.ExposureCompensation = s[12]; Lighting.ColorShift_Top = name == "sunset" and RGB(60, 26, 6) or s == SKY.day and RGB(18, 11, 2) or RGB(0, 0, 0); Lighting.EnvironmentDiffuseScale = .85; Lighting.EnvironmentSpecularScale = 1; clouds.Color = RGB(112, 117, 124)
+	local s = SKY[name] or SKY.day; now = s; if s.sun then raise(s.sun, s.clock) else Lighting.ClockTime = s.clock end; local d = Lighting:GetSunDirection(); if d.Magnitude > .5 then sunDir = d end
+	Lighting.Brightness = s.bright; Lighting.ExposureCompensation = s.expose; Lighting.OutdoorAmbient = s.shade; Lighting.Ambient = RGB(14, 17, 24); Lighting.ColorShift_Top = s.top; Lighting.EnvironmentDiffuseScale = .85; Lighting.EnvironmentSpecularScale = 1; air.Density = s.density; air.Haze = s.haze; air.Glare = s.glare; air.Color = s.air; air.Decay = s.decay; air.Offset = .15
+	mood.TintColor = s.tint; mood.Saturation = s.color; mood.Contrast = s.contrast; clouds.Enabled = name == "storm" and not domes.storm; clouds.Color = RGB(112, 117, 124); G.night = s.night; V.weather = name; for k, q in pairs(domes) do q.Parent = k == name and Lighting or nil end; for _, t in ipairs(sea) do t[1].Color = s.sea; t[1].Reflectance = s.shine end
 end
 -- ---------- clouds: drawn pictures that always turn towards you ----------
 local puffs = {}
@@ -198,7 +235,8 @@ function V.driftClouds(eye, dt)
 	for _, c in ipairs(puffs) do
 		local x = (c.at.X + wind - e.X + wide / 2) % wide - wide / 2 + e.X; local z = (c.at.Z - e.Z + wide / 2) % wide - wide / 2 + e.Z; local pos = V3(x, c.at.Y, z); local to = e - pos; local d = to.Magnitude; local flat = V3(to.X, math.clamp(to.Y, -d * .45, d * .45), to.Z)
 		if flat.Magnitude > .1 and math.abs(flat.X) + math.abs(flat.Z) > .01 then V.move(c.p, CFrame.lookAt(pos, pos + flat)) end
-		local far = math.clamp(d / (wide * .5), 0, 1); local hide = c.rank > now[9] and 1 or math.max(1 - math.clamp((d / c.w - .12) / .5, 0, 1), math.clamp((far - .72) / .26, 0, 1)); if c.hide ~= hide then c.hide = hide; c.im.ImageTransparency = hide end; local col = now[7]:Lerp(now[8], math.clamp(far * 1.05, 0, .85)); if c.im.ImageColor3 ~= col then c.im.ImageColor3 = col end
+		local far = math.clamp(d / (wide * .5), 0, 1); local hide = c.rank > now.many and 1 or math.max(1 - math.clamp((d / c.w - .12) / .5, 0, 1), math.clamp((far - .72) / .26, 0, 1)); if c.hide ~= hide then c.hide = hide; c.im.ImageTransparency = hide end
+		local front = math.max(0, -to.Unit:Dot(sunDir)) ^ 4; c.im.ImageColor3 = now.near:Lerp(now.far, math.clamp(far * 1.05, 0, .85)):Lerp(now.glow, front * .8)
 	end
 end
 return V

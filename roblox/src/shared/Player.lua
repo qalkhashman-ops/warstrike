@@ -78,7 +78,7 @@ function P:warnings(dt, w)
 	for _, m in ipairs(G.missiles) do if m.alive and m.target == p and not m.decoy and not m.strategic then local r = p.pos - m.pos; local d = max(r.Magnitude, 1); local t = d / max(60, (m.vel - p.vel):Dot(r / d)); tti = min(tti, t); table.insert(self.threats, { e = m, level = 2, tti = t }) end end
 	for _, e in ipairs(G.aircraft) do local q = e.pilot; if e.alive and q and q.tgt == p and q.lock > .12 and (not q.silent or p.spec.das) then table.insert(self.threats, { e = e, level = 1 }) end end; for _, g in ipairs(G.ground) do if g.alive and g.target == p and g.lock > .1 then table.insert(self.threats, { e = g, level = 1 }) end end
 	self.rwr = tti < 99 and 2 or #self.threats > 0 and 1 or 0; self.tti = tti; G.audio.rwr(self.rwr, tti); G.audio.lockTone(w.lock > 0 and self.target and self.lock or 0, w.cls)
-	self.sinkT = self.sinkT - dt; if self.sinkT < 0 then self.sinkT = .08; self.sinkS = self:room() elseif self.sinkS < 9 then self.sinkS = self.sinkS - dt end; self.sink = (p.hover > 0 or p.rwy or p.off < 6) and 99 or self.sinkS; self.pull = self.sink < 2.1; if self.pull or p.stall then G.audio.caution() end
+	self.sinkT = self.sinkT - dt; if self.sinkT < 0 then self.sinkT = .08; self.sinkS = self:room() elseif self.sinkS < 9 then self.sinkS = self.sinkS - dt end; self.sink = (p.hover > 0 or p.rwy or p.off < 6) and 99 or self.sinkS; self.pull = self.sink < 2.1; if self.pull or p.stall then G.audio.caution(self.pull and "pull" or "stall") end
 end
 --- Seconds left before it is too late to miss the ground. It plays the rescue through for this jet, at this speed and bank.
 function P:room()
