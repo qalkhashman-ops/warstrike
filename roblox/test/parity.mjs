@@ -3,7 +3,7 @@ import fs from 'node:fs'; import { pathToFileURL } from 'node:url';
 const root = process.cwd(); let s = fs.readFileSync('js/entities/aircraft.js', 'utf8').replace(/^import .*$/gm, '').replace(/export /g, '');
 s = `import * as THREE from '${pathToFileURL(root + '/lib/three/three.module.min.js')}';import {WORLD,MACH,PACE,capOf} from '${pathToFileURL(root + '/js/config.js')}';import {AIRCRAFT} from '${pathToFileURL(root + '/js/aircraft/index.js')}';
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t,smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)},rand=()=>.5,damp=(k,dt)=>1-Math.exp(-k*dt),say=()=>{},enemiesOf=()=>[],FWD=new THREE.Vector3(0,0,-1),UP=new THREE.Vector3(0,1,0),RIGHT=new THREE.Vector3(1,0,0),G={scene:{add(){}},aircraft:[],missiles:[],ground:[],camera:{position:new THREE.Vector3(1e6,0,0)},shake:0,time:0},S={},buzz=()=>{};
-class Vapor{stop(){}} class Plasma{} const surfaceAt=()=>0,heightAt=()=>0,canopyAt=()=>0,waterAt=()=>true,clearAir=()=>1,bumps=()=>0,SKY={t:{night:0}},hitsBuilding=()=>null,MAP={x:0,z:0,west:0},reach=()=>0,signature=()=>1,knows=()=>true;
+class Vapor{stop(){}} class Plasma{} const surfaceAt=()=>0,heightAt=()=>0,canopyAt=()=>0,waterAt=()=>true,clearAir=()=>1,bumps=()=>0,SKY={t:{night:0}},hitsBuilding=()=>null,MAP={x:0,z:0,west:0},reach=()=>0,signature=()=>1,knows=()=>true,tuned=id=>AIRCRAFT[id];
 const aircraftModel=()=>({root:new THREE.Group(),feet:2});
 ` + s + `
 Math.random=()=>.25; const o=[];

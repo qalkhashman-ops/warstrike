@@ -7,3 +7,4 @@ for line in io.lines(arg[1]) do local w = {}; for x in line:gmatch("%S+") do w[#
 	for i = 0, 599 do local t = i / 60; local a, b, c, d, e = plans[w[2]](t); local q = p.ctl; q.pitch, q.roll, q.yaw, q.boost, q.thr, q.over = a, b, c, d and not p.spec.noAB, e, 0; p.off = 99; p.age = t; p:physics(1 / 60) end
 	local err = (p.pos - V3(tonumber(w[3]), tonumber(w[4]), tonumber(w[5]))).Magnitude; n = n + 1; worst = math.max(worst, err); if err > 1 then print(("%s %s: %.1f m apart, speed %.1f and %.1f"):format(w[1], w[2], err, p.speed, tonumber(w[6]))) end end
 print(("%d flights of 10 seconds, largest difference %.4f m"):format(n, worst))
+if n ~= 44 or worst > 1 then print("The Roblox flight no longer matches the web game"); os.exit(1) end
