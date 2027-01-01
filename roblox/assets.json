@@ -48,7 +48,9 @@
   "img_ring": 129530703112277,
   "img_spark": 93333655273867,
   "img_vapor": 74589851241904,
-  "img_wisp": 92284402096235
+  "img_wisp": 92284402096235,
+  "snd_sfx": 78309332391359,
+  "snd_music": 72561972749337
  },
  "made": {
   "jet_a10": "2ef068bd4bde2f0bc9a90f86391b685f66225cd3",
@@ -99,6 +101,8 @@
   "img_ring": "71f74f4c2116e666e363cc96d6ee3e40b95bbaf6",
   "img_spark": "71f74f4c2116e666e363cc96d6ee3e40b95bbaf6",
   "img_vapor": "71f74f4c2116e666e363cc96d6ee3e40b95bbaf6",
-  "img_wisp": "71f74f4c2116e666e363cc96d6ee3e40b95bbaf6"
+  "img_wisp": "71f74f4c2116e666e363cc96d6ee3e40b95bbaf6",
+  "snd_sfx": "75e1a7915d43ed310dbf36cecade0093ea45a265",
+  "snd_music": "47ae15745a5cd9be9456cc944812c4376f6ea533"
  }
 }
