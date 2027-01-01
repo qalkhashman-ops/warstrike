@@ -55,7 +55,7 @@ class Pilot {
       if (d < 450 + this.skill * 600 && p.fwd.dot(dir) > .9935 && p.spec.gun && !p.gun.jam) this.burst = .3; if ((this.burst -= dt) > 0) { W.copy(p.fwd); const e = .031 * (1.2 - this.skill); W.x += rand(-1, 1) * e; W.y += rand(-1, 1) * e; G.weapons.gun(p, dt, W); }
     } else { this.lock = 0; this.wayT -= dt; if (this.wayT < 0 || p.pos.distanceTo(this.way) < 900) this.pickWay(); dir.copy(this.way).sub(p.pos).normalize(); c.boost = false; }
     if (Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > WORLD.limit) dir.set(-p.pos.x, 0, -p.pos.z).normalize(); if (p.pos.y > 9000) dir.y = Math.min(dir.y, -.15);
-    let need = -1e9; for (const k of [1, 2.4, 4.4, 7]) { W.copy(p.pos).addScaledVector(p.vel, k); need = Math.max(need, Math.max(surfaceAt(W.x, W.z), roofAt(W.x, W.z, 40)) + 150 + k * 14 - W.y); } // the ground always gets the last word
+    let need = -1e9; const far = clamp(1.25 / (p.bend || 1.25), 1, 1.8); for (const k of [1, 2.4, 4.4, 7]) { W.copy(p.pos).addScaledVector(p.vel, k * far); need = Math.max(need, Math.max(surfaceAt(W.x, W.z), roofAt(W.x, W.z, 40)) + 150 + k * 14 - W.y); } // the ground always gets the last word
     if (need > 0) { const k = clamp(need / 260, .15, 1); W.copy(p.fwd); W.y = 0; W.normalize(); dir.lerp(W, k * .6); dir.y = Math.max(dir.y, .25 + k * .9); dir.normalize(); gain = 1.3; c.brake = false; if (k > .6) c.boost = true; }
     steer(p, dir, gain); if (c.pitch > .9 && this.skill < .85) c.pitch = .9;
   }
