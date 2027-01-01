@@ -63,14 +63,39 @@ function torn(s, cut) {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 cP; uniform vec4 uCut; float cE;').replace('#include <map_fragment>', '#include <map_fragment>\n cE = 1.; if (uCut.x != 0.) { cE = (uCut.y + sin(cP.z * 3.1) * .22 + sin(cP.z * 9.7 + cP.y * 5.) * .10 - cP.x * uCut.x) * uCut.z; if (cE < 0.) discard; diffuseColor.rgb *= smoothstep(0., .5, cE) * .9 + .1; }')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (uCut.x != 0.) totalEmissiveRadiance += vec3(5., 1.5, .25) * smoothstep(.16, .0, cE);');
 }
-function surface(id, team, cls, hero, L, extra) {
-  const key = id + team + cls + (hero ? 'h' : '') + (L === full[id] ? 'F' : '') + (extra ? '#' + extra.id : ''); if (mats[key]) return mats[key]; const { tex, c, exits } = L;
+/** Paint jobs. Every jet you fly has a set of these values, and so does a rival; changing them repaints it at once. i: world to jet, d: half span, nose, top of the fins, where the fins begin. */
+const LIV = {}, V3 = () => ({ value: new THREE.Vector3() });
+function livery(id, tag, L) {
+  const key = tag + id; if (LIV[key]) return LIV[key]; const b = new THREE.Box3(), q = new THREE.Box3(), at = new THREE.Vector3(); let top = 0; for (const p of L.parts) { if (p.name === 'lod1' || p.cls === 'glass') continue; p.g.computeBoundingBox(); q.copy(p.g.boundingBox).translate(at.copy(p.pivot)); b.union(q); }
+  for (const p of L.parts) if (p.name !== 'lod1') { const a = p.g.attributes.position, z0 = b.max.z * .35; for (let i = 0; i < a.count; i += 3) if (a.getZ(i) + p.pivot.z > z0) top = Math.max(top, a.getY(i) + p.pivot.y); }
+  return LIV[key] = { tag: key, k: { value: new THREE.Vector4() }, d: { value: new THREE.Vector4(Math.max(b.max.x, -b.min.x), b.min.z, top > 1.9 ? top : 99, b.max.z) }, a: V3(), b: V3(), c: V3(), i: { value: new THREE.Matrix4() } };
+}
+const COL = new THREE.Color(); /** paint: an entry of js/game/paints.js, or null for the factory finish. */
+function put(u, paint) { u.k.value.set(paint ? paint.mode : 0, paint?.s || 1, 0, 0); if (paint) ['a', 'b', 'c'].forEach((n, i) => { COL.set(paint.c[i]).multiplyScalar(.56); /* dull military paint, not gloss */ u[n].value.set(COL.r, COL.g, COL.b); }); return u; }
+export const repaint = (id, paint) => { put(livery(id, 'you', lib[id]), paint); };
+function coat(s, u) {
+  Object.assign(s.uniforms, { uLk: u.k, uLd: u.d, uLa: u.a, uLb: u.b, uLc: u.c, uLi: u.i, uLt: { value: TEX.noise } });
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 lP; uniform mat4 uLi;').replace('#include <begin_vertex>', '#include <begin_vertex>\n lP = (uLi * (modelMatrix * vec4(position, 1.))).xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 lP; uniform vec4 uLk, uLd; uniform vec3 uLa, uLb, uLc; uniform sampler2D uLt;
+    float lSq(float x){ return clamp((abs(fract(x) - .5) - .25) / max(fwidth(x), 1e-4) + .5, 0., 1.); } float lCut(float e, float x){ return clamp((x - e) / max(fwidth(x), 1e-4) + .5, 0., 1.); }
+    vec3 wsCoat(vec3 was, vec3 soft){ vec3 p = lP, c = uLa; float s = uLk.y; vec2 q = p.xz + p.y * vec2(.35, .62);
+      if (uLk.x < 1.5) { c = mix(c, uLb, lCut(.52, texture2D(uLt, q * s).b)); c = mix(c, uLc, lCut(.60, texture2D(uLt, q.yx * s * .83 + .37).b)); }
+      else if (uLk.x < 2.5) { float a = lSq(dot(q, vec2(.83, .56)) * s), b = lSq(dot(q, vec2(-.47, .88)) * s * 1.31 + .2), d = lSq(dot(q, vec2(.99, -.14)) * s * .77 + .6); c = mix(c, uLb, a); c = mix(c, uLc, b * d); c = mix(c, uLa * .82, (1. - b) * d * a); }
+      else if (uLk.x < 3.5) { float n = texture2D(uLt, q * .11).b - .5, w = p.z * s + abs(p.x) * s * .55 + n * .45; c = mix(c, uLb, lSq(w) * .62); c = mix(c, uLc, lCut(uLd.x * .84, abs(p.x))); c = mix(c, uLc, lCut(-uLd.y * .74, -p.z)); }
+      else if (uLk.x < 4.5) { float x = abs(p.x) / uLd.x, z = p.z / uLd.y, y = (p.y - .9) / max(uLd.z - .9, .1) * step(0., p.z); float m = max(max(lCut(.80, x), lCut(.76, z)), lCut(.42, y)), l = max(max(lCut(.775, x), lCut(.735, z)), lCut(.37, y)); c = mix(mix(c, uLc, l), uLb, m); }
+      else if (uLk.x < 5.5) { float n = texture2D(uLt, q * s).b - .5, t = (p.z - uLd.y) / (uLd.w - uLd.y) + n * .55; c = mix(c, uLc, smoothstep(.16, .50, t)); c = mix(c, uLb, smoothstep(.46, .80, t)); }
+      else { vec2 h = q * s, r = vec2(1., 1.7320508), a = mod(h, r) - r * .5, b = mod(h - r * .5, r) - r * .5, g = dot(a, a) < dot(b, b) ? a : b, id = floor((h - g) * 2. + .5); float k = fract(sin(dot(id, vec2(12.9898, 4.1414))) * 4375.85), d = max(abs(g.x), dot(abs(g), vec2(.5, .8660254))), f = max(fwidth(h.x), fwidth(h.y)); c = mix(uLa, uLb, k); c = mix(c, uLc, step(.90, k)); c *= 1. - .45 * smoothstep(.45 - f, .49, d) * clamp(.12 / f, 0., 1.); }
+      vec3 w = vec3(.2126, .7152, .0722); return c * mix(1., clamp(dot(was, w) / max(dot(soft, w), .012), .45, 1.5), .8); }`) // the panel lines and the dirt of the old paint stay
+    .replace('#include <map_fragment>', '#include <map_fragment>\n if (uLk.x > .5) diffuseColor.rgb = wsCoat(diffuseColor.rgb, textureLod(map, vMapUv, 5.).rgb * diffuse);');
+}
+function surface(id, team, cls, hero, L, extra, liv = null) {
+  if (cls !== 'skin') liv = null; const key = id + team + cls + (hero ? 'h' : '') + (L === full[id] ? 'F' : '') + (liv ? '~' + liv.tag : '') + (extra ? '#' + extra.id : ''); if (mats[key]) return mats[key]; const { tex, c, exits } = L;
   const base = { map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.orm, metalnessMap: tex.orm, roughness: 1, metalness: 1 };
   const cut = extra?.cut || NOCUT; const band = (r0, r1, m0, m1) => s => { torn(s, cut); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(${r0}, ${r1}, smoothstep(.05, .95, roughnessFactor));`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor = mix(${m0}, ${m1}, metalnessFactor);`); };
   let m;
   if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: c.glass?.[0] ?? 0x4a3512, transparent: true, opacity: c.glass?.[1] ?? .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: .6, depthWrite: false }), 'canopy', s => mirror(s, m)); m.userData.glass = true; return mats[key] = m; }
   if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4, c.burner.r); });
-  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : '') + (hero && c.le ? 'y' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1, c.burner.r * (c.noAB ? 0 : 1) + 1e-3); if (hero && c.le) edges(s, m); });
+  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : '') + (hero && c.le ? 'y' : '') + (liv ? 'c' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (liv) coat(s, liv); if (hero) glow(s, m, exits, 1, c.burner.r * (c.noAB ? 0 : 1) + 1e-3); if (hero && c.le) edges(s, m); });
   else if (cls === 'store') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0xffffff, envMapIntensity: .9 }), 'ac-store', band('.5', '.75', '.1', '.3'));
   else m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a9a9a, envMapIntensity: .5 }), 'ac-dark', band('.5', '.85', '.05', '.5'));
   return mats[key] = m;
@@ -145,11 +170,11 @@ function hoverKit(v) {
   return { root, set(h) { root.visible = h > .02; if (!root.visible) return; hinge.rotation.x = Math.min(1, h * 1.6) * 1.15; well.visible = h > .1; } };
 }
 const Q = new THREE.Quaternion(), QY = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), XA = new THREE.Vector3(1, 0, 0);
-/** hero: the jet the camera follows. It gets burner light on its tail and never drops to the distant model. */
-export function aircraftModel(id, team = 0, hero = false) {
-  const L = hero && full[id] || lib[id], root = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), moving = [], heats = [], bodies = []; root.add(near, far); far.visible = false;
+/** hero: the jet the camera follows. It gets burner light on its tail and never drops to the distant model. paint: a rival's colours; yours are set with repaint(). */
+export function aircraftModel(id, team = 0, hero = false, paint = null) {
+  const L = hero && full[id] || lib[id], liv = hero ? livery(id, 'you', lib[id]) : paint ? put(livery(id, 'foe', L), paint) : null, root = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), moving = [], heats = [], bodies = []; root.add(near, far); far.visible = false;
   for (const p of L.parts) {
-    const m = surface(id, team ? 1 : 0, p.cls, hero && (p.cls === 'skin' || p.cls === 'metal'), L), k = new THREE.Mesh(p.g, m); k.position.copy(p.pivot);
+    const m = surface(id, team ? 1 : 0, p.cls, hero && (p.cls === 'skin' || p.cls === 'metal'), L, null, liv), k = new THREE.Mesh(p.g, m); k.position.copy(p.pivot);
     k.castShadow = p.cls !== 'glass'; k.receiveShadow = p.cls !== 'glass'; if (p.cls === 'glass') k.renderOrder = 4; if (m.userData.heat || (hero && p.cls !== 'glass')) heats.push(m);
     if (p.name === 'lod1') { far.add(k); continue; } near.add(k); if (p.name !== 'body') moving.push([k, p.name, p.axis, p.name.endsWith('L') ? 1 : -1]); else bodies.push([k, p.cls]);
   }
@@ -162,13 +187,13 @@ export function aircraftModel(id, team = 0, hero = false) {
     /** From the model's origin down to the tyres. */
     feet: plan ? plan.foot * s : 0,
     /** Landing gear, 0 up to 1 down. Built the first time a jet needs it. */
-    gear(k, night = 0) { if (!plan || (k <= 0 && !wheels)) return; (wheels ??= buildGear(id, L.c, L.parts.filter(p => p.name !== 'lod1'), near, hero, surface(id, team ? 1 : 0, 'skin', false, L), hero ? BAYS : null)).set(k, night); }, spin(m) { wheels?.roll(m / s); },
+    gear(k, night = 0) { if (!plan || (k <= 0 && !wheels)) return; (wheels ??= buildGear(id, L.c, L.parts.filter(p => p.name !== 'lod1'), near, hero, surface(id, team ? 1 : 0, 'skin', false, L, null, liv), hero ? BAYS : null)).set(k, night); }, spin(m) { wheels?.roll(m / s); },
     root, far, near, wing: L.c.wing, tips, lex: up(L.lex), exits: up(L.exits), gun: new THREE.Vector3(...L.c.gun).multiplyScalar(s), length: L.c.length * s,
     /** Tears off the wing on one side (-1 left, 1 right). Returns the loose wing as an object of its own. */
     tear(side) {
       const at = L.c.wing.root * 1.3, tag = ++tears, wingP = new THREE.Group(); wingP.scale.setScalar(s); this.broken = true;
       const arms = moving.filter(([, n]) => n === (side < 0 ? 'wingL' : 'wingR')); if (arms.length) { for (const [k] of arms) { const w = new THREE.Mesh(k.geometry, k.material); w.position.copy(k.position); w.quaternion.copy(k.quaternion); w.castShadow = true; wingP.add(w); k.visible = false; } far.visible = false; near.visible = true; return { root: wingP, free: null }; } // a swing wing comes off whole
-      for (const [k, cls] of bodies) { if (cls === 'glass') continue; const h = hero && (cls === 'skin' || cls === 'metal'), w = new THREE.Mesh(k.geometry, surface(id, team ? 1 : 0, cls, false, L, { id: 'w' + tag, cut: { value: new THREE.Vector4(side, at, -1, 0) } })); w.castShadow = true; wingP.add(w); k.material = surface(id, team ? 1 : 0, cls, h, L, { id: 'j' + tag, cut: { value: new THREE.Vector4(side, at, 1, 0) } }); if (k.material.userData.heat) heats.push(k.material); }
+      for (const [k, cls] of bodies) { if (cls === 'glass') continue; const h = hero && (cls === 'skin' || cls === 'metal'), w = new THREE.Mesh(k.geometry, surface(id, team ? 1 : 0, cls, false, L, { id: 'w' + tag, cut: { value: new THREE.Vector4(side, at, -1, 0) } }, liv)); w.castShadow = true; wingP.add(w); k.material = surface(id, team ? 1 : 0, cls, h, L, { id: 'j' + tag, cut: { value: new THREE.Vector4(side, at, 1, 0) } }, liv); if (k.material.userData.heat) heats.push(k.material); }
       for (const [k, n] of moving) if (/^(flap|ail)/.test(n) && (n.endsWith('L') ? -1 : 1) === side) k.visible = false; far.visible = false; near.visible = true; return { root: wingP, free() { for (const m in mats) if (m.endsWith('#w' + tag) || m.endsWith('#j' + tag)) { mats[m].dispose(); delete mats[m]; } } };
     },
     /** c: controls, heat 0-1, aoa in radians, travel: nozzle limits [pitch, yaw], hover 0-1: nozzle swung down for vertical flight, sweep 0-1: swing wings back */
@@ -186,7 +211,7 @@ export function aircraftModel(id, team = 0, hero = false) {
       }
       if (sweep !== swept) { swept = sweep; for (const [k, n] of moving) if (n.startsWith('wing')) L.tips.forEach((t, i) => { if (t.x > 0 === (n === 'wingR')) tips[i].copy(t).sub(k.position).applyQuaternion(k.quaternion).add(k.position).multiplyScalar(s); }); } // the wing tips move with the wings
       for (const f of fl.list) { const n = f.userData.noz; if (n) { f.position.copy(f.userData.at).sub(n.position).multiply(n.scale).applyQuaternion(n.quaternion).add(n.position); f.quaternion.copy(n.quaternion); f.scale.copy(n.scale); } } /* the fire goes wherever its nozzle goes */ fl.set(heat, this.hypK || 0);
-      if (hero) { root.updateMatrixWorld(); for (const m of heats) if (m.userData.heat) { m.userData.heat.value = L.c.noAB ? 0 : clamp((heat - .45) / .55, 0, 1); m.userData.inv.value.copy(root.matrixWorld).invert(); } }
+      if (hero) { root.updateMatrixWorld(); for (const m of heats) if (m.userData.heat) { m.userData.heat.value = L.c.noAB ? 0 : clamp((heat - .45) / .55, 0, 1); m.userData.inv.value.copy(root.matrixWorld).invert(); } } if (liv && liv.k.value.x) { if (!hero) root.updateMatrixWorld(); liv.i.value.copy(root.matrixWorld).invert(); }
     },
     /** 0 to 1: how hard the air is burning on the leading edges. */
     hyper(k) { this.hypK = k; for (const m of heats) if (m.userData.hyp) m.userData.hyp.value = k; },

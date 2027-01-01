@@ -11,6 +11,15 @@ A modern air combat game built with Three.js. It runs in a browser and as an And
 
 Missions: Cruise Missile Intercept, Factory Strike, Launcher Hunt (SEAD / TEL), Carrier Strike, Air Superiority, Free For All.
 
+## Reasons to keep flying
+- **Chains and medals**: kills less than 15 seconds apart make a chain, and each one pays 10% more, up to double. 25 medals, each shown as a service ribbon.
+- **Team battle**: two teams, everybody comes back, every jet lost costs a ticket. A board at the end.
+- **Upgrades**: every jet earns its own experience and spends it on up to eight parts with three steps each (`js/game/upgrades.js`).
+- **Paint**: five paint jobs per jet for kills in it, six more from beaten rivals (`js/game/paints.js`).
+- **Rivals**: six aces who come for you, remember the score and return in better jets. Beat one three times and his colours are yours (`js/game/rivals.js`).
+- **Orders**: three at a time, without a time limit (`js/game/orders.js`).
+- **The end**: the last kill in slow motion (can be switched off under Camera), then everything you earned and what comes next.
+
 ## Controls
 
 | | Touch | Keyboard and mouse |
@@ -100,7 +109,7 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 - `js/world`: terrain, woods, buildings, weather, clouds, ground units
 - `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation, rain and lightning
 - `js/entities/gear.js`, `js/entities/nozzle.js`: landing gear with wheel bays cut into the belly, and the inside of the engines. Exhaust openings are measured by `tools/bore.py`
-- `js/game`: missions and career
+- `js/game`: missions, career, medals, orders, rivals, upgrades and paint
 - `js/world/maps.js`, `js/world/ships.js`, `js/entities/navy.js`: the two theaters, the ships and what they do in a fight. The ship models, paint and baked shade are made by `tools/ships.py`
 - `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, cities with their street plans, lamps and traffic routes, texture compression, the newer jets in `tools/jets/`, baked sunlight, atmosphere, clouds, trees, explosions, every sound). The game never runs them.
 

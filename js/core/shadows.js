@@ -27,7 +27,7 @@ export function lit(mat, key = '', extra = null) {
   return mat;
 }
 export function updateShadows() {
-  const a = WX.value, k = Math.max(a[0], a[1], a[2], .01), sun = SKY.sun; for (const l of csm.lights) { l.color.setRGB(a[0] / k, a[1] / k, a[2] / k); l.intensity = k * sun; } hemi.intensity = (SKY.t.night ? .10 + (G.lamp || 0) : .35) + a[5] * 3.6 + SKY.flash * 1.6; // clouds dim the sun on the jets too
+  const a = WX.value, k = Math.max(a[0], a[1], a[2], .01), sun = SKY.sun; for (const l of csm.lights) { l.color.setRGB(a[0] / k, a[1] / k, a[2] / k); l.intensity = k * sun; } hemi.intensity = (SKY.t.night ? .24 + (G.lamp || 0) : .35) + a[5] * 3.6 + SKY.flash * 1.6; // clouds dim the sun on the jets too
   const c = G.camera;
   if (Math.abs(c.fov - lastFov) > .8 || c.aspect !== lastAspect) { lastFov = c.fov; lastAspect = c.aspect; csm.updateFrustums(); fitBias(); }
   csm.update();

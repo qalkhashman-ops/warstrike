@@ -8,6 +8,8 @@ import { restoreCities } from '../world/city.js';
 import { MAP } from '../world/maps.js';
 import { HOME, catapult } from '../world/ships.js';
 import { battleGroup, homeFleet } from '../entities/navy.js';
+import { Feats } from './feats.js';
+import { Rivals } from './rivals.js';
 
 /* Every mission runs in both modes. `tier` 1-6 scales numbers, defences, enemy skill and how many missiles may chase you at once.
  * To add one: write a class with begin(), think(dt) and goals(), and list it in MISSIONS. */
@@ -25,21 +27,23 @@ class Mission {
   back() { const p = this.air.pos.clone(); p.y = Math.max(p.y, surfaceAt(p.x, p.z) + 700); return { pos: p, dir: this.air.dir, speed: this.air.speed }; }
   /** Where the player enters: position, direction, speed. */
   entry() { return this.at; }
-  pay(kind, n = 1, text) { const p = PAY[kind] || [100, 30], c = Math.round(p[0] * this.k * n), x = Math.round(p[1] * this.k * n); this.credits += c; this.xp += x; G.score += x * 4; if (text) say(`${text}  +${c}`, 'good'); }
+  pay(kind, n = 1) { const p = PAY[kind] || [100, 30], c = Math.round(p[0] * this.k * n), x = Math.round(p[1] * this.k * n); this.credits += c; this.xp += x; G.score += x * 4; return c; }
+  /** Extra credits for a medal. */
+  bonus(n) { const c = Math.round(n * this.k); this.credits += c; this.xp += Math.round(c * .3); return c; }
   /** Anything destroyed ends up here. `src` is who did it. */
   killed(e, src) {
-    const me = !!src?.isPlayer; if (e.isPlayer) return; if (e.kind === 'air') { if (me) { this.kills++; G.kills++; this.pay('air', e.ace ? 2.5 : 1, `SPLASH ${e.label}`); } }
-    else if (e.kind === 'msl') { if (me) { G.kills++; this.pay(e.type, 1, `${e.label} INTERCEPTED`); } }
-    else if (me) { G.kills++; this.pay(e.type, e.what === 'command bunker' || e.what === 'fuel farm' ? 1.5 : 1, `${e.label} ${e.ship ? 'SUNK' : 'DESTROYED'}`); }
+    const me = !!src?.isPlayer && e.team !== 0; if (e.isPlayer) { Feats.down(src); this.lostYou?.(src); return; }
+    if (e.kind === 'air') { if (me) { this.kills++; G.kills++; Feats.kill(e, 'air', `${e.label} shot down`, e.ace && !e.rival ? 2.5 : 1); } else if (e.team !== 0) { if (!src) { if (Feats.trick(e)) src = G.player; } else if (src.team === 0) Feats.assist(e); } }
+    else if (me) { G.kills++; if (e.kind === 'msl') Feats.kill(e, e.type, `${e.label} stopped`); else Feats.kill(e, e.type, `${e.label} ${e.ship ? 'sunk' : 'destroyed'}`, e.what === 'command bunker' || e.what === 'fuel farm' ? 1.5 : 1); }
     this.lost?.(e, src);
   }
-  dodged(m, shot) { this.pay('msl', shot ? 1.5 : 1); }
+  dodged(m, shot) { Feats.dodge(this.pay('msl', shot ? 1.5 : 1)); }
   /** A cruise or ballistic missile came down on its target. */
   struck(m) { if (m.team !== 1) return; const s = m.aim.site; if (!s || s.team !== 0) return; if (m.pos.distanceTo(m.aim) > 1500) return; this.city = Math.max(0, this.city - (m.type === 'ballistic' ? 34 : this.hit || 22)); say(`${s.name} HIT`, 'bad'); this.leak?.(m); }
   erecting(u) { say('LAUNCHER IS RAISING ITS MISSILE', 'warn'); }
   launched(u) { say('LAUNCH DETECTED', 'bad'); }
-  end(win) { if (this.over !== null) return; this.over = win; this.overT = 3.2; say(win ? 'MISSION COMPLETE' : 'MISSION FAILED', win ? 'good' : 'bad'); if (win) { this.credits += Math.round(1100 * this.k); this.xp += Math.round(420 * this.k); } }
-  update(dt) { if (G.player?.rwy) return; this.t += dt; if (this.over === null) { this.think(dt); if (this.city <= 0) this.end(false); } }
+  end(win) { if (this.over !== null) return; this.over = win; this.overT = 3.2; say(win ? 'MISSION COMPLETE' : 'MISSION FAILED', win ? 'good' : 'bad'); if (win) { this.credits += Math.round(1100 * this.k); this.xp += Math.round(420 * this.k); } Feats.end(win); if (win) { const l = Feats.last; if (l && G.time - l.t < .6 && l.e.kind !== 'msl') G.onLastKill?.(l.e); } }
+  update(dt) { if (G.player?.rwy) return; this.t += dt; if (this.over === null) { this.think(dt); Rivals.update(dt, this); if (this.city <= 0) this.end(false); } }
   bandits() { let n = 0; for (const a of G.aircraft) if (a.alive && !a.isPlayer && a.team !== 0 && !a.dying) n++; return n; }
   jets(n, where, o = {}) { for (let i = 0; i < n; i++) { const [x, z, h] = where(i), p = above(x, z, h), to = G.player ? V.copy(G.player.pos).sub(p) : V.set(-1, 0, 0); to.y = 0; spawnJet(o.id || pick(this.tier < 3 ? ['su57', 'su35'] : ['su57', 'su57', 'su35', 'su35', 'j20', 'f35', 'f22', 'typhoon', ...(this.tier > 4 ? ['j36'] : [])]), o.team ?? 1, p, to.normalize().clone(), { skill: clamp(this.skill + rand(-.1, .08), .15, 1), basic: this.tier < 3, home: v3(x, 0, z), range: 5000, ...o }); } }
   wingmen(n, x, z, h) { for (let i = 0; i < n; i++) spawnJet(pick(['f15ex', 'f18', 'f35', 'f22', 'typhoon']), 0, above(x - 250 - i * 220, z + (i % 2 ? -1 : 1) * (260 + i * 120), h), this.at.dir.clone(), { skill: .6, home: this.home || v3(x, 0, z), range: 6000 }); }
@@ -86,14 +90,31 @@ class Hunt extends Mission { // find launchers before their countdown ends; they
 }
 class Sweep extends Mission { // clear the sky, then meet their ace
   begin() { const X = MAP.x, Z = MAP.z; this.home = v3(X + 4000, 0, Z + 2000); this.at = { pos: v3(X - 9000, 2700, Z + 2000), dir: v3(1, .02, 0).normalize(), speed: 275 }; this.need = 3 + this.tier * 2; this.down = 0; this.out = 0; this.next = 0; if (this.tier > 1) this.wingmen(this.tier > 3 ? 2 : 1, X - 9000, Z + 2000, 2400); }
-  think(dt) { const n = this.bandits(), max = Math.min(6, 2 + (this.tier >> 1)); if ((this.next -= dt) < 0 && n < max && this.out < this.need) { this.next = 6; const ace = this.out === this.need - 1; this.out++; const z = MAP.z + rand(-7000, 11000); this.jets(1, () => [MAP.x + rand(9000, 12500), z, rand(1500, 3000)], ace ? { ace: true, name: pick(['ACE "VOLKOV"', 'ACE "REAPER"', 'ACE "KESTREL"']), skill: clamp(this.skill + .25, 0, 1), id: this.tier > 5 ? 'ngf' : this.tier > 2 ? 'f22' : 'su57', home: this.home, basic: false } : { home: this.home, range: 8000 }); if (ace) { say('ENEMY ACE ENTERING THE AREA', 'warn'); } } if (this.down >= this.need) this.end(true); }
+  think(dt) { const n = this.bandits(), max = Math.min(6, 2 + (this.tier >> 1)); if ((this.next -= dt) < 0 && n < max && this.out < this.need) { this.next = 6; const ace = this.out === this.need - 1; this.out++; const z = MAP.z + rand(-7000, 11000); if (ace && Rivals.plan) { Rivals.enter(this, Rivals.plan.r, [MAP.x + rand(9000, 12500), z]); } else this.jets(1, () => [MAP.x + rand(9000, 12500), z, rand(1500, 3000)], ace ? { ace: true, name: 'ENEMY ACE', skill: clamp(this.skill + .25, 0, 1), id: this.tier > 5 ? 'ngf' : this.tier > 2 ? 'f22' : 'su57', home: this.home, basic: false } : { home: this.home, range: 8000 }); if (ace && !Rivals.here) say('ENEMY ACE ENTERING THE AREA', 'warn'); } if (this.down >= this.need) this.end(true); }
   lost(e) { if (e.kind === 'air' && e.team !== 0) this.down++; }
   goals() { return [`SHOOT DOWN ENEMY FIGHTERS  ${this.down}/${this.need}`, `${this.bandits()} IN THE AREA`]; }
 }
 class Arena extends Mission { // everyone against everyone, in waves that keep getting better
   begin() { this.home = v3(MAP.x + 500, 0, MAP.z + 3000); this.at = { pos: v3(MAP.x - 5000, 2600, MAP.z + 3000), dir: v3(1, 0, 0), speed: 270 }; this.wave = 0; this.goal = 4; this.team = 10; this.next = 0; }
-  think(dt) { if (this.bandits() === 0 && (this.next -= dt) < 0) { if (this.wave >= this.goal) return this.end(true); this.wave++; this.next = 3; const n = Math.min(9, 3 + this.tier + this.wave - 1); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rand(.4); this.jets(1, () => [this.home.x + Math.cos(a) * 7500, this.home.z + Math.sin(a) * 7500, rand(1500, 3200)], { team: ++this.team, id: pick(['su57', 'f22', 'f35', 'f18', 'su57', ...(this.tier > 4 ? ['f15ex', 'j36', 'ngf'] : [])]), skill: clamp(this.skill + (this.wave - 1) * .07 + rand(-.12, .1), .15, 1), home: this.home, range: 4500, basic: this.tier < 3 && this.wave < 3 }); } say(`WAVE ${this.wave} OF ${this.goal}`, 'warn'); } }
+  think(dt) { if (this.bandits() === 0 && this.wave >= this.goal) return this.end(true); if (this.bandits() === 0 && (this.next -= dt) < 0) { this.wave++; this.next = 3; const n = Math.min(9, 3 + this.tier + this.wave - 1); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rand(.4); this.jets(1, () => [this.home.x + Math.cos(a) * 7500, this.home.z + Math.sin(a) * 7500, rand(1500, 3200)], { team: ++this.team, id: pick(['su57', 'f22', 'f35', 'f18', 'su57', ...(this.tier > 4 ? ['f15ex', 'j36', 'ngf'] : [])]), skill: clamp(this.skill + (this.wave - 1) * .07 + rand(-.12, .1), .15, 1), home: this.home, range: 4500, basic: this.tier < 3 && this.wave < 3 }); } say(`WAVE ${this.wave} OF ${this.goal}`, 'warn'); } }
   goals() { return [`FREE FOR ALL  WAVE ${this.wave}/${this.goal}`, `${this.bandits()} FIGHTERS LEFT`]; }
+}
+const US = ['VIPER', 'MAKO', 'DAGGER', 'NOMAD', 'COMET', 'RANGER'], THEM = ['RAVEN', 'JACKAL', 'ONYX', 'BASALT', 'COBALT', 'SABRE', 'TUNDRA'];
+class Battle extends Mission { // two sides, everybody comes back, every jet lost costs a ticket
+  begin() {
+    const X = MAP.x, Z = MAP.z, n = G.qName === 'low' ? 5 : 6; this.home = v3(X + 500, 0, Z + 3000); this.at = { pos: v3(X - 8500, 2700, Z + 3000), dir: v3(1, 0, 0), speed: 275 }; this.full = 16 + this.tier * 2; this.us = this.them = this.full; this.men = [{ who: 'YOU', you: true, team: 0, kills: 0, lost: 0 }];
+    for (let i = 0; i < n; i++) { if (i < n - 1) this.men.push({ who: US[i], team: 0, kills: 0, lost: 0, wait: i * .2 }); this.men.push({ who: THEM[i], team: 1, kills: 0, lost: 0, wait: i * .2 }); } this.first = true; say('TWO TEAMS, EVERY JET LOST COSTS A TICKET', 'warn');
+  }
+  enter(q, i) {
+    const s = q.team ? 1 : -1, x = this.home.x + s * (this.first ? 8200 : 9500) + rand(-400, 400), z = this.home.z + (i - this.men.length / 2) * 420 + rand(-300, 300), p = above(x, z, rand(1700, 3000)), t = this.tier, id = pick(q.team ? (t < 3 ? ['su35', 'su35', 'su57'] : ['su57', 'su35', 'j20', 'su57', ...(t > 4 ? ['j36'] : [])]) : ['f15ex', 'f18', 'f35', 'f22', 'typhoon']);
+    q.p = spawnJet(id, q.team, p, v3(-s, 0, 0), { skill: clamp(this.skill + (q.team ? 0 : -.02) + rand(-.1, .08), .15, 1), basic: t < 3, home: this.home, range: 5500 }); q.p.man = q; q.wait = 7;
+  }
+  think(dt) { this.men.forEach((q, i) => { if (q.you || (q.p && q.p.alive && !q.p.dying)) return; if ((q.wait -= dt) < 0 && (q.team ? this.them : this.us) > 0) this.enter(q, i); }); this.first = false; if (this.them <= 0) this.end(true); else if (this.us <= 0) this.end(false); }
+  lost(e, src) { if (e.kind !== 'air') return; if (e.team) this.them--; else if (e.man) this.us--; if (e.man) e.man.lost++; const q = src?.isPlayer ? this.men[0] : src?.man; if (q) q.kills++; if (!src?.isPlayer && (src?.man || src?.rival) && e.man) say(`${src.man?.who || src.label}  SHOT DOWN  ${e.man.who}`, e.team ? 'ally' : 'dim'); const l = Math.min(this.us, this.them); if (l === 5 && !this.warned) { this.warned = true; say(this.us <= this.them ? 'FIVE TICKETS LEFT FOR US' : 'FIVE TICKETS LEFT FOR THEM', this.us <= this.them ? 'bad' : 'good'); } }
+  lostYou(src) { this.us--; this.men[0].lost++; const q = src?.man; if (q) q.kills++; }
+  /** Everybody, best first. */
+  board() { return [...this.men].sort((a, b) => b.kills - a.kills || a.lost - b.lost || (b.you ? 1 : 0) - (a.you ? 1 : 0)); }
+  goals() { const k = this.board().findIndex(q => q.you) + 1; return [`TEAM BATTLE  YOU ARE ${['1ST', '2ND', '3RD'][k - 1] || k + 'TH'}`, '', { us: Math.max(this.us, 0), them: Math.max(this.them, 0), full: this.full }]; }
 }
 class Fleet extends Mission { // sink the carrier and everything that guards it
   begin() {
@@ -120,6 +141,7 @@ class Theater extends Mission { // sandbox only: the whole war at once, without 
   goals() { const s = this.ships.filter(q => q.alive).length; return ['OPEN THEATER', `${this.bandits()} BANDITS  ${s} SHIPS${MAP.sea ? '' : `  ${G.ground.filter(g => g.alive && !g.ship).length} GROUND TARGETS`}`]; }
 }
 export const MISSIONS = [
+  { id: 'battle', needs: 'air', name: 'TEAM BATTLE', short: 'BATTLE', cls: Battle, text: 'Two teams of fighters in one sky. Everybody who is shot down comes back, but every jet costs a ticket. The side that runs out first has lost.' },
   { id: 'intercept', needs: 'air', name: 'CRUISE MISSILE INTERCEPT', short: 'INTERCEPT', cls: Intercept, best: 'f15ex', text: 'Scramble. Low-flying cruise missiles are heading for the coast. Stop them before they reach the city and the air base.', sea: 'Scramble. Cruise missiles are skimming the waves towards your carrier. Stop them before they reach it.' },
   { id: 'strike', needs: 'ground', land: true, name: 'FACTORY STRIKE', short: 'STRIKE', cls: StrikeMission, text: 'Break into a defended weapons plant. Flatten the marked factories, depots and bunkers.' },
   { id: 'hunt', needs: 'ground', land: true, name: 'LAUNCHER HUNT', short: 'SEAD / TEL', cls: Hunt, text: 'Mobile launchers are counting down under a SAM umbrella. Kill the radars, find the launchers, do it before they fire.' },
@@ -129,4 +151,4 @@ export const MISSIONS = [
   { id: 'open', name: 'OPEN THEATER', short: 'OPEN', cls: Theater, sandbox: true, text: 'The whole war at once: raids, fighters, SAM sites, every plant and an enemy fleet. No end, no failure.', sea: 'The whole war at once: two carrier groups, raids on your own carrier and fighters everywhere. No end, no failure.' },
 ];
 /** alone: this jet cannot defend itself, so two fighters come along. */
-export function startMission(id, tier, onRunway = false, alone = false) { const d = MISSIONS.find(m => m.id === id && !(m.land && MAP.sea)) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.rwy = onRunway; m.escort = alone && id !== 'ffa'; m.start(); return m; }
+export function startMission(id, tier, onRunway = false, alone = false) { const d = MISSIONS.find(m => m.id === id && !(m.land && MAP.sea)) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.rwy = onRunway; m.escort = alone && id !== 'ffa'; Feats.start(m, G.menu?.id); m.start(); return m; }

@@ -24,6 +24,7 @@ export const GROUPS = [
     { id: 'dist', name: 'Camera distance', type: 'range', def: 100, min: 60, max: 180, step: 5, unit: '%' },
     { id: 'shake', name: 'Camera shake', type: 'range', def: 100, min: 0, max: 200, step: 10, unit: '%' },
     { id: 'slowmo', name: 'Slow motion on a stall dodge', type: 'toggle', def: true },
+    { id: 'killcam', name: 'Show the last kill in slow motion', type: 'toggle', def: true },
     { id: 'view', name: 'Starting view', type: 'choice', def: 0, opts: [[0, 'Far'], [1, 'Near'], [2, 'Nose']] } ] },
   { id: 'controls', name: 'Controls', items: [
     { id: 'sens', name: 'Steering sensitivity', type: 'range', def: 100, min: 30, max: 250, step: 5, unit: '%' },
@@ -41,7 +42,7 @@ export const GROUPS = [
     { id: 'veng', name: 'Engine and wind', type: 'range', def: 100, min: 0, max: 150, step: 5, unit: '%' },
     { id: 'vfx', name: 'Weapons and explosions', type: 'range', def: 100, min: 0, max: 150, step: 5, unit: '%' },
     { id: 'vwarn', name: 'Warning tones', type: 'range', def: 100, min: 0, max: 150, step: 5, unit: '%' },
-    { id: 'vui', name: 'Menu sounds', type: 'range', def: 100, min: 0, max: 150, step: 5, unit: '%' } ] },
+    { id: 'vui', name: 'Menu and reward sounds', type: 'range', def: 100, min: 0, max: 150, step: 5, unit: '%' } ] },
   { id: 'display', name: 'Flight display', items: [
     { id: 'hud', name: 'Colour', type: 'choice', def: 'mint', opts: [['mint', 'Mint'], ['ice', 'Ice'], ['white', 'White'], ['amber', 'Amber'], ['rose', 'Rose'], ['lilac', 'Lilac']] },
     { id: 'huda', name: 'Visibility', type: 'range', def: 100, min: 30, max: 100, step: 5, unit: '%' },
@@ -49,7 +50,8 @@ export const GROUPS = [
     { id: 'radar', name: 'Radar size', type: 'range', def: 100, min: 70, max: 160, step: 5, unit: '%' },
     { id: 'units', name: 'Units', type: 'choice', def: 'metric', opts: [['metric', 'km/h, metres'], ['aero', 'Knots, feet'], ['mph', 'mph, feet']] },
     { id: 'names', name: 'Names on targets', type: 'toggle', def: true },
-    { id: 'path', name: 'Flight path marker', type: 'toggle', def: true } ] },
+    { id: 'path', name: 'Flight path marker', type: 'toggle', def: true },
+    { id: 'pops', name: 'Medals and kills', type: 'toggle', def: true, note: 'The messages above the crosshair.' } ] },
   { id: 'game', name: 'Game', items: [
     { id: 'hurt', name: 'Missile hits you can take', type: 'choice', def: 1, opts: [[2, 'One'], [1, 'One or two'], [.4, 'Up to four']] },
     { id: 'edge', name: 'Edge light', type: 'range', def: 100, min: 0, max: 160, step: 10, unit: '%', note: 'The glow on the edges of the menus.' },

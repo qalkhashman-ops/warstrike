@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { G, UP, clamp, damp, lerp } from '../core/state.js';
 import { WEAPONS, capOf } from '../config.js';
 import { AIRCRAFT, STARTER } from '../aircraft/index.js';
-import { aircraftModel, loadHero } from '../entities/aircraftModels.js';
+import { aircraftModel, loadHero, repaint } from '../entities/aircraftModels.js';
 import { surfaceAt } from '../world/terrain.js';
 import { MISSIONS, runway } from '../game/missions.js';
 import { WEATHER_IDS, TIME_IDS, SKY, setWeather, rollWeather, rollTime } from '../world/weather.js';
 import { Career, RANKS } from '../game/career.js';
 import { MAPS, MAP, setMap } from '../world/maps.js';
 import { S } from '../core/settings.js';
+import { Orders } from '../game/orders.js';
+import { fit, ready } from '../game/upgrades.js';
+import { wear, wearing } from '../game/paints.js';
+import { career, upgrades } from './pages.js';
 import { tint, beam, pill, flash, replay, sent, title, num } from './light.js';
 const $ = id => document.getElementById(id), V = new THREE.Vector3(), F = new THREE.Vector3(), R = new THREE.Vector3(), CL = { ir: 'Heat seeker', radar: 'Radar missile', ground: 'Air to ground' };
 const keep = (k, v) => { try { localStorage[k] = v; } catch { /* storage blocked */ } }, read = k => { try { return localStorage[k]; } catch { return undefined; } };
@@ -16,7 +20,7 @@ const needs = s => /^NEEDS /.test(s) ? `Needs the rank of ${title(s.slice(6))}` 
 const WX = { random: ['Surprise me', 'linear-gradient(120deg,#8fd3ff,#c4b5ff 45%,#ffb9c9 75%,#ffd9a6)'], clear: ['Clear', 'linear-gradient(170deg,#3d8fe0,#a9dcff)'], cloudy: ['Overcast', 'linear-gradient(170deg,#8795ad,#d3dbe8)'], fog: ['Fog', 'linear-gradient(170deg,#b9c3cf,#e9edf1)'], haze: ['Haze', 'linear-gradient(170deg,#c9b48c,#f3dfb6)'], rain: ['Rain', 'linear-gradient(170deg,#43566f,#8ba4bd)'], storm: ['Storm', 'linear-gradient(170deg,#262b52,#6d6aa6 70%,#cfc4ff)'] };
 const TM = { random: ['Surprise me', WX.random[1]], day: ['Day', 'linear-gradient(170deg,#2f86de,#bfe7ff)'], gold: ['Sunset', 'linear-gradient(170deg,#6b6fc0,#f3a7a0 55%,#ffd08a)'], night: ['Night', 'linear-gradient(170deg,#0b1230,#2d3f86 75%,#ffcf8a 130%)'] };
 /** Where the camera stands for each page: angle from the nose, height, distance, slow drift. */
-const SHOT = { mission: [.72, .13, 1.42, .10], aircraft: [1.0, .17, 1.30, .22], weapons: [1.25, .03, 1.34, .05], sky: [.55, .03, 2.0, .06] };
+const SHOT = { upgrades: [2.35, .24, 1.16, .14], career: [2.75, .07, 1.7, .05], mission: [.72, .13, 1.42, .10], aircraft: [1.0, .17, 1.30, .22], weapons: [1.25, .03, 1.34, .05], sky: [.55, .03, 2.0, .06] };
 /** The hangar. The jet stands on the runway or hangs in the sky behind the menu, depending on where you want to start. */
 /** A bomber cannot stop cruise missiles, and an interceptor without bombs cannot flatten a factory, so they stay on the ground in those missions. Open theater has work for every jet. */
 const fixed = (a, b) => `<div class="row"><div class="hit"><strong>${a}</strong><small>${b}</small></div></div>`;
@@ -42,6 +46,7 @@ export class Menu {
     const m = MISSIONS.find(q => q.id === this.mission), low = this.low; if (this.busy) return; if (!Career.hasJet(this.id) || unfit(AIRCRAFT[this.id], m)) { G.audio?.no(); this.page('aircraft'); return; } this.busy = true; G.audio?.start(); G.audio?.swish(.9, .5); document.body.classList.add('leave');
     $('card').innerHTML = `<h2>${sent(m.name)}</h2><p>${title(AIRCRAFT[this.id].name)}, ${low ? MAP.home : MAP.sea ? 'over the sea' : 'in the air'}. ${sent(SKY.w.name)}, ${sent(SKY.t.name).toLowerCase()}.</p>`; replay($('card'), 'go', 3500); if (!low) setTimeout(flash, 170); setTimeout(() => { this.busy = false; document.body.classList.remove('leave'); this.go_(); }, 400);
   }
+  level(n) { this.tier = Math.min(n, Career.maxTier); keep('wsTier', this.tier); }
   page(tab) { if (this.tab === tab) return; G.audio?.click(); G.audio?.swish(); this.tab = tab; this.build(); }
   /** Runway or sky: a flash of light, and the jet is there. */
   place(where) { if (this.start === where) return; G.audio?.click(); G.audio?.swish(.8, .4); this.start = where; keep('wsStart', where); if (G.debug) console.info('START', where); this.sync(); flash(); setTimeout(() => { this.stand(); if (this.old) { G.scene.remove(this.old.m.root); this.old = null; } this.in = 9; this.cam.az = -.6; G.post?.cut(); }, 230); }
@@ -51,22 +56,27 @@ export class Menu {
   click(b) {
     if (!b || b.disabled) return; const { act, id, n } = b.dataset; G.audio?.click(); let again = false;
     if (act === 'map') { if (id === MAP.id) return; setMap(id); keep('wsMap', id); G.audio?.swish(.8, .4); this.fix(); flash(); setTimeout(() => { this.stand(); if (this.old) { G.scene.remove(this.old.m.root); this.old = null; } this.in = 9; this.cam.az = -.6; G.post?.cut(); }, 230); this.build(true); return; }
+    if (act === 'fit') { if (!fit(this.id, id)) return; G.audio?.fitted(); this.redraw(); return; } if (act === 'paint') { wear(this.id, id); flash(); setTimeout(() => this.redraw(), 200); return; } if (act === 'swap') { if (Orders.swap(+n)) this.redraw(); return; }
     if (act === 'mission') { this.mission = id; keep('wsMission', id); } else if (act === 'tier') { if (+n > Career.maxTier) return; this.mission = id; this.tier = +n; keep('wsMission', id); keep('wsTier', n); }
     else if (act === 'jet') { if (id !== this.id) { const was = this.low; this.id = id; this.hero(); if (was !== this.low) { this.stand(); this.in = 9; G.post?.cut(); } if (Career.hasJet(id)) keep('wsJet', id); } } else if (act === 'buyjet') { if (Career.buyJet(id)) { this.id = id; keep('wsJet', id); again = true; flash(); } } else if (act === 'arm') { const l = [...this.loadout]; l[+n] = id; this.lo[this.id + Career.mode] = l; } else if (act === 'buyarm') { if (Career.buyWeapon(id)) { const l = [...this.loadout]; l[+n] = id; this.lo[this.id + Career.mode] = l; again = true; } }
     else if (act === 'wx' || act === 'tod') { this[act] = id; keep(act === 'wx' ? 'wsWeather' : 'wsTime', id); flash(); this.sync(); setTimeout(() => { this.forecast(true); this.sync(); }, 200); return; }
     if (again) this.build(true); else this.sync(); if (act === 'mission' || act === 'jet') setTimeout(() => $('panel').querySelector('.on')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 470);
   }
+  /** The same page again, without moving it. */
+  redraw() { const p = $('panel'), y = p.scrollTop; this.build(true); p.scrollTop = y; }
   /** Writes the page once. From then on only classes change, so everything can move smoothly. */
   build(quiet) {
     const p = $('panel'), duty = Career.duty; let h = '';
     if (this.tab === 'mission') h = `<div class="seg maps" role="group" aria-label="Map"><i></i>${MAPS.map(q => `<button data-act="map" data-id="${q.id}">${q.name}</button>`).join('')}</div>` + MISSIONS.filter(m => (!m.sandbox || !duty) && !(m.land && MAP.sea)).map(m => `<div class="row" data-id="${m.id}"><button class="hit" data-act="mission" data-id="${m.id}"><strong>${sent(m.name)}</strong><small class="why"></small></button><div class="more"><div><p>${MAP.sea && m.sea || m.text}</p><div class="steps"><span>Level</span>${[1, 2, 3, 4, 5, 6].map(n => `<button data-act="tier" data-id="${m.id}" data-n="${n}" class="${n > Career.maxTier ? 'no' : ''}${duty && (Career.d.best[m.id] || 0) >= n ? ' won' : ''}" aria-label="Level ${n}">${n}</button>`).join('')}</div></div></div></div>`).join('');
     else if (this.tab === 'aircraft') h = Object.values(AIRCRAFT).filter(a => !a.hidden).map(a => { const own = Career.hasJet(a.id), why = Career.blocked(a.price, a.rank); return `<div class="row" data-id="${a.id}"><button class="hit" data-act="jet" data-id="${a.id}"><strong>${title(a.name)}${own ? '' : `<small>${num(a.price)} cr</small>`}</strong><small class="why">${sent(a.role)}</small></button><div class="more"><div><p>${a.blurb.replace('SPEC swings', 'The SPEC button swings')}</p><div class="bars">${Object.entries(a.bars).map(([n, v]) => `<span>${sent(n)}</span><em><u style="--v:${v}"></u></em>`).join('')}</div>${own ? '' : `<button class="buy" data-act="buyjet" data-id="${a.id}" ${why ? 'disabled' : ''}>${why ? needs(why) : `Unlock for ${num(a.price)} credits`}</button>`}</div></div></div>`; }).join('');
+    else if (this.tab === 'upgrades') h = upgrades(this.id); else if (this.tab === 'career') { if (duty && Career.d.orders.length < 3) Orders.refill(); h = career(); }
     else if (this.tab === 'weapons') { const a = AIRCRAFT[this.id]; h = a.slots.map((s, i) => `<h3>${CL[s.cls]}</h3>${s.opts.map(o => { const w = WEAPONS[o], own = Career.hasWeapon(o), why = Career.blocked(w.price); return `<div class="row" data-id="${o}" data-n="${i}"><button class="hit" data-act="${own ? 'arm' : 'buyarm'}" data-id="${o}" data-n="${i}" ${!own && why ? 'disabled' : ''}><strong>${title(w.name)}<small>${own ? `${capOf(a, o)} on board` : `${num(w.price)} cr`}</small></strong><small>${sent(w.tag)}, ${(w.range / 1000).toFixed(w.range < 1e4 ? 1 : 0)} km${own ? '' : why ? `. ${needs(why)}.` : '. Tap to unlock.'}</small></button></div>`; }).join('')}`).join('') + `<h3>Built in</h3>${a.gun ? `<div class="row"><div class="hit"><strong>${title(a.gun.name)}<small>${a.gun.laser ? 'no ammunition' : `${a.gun.cap} rounds`}</small></strong><small>${a.gun.laser ? `Beam. Too hot after ${a.gun.run} seconds` : `Cannon, ${a.gun.rpm} shots a minute`}</small></div></div>` : ''}${a.ability.id === 'none' ? '' : fixed(sent(a.ability.name), `SPEC button, every ${a.ability.cd} seconds`)}${a.swat ? fixed('Point defence laser', `Burns down one close missile every ${a.swat.cd} seconds, by itself`) : ''}${a.jam ? fixed('Radar jammer', a.jam.cone < 0 ? 'Blinds some radar missiles from every side, by itself' : 'Blinds radar missiles that come from ahead, by itself') : ''}${a.hyper ? fixed('Scramjet', 'Push the throttle past full. Mach 10 after ten seconds') : ''}`; }
     else h = duty ? `<div class="row on"><div class="hit"><strong>${sent(SKY.w.name)}, ${sent(SKY.t.name).toLowerCase()}</strong><small>Today's forecast</small></div></div><div class="set"><p class="note">On active duty you fly in whatever comes, and it changes after every flight. Switch to sandbox to choose the weather and the time of day.</p></div>` : `<h3>Time of day</h3><div class="sky">${['random', ...TIME_IDS].map(k => `<button data-act="tod" data-id="${k}" style="--sky:${TM[k][1]}"><span>${TM[k][0]}</span></button>`).join('')}</div><h3>Weather</h3><div class="sky">${['random', ...WEATHER_IDS].map(k => `<button data-act="wx" data-id="${k}" style="--sky:${WX[k][1]}"><span>${WX[k][0]}</span></button>`).join('')}</div>`;
     p.innerHTML = h; p.scrollTop = 0; [...p.children].forEach((e, i) => e.style.setProperty('--i', i)); if (!quiet) replay(p, 'enter', 1100); this.sync(); const on = p.querySelector('.row.on'); if (on && on.offsetTop + on.offsetHeight > p.clientHeight) p.scrollTop = on.offsetTop - 60;
   }
   /** Brings every highlight, label and light in line with the current choices. */
   sync() {
+    repaint(this.id, wearing(this.id)); { const n = Career.duty ? ready(this.id) : 0, e = document.querySelector('#tabs .badge'), s = n ? String(n) : ''; if (e.textContent !== s) e.textContent = s; }
     const p = $('panel'), l = this.loadout, a = AIRCRAFT[this.id], m = MISSIONS.find(q => q.id === this.mission), d = Career.d, n = RANKS[Career.rank + 1], own = Career.hasJet(this.id);
     for (const r of p.querySelectorAll('.row[data-id]')) { const on = this.tab === 'mission' ? r.dataset.id === this.mission : this.tab === 'aircraft' ? r.dataset.id === this.id : l[+r.dataset.n] === r.dataset.id; r.classList.toggle('on', on); r.querySelector('.hit').setAttribute('aria-pressed', on); if (this.tab === 'mission' || this.tab === 'aircraft') { const j = this.tab === 'aircraft' ? AIRCRAFT[r.dataset.id] : a, no = unfit(j, this.tab === 'mission' ? MISSIONS.find(q => q.id === r.dataset.id) : m); r.classList.toggle('off', !!no); r.querySelector('.why').textContent = this.tab === 'mission' ? (no ? `${no} on the ${title(a.short)}` : '') : no ? `${no}, not for this mission` : `${sent(j.role).replace('stovl', 'STOVL')}, ${j.mass} tonnes`; } }
     for (const b of p.querySelectorAll('.steps button')) b.classList.toggle('on', b.dataset.id === this.mission && +b.dataset.n === this.tier); for (const b of p.querySelectorAll('.sky button')) { const on = b.dataset.id === this[b.dataset.act]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }

@@ -4,7 +4,7 @@ import { S, on } from './settings.js';
 /* All sounds are made offline by tools/sfx.py and mixed here. There are no voices: warnings are F/A-18 style tones, with a line of small text at the bottom of the screen.
  * new: a radar has found you.  locked: slow two-tone, a radar is locked on you.  launch: fast two-tone, a missile is on its way, faster as it gets close. */
 const LOOPS = ['engine', 'burner', 'turbine', 'wind', 'buffet', 'rain', 'locked', 'launch', 'growl', 'growl2', 'm61', 'm61b', 'gau22', 'gau8', 'gsh', 'bk27', 'etc30', 'laser', 'mroar'], PAD = .12, V = new THREE.Vector3();
-const ONES = ['new', 'caution', 'pull', 'stall', 'lock', 'no', 'click', 'whoosh', 'fox2', 'fox3', 'fox4', 'jet1', 'jet2', 'jet3', 'm61t', 'm61bt', 'gau22t', 'gau8t', 'gsht', 'bk27t', 'etc30t', 'lasert', 'struck1', 'struck2', 'blast1', 'blast2', 'blast3', 'big1', 'big2', 'big3', 'far1', 'far2', 'cruise', 'catapult', 'rocket1', 'rocket2', 'sam', 'release', 'flares', 'flyby', 'sonic', 'hit1', 'hit2', 'pang1', 'pang2', 'pang3', 'snap1', 'snap2', 'snap3', 'tear', 'thunder1', 'thunder2', 'thunder3', 'thunder4'];
+const ONES = ['kill', 'medal', 'order', 'rank', 'fit', 'rival', 'tick', 'slow', 'new', 'caution', 'pull', 'stall', 'lock', 'no', 'click', 'whoosh', 'fox2', 'fox3', 'fox4', 'jet1', 'jet2', 'jet3', 'm61t', 'm61bt', 'gau22t', 'gau8t', 'gsht', 'bk27t', 'etc30t', 'lasert', 'struck1', 'struck2', 'blast1', 'blast2', 'blast3', 'big1', 'big2', 'big3', 'far1', 'far2', 'cruise', 'catapult', 'rocket1', 'rocket2', 'sam', 'release', 'flares', 'flyby', 'sonic', 'hit1', 'hit2', 'pang1', 'pang2', 'pang3', 'snap1', 'snap2', 'snap3', 'tear', 'thunder1', 'thunder2', 'thunder3', 'thunder4'];
 /** Every jet's own cannon: sound, loudness, how far the engine steps back while it fires, rounds a second in the recording. The A-10 is meant to be too loud. */
 const GUN = { f15ex: ['m61', 1.0, .38, 100], f18: ['m61b', .96, .36, 104], ngf: ['laser', .95, .34, 1], sr72: ['etc30', 1.9, .62, 40], f22: ['m61b', .92, .34, 110], f35: ['gau22', 1.25, .46, 55], su35: ['gsh', 1.75, .58, 27.5], su57: ['gsh', 1.75, .58, 27.5], typhoon: ['bk27', 1.5, .52, 28.333], a10: ['gau8', 2.6, .8, 65] };
 const ENG = new Set(['engine', 'burner', 'turbine', 'wind', 'buffet', 'rain']), HOT = new Set([...Object.values(GUN).map(g => g[0]), 'mroar']);
@@ -62,6 +62,11 @@ export class Audio {
   lockTone(k, seeker) { const ir = seeker === 'ir' && k > 0; this.loop('growl', ir && k < 1 ? .16 + k * .10 : 0, .9 + k * .25, .04, true); this.loop('growl2', ir && k >= 1 ? .24 : 0, 1, .03, true); if (seeker !== 'ir' && k >= 1 && !this.was) this.play('lock', .6, { dry: true }); this.was = k >= 1; }
   lockOn() { this.play('lock', .6, { dry: true }); }
   no() { this.play('no', .6, { dry: true }); }
+  /** A kill. Every link of a chain sounds a step higher. extra: medals that come with it, heard right after. */
+  kill(n = 1, extra = 0) { this.play('kill', .95, { ui: true, rate: 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][Math.min(n, 8) - 1] / 12) }); this.duck(.3, .25); if (extra) this.medal(.20, n); }
+  medal(late = 0, n = 1) { this.play('medal', .62, { ui: true, late, rate: 2 ** ([0, 0, 2, 4, 5, 7][Math.min(n, 5)] / 12) }); }
+  orderDone() { this.play('order', .85, { ui: true, late: .30 }); } promoted() { this.play('rank', .95, { ui: true }); } fitted() { this.play('fit', .85, { ui: true }); } rivalIn() { this.play('rival', .85, { ui: true }); this.duck(.45, 1.2); } slowmo() { this.play('slow', .9, { ui: true }); this.duck(.7, 1.6); }
+  tick(k = 0) { this.play('tick', .5, { ui: true, rate: 1 + k * .6 }); }
   click(rate = 1) { this.play('click', .5, { ui: true, rate }); }
   /** Menu sounds: a soft breath of air for something that slides in, deeper for bigger moves. */
   swish(rate = 1.6, vol = .25) { this.play('whoosh', vol, { ui: true, rate }); }

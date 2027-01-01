@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G, clamp, damp, lerp, rand, say, smooth, enemiesOf, FWD, UP, RIGHT } from '../core/state.js';
 import { WORLD, MACH, PACE, capOf } from '../config.js';
 import { AIRCRAFT } from '../aircraft/index.js';
+import { tuned } from '../game/upgrades.js';
 import { aircraftModel } from './aircraftModels.js';
 import { Vapor } from './vapor.js';
 import { Plasma } from './plasma.js';
@@ -18,14 +19,14 @@ const GRAV = 9.81;
 /** Six-degree-of-freedom rigid body behind a fly-by-wire system. Lift, drag, thrust and gravity are real forces, so speed and height trade like they should. */
 const STILL = [0, 0]; // on the runway the nozzles stay straight, so the flames do not burn into the tarmac
 export class Aircraft {
-  constructor(id, team, isPlayer = false, loadout = null) {
-    this.kind = 'air'; this.id = id; const s = this.spec = AIRCRAFT[id]; this.team = team; this.isPlayer = isPlayer; this.label = s.short; this.radius = s.size || 12;
+  constructor(id, team, isPlayer = false, loadout = null, paint = null) {
+    this.kind = 'air'; this.id = id; const s = this.spec = isPlayer ? tuned(id) : AIRCRAFT[id]; this.team = team; this.isPlayer = isPlayer; this.label = s.short; this.radius = s.size || 12;
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.omega = new THREE.Vector3(); this.sag = new THREE.Vector3(); this.turnA = 99;
     this.fwd = new THREE.Vector3(0, 0, -1); this.up = new THREE.Vector3(0, 1, 0); this.right = new THREE.Vector3(1, 0, 0);
     this.ctl = { pitch: 0, roll: 0, yaw: 0, boost: false, brake: false, speed: s.cruise, thr: null };
     // drag is set so full burner balances it at vmax, and dry thrust balances the transonic peak at vmil
     this.cd0 = s.ab / (s.vmax / 250) ** 2; this.mil = s.ab * (s.dry ?? (s.noAB ? .92 : .6)); this.peak = clamp(this.mil / (this.cd0 * (s.vmil / 250) ** 2), 1, 1.95);
-    this.model = aircraftModel(id, team, isPlayer); this.root = this.model.root; G.scene.add(this.root); this.vapor = new Vapor(this); this.plasma = s.hyper && isPlayer ? new Plasma(this) : null;
+    this.model = aircraftModel(id, team, isPlayer, paint); this.root = this.model.root; G.scene.add(this.root); this.vapor = new Vapor(this); this.plasma = s.hyper && isPlayer ? new Plasma(this) : null;
     this.weapons = (loadout || s.slots.map(q => q.opts[q.opts.length - 1])).map(w => ({ id: w, n: 0, t: 0, gap: 0, idle: 0, side: 0 })); this.rcs = s.rcs;
     this.gun = { ammo: 0, jam: false, acc: 0, idle: 0 }; this.alive = false; this.abilityCd = 0; this.special = null; this.maxHp = s.hp; this.sat = 0;
   }
@@ -95,7 +96,7 @@ export class Aircraft {
    *  Whatever was about to hit it flies past. Returns a reason string if it cannot run now, or null on success. */
   dodge() {
     const s = this.spec; if (!this.alive || this.dying || !s.tvc) return ''; if (this.dodgeCd > 0) return 'NOZZLES RESETTING'; if (this.special?.id === 'dodge') return ''; if (this.ias < 78) return 'TOO SLOW TO DODGE';
-    this.special = { id: 'dodge', t: 4, phase: 0, pt: 0, w: 0, top: 1.9, rate: 3.5, dir: this.vel.clone().normalize() }; this.dodgeCd = 7; let saved = 0;
+    this.special = { id: 'dodge', t: 4, phase: 0, pt: 0, w: 0, top: 1.9, rate: 3.5, dir: this.vel.clone().normalize() }; this.dodgeCd = 7; this.dodgeAt = G.time; let saved = 0;
     for (const m of G.missiles) if (m.alive && m.target === this && !m.strategic) { const d = m.pos.distanceTo(this.pos), tti = d / Math.max(80, V.copy(m.vel).sub(this.vel).dot(X.copy(this.pos).sub(m.pos).divideScalar(Math.max(d, 1)))); if (tti < 3.4) { m.slip = Math.max(.12, tti - .5); m.past = this; saved++; } } // it cannot follow: it lets go just before it arrives
     this.slip = 1.5; // no fuse can judge a target that stops like this
     for (const a of G.aircraft) if (a !== this && a.alive && a.team !== this.team && a.pilot?.tgt === this) { V.copy(this.pos).sub(a.pos); const d = V.length(); if (d < 2200 && V.dot(a.fwd) > d * .7) { a.pilot.over = 2.6; a.pilot.lock = 0; a.pilot.fireT = Math.max(a.pilot.fireT, 3.5); saved++; } }

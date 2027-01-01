@@ -10,6 +10,7 @@
 <link rel="preload" href="fonts/fira-200.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/menu.css">
+<link rel="stylesheet" href="css/play.css">
 <script type="importmap">
 { "imports": {
   "three": "./lib/three/three.module.min.js",
@@ -32,7 +33,7 @@
     <div id="career"></div>
     <button id="open" class="quiet"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h7M13 6h5M2 14h3M9 14h9"/><circle cx="11" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>Settings</button>
   </header>
-  <nav id="tabs" class="rail" aria-label="Hangar"><button data-tab="mission">Mission</button><button data-tab="aircraft">Jet</button><button data-tab="weapons">Weapons</button><button data-tab="sky">Sky</button></nav>
+  <nav id="tabs" class="rail" aria-label="Hangar"><button data-tab="mission">Mission</button><button data-tab="aircraft">Jet</button><button data-tab="upgrades">Upgrades<b class="badge"></b></button><button data-tab="weapons">Weapons</button><button data-tab="sky">Sky</button><button data-tab="career">Career</button></nav>
   <section id="panel" class="list" aria-live="off"></section>
   <section id="ready">
     <div id="name"><h2></h2><p></p></div>
@@ -63,7 +64,10 @@
 </div>
 
 <div id="pause" class="modal" hidden><div class="box"><h2>Paused</h2><button id="resume" class="main">Resume</button><button id="pset">Settings</button><button id="restart">Restart mission</button><button id="quit">Back to the hangar</button><small id="pinfo"></small></div></div>
-<div id="down" class="modal" hidden><div class="box"><h2 id="downt">Aircraft lost</h2><div id="downs"></div><button id="respawn" class="main">Respawn</button><button id="again" class="main">Fly again</button><button id="change">Back to the hangar</button></div></div>
+<div id="pop" aria-live="off"><b class="sum"></b><p class="what"></p><div class="rows"></div><div class="chain" hidden><span></span><i><u></u></i></div></div>
+<div id="foe" aria-live="off" hidden></div>
+<div id="end" class="modal" hidden><div class="box"></div></div>
+<div id="down" class="modal" hidden><div class="box"><h2 id="downt">Aircraft lost</h2><div id="downs"></div><button id="respawn" class="main">Respawn</button><button id="again">Restart mission</button><button id="change">Back to the hangar</button></div></div>
 
 <div id="settings" hidden>
   <header><h2>Settings</h2><button id="close" class="quiet">Done</button></header>

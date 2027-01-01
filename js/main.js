@@ -29,18 +29,23 @@ import { updateAI, clearJets } from './entities/ai.js';
 import { clearGround } from './entities/launchers.js';
 import { Player } from './entities/player.js';
 import { startMission } from './game/missions.js';
-import { Career, RANKS } from './game/career.js';
+import { Career } from './game/career.js';
+import { Feats } from './game/feats.js';
+import { Orders } from './game/orders.js';
+import { Rivals } from './game/rivals.js';
+import { Pop } from './ui/pop.js';
+import { Debrief, before } from './ui/debrief.js';
 import { Hud } from './ui/hud.js';
 import { Radar } from './ui/radar.js';
 import { Menu } from './ui/menu.js';
 import { Settings } from './ui/settings.js';
-import { tint, sent, title, flash, beam } from './ui/light.js';
+import { tint, sent, flash, beam } from './ui/light.js';
 import { S, on, dueFrame, pace, screenRate, buzz } from './core/settings.js';
 import { AIRCRAFT } from './aircraft/index.js';
 
 const $ = id => document.getElementById(id), tick = () => new Promise(r => setTimeout(r, 16));
 const store = { get(k) { try { return localStorage[k]; } catch { return undefined; } }, set(k, v) { try { localStorage[k] = v; } catch { /* private mode */ } } };
-let post, player, hud, radar, menu, sheet, last = 0, downT = 0, hadLock = false, near = 6;
+let post, player, hud, radar, menu, sheet, end, was, last = 0, downT = 0, hadLock = false, near = 6;
 
 async function boot() {
   setMap(store.get('wsMap'));
@@ -57,7 +62,7 @@ async function boot() {
   await step('SCATTERING SUNLIGHT', .72, buildSky); await step('RAISING MOUNTAINS', .78, () => { buildTerrain(q); setWeather('clear', 4); }); await step('PLANTING FORESTS', .80, () => buildTrees(q)); await step('BUILDING CITIES', .82, () => buildCities(q)); await step('STARTING TRAFFIC', .84, () => buildTraffic(q)); await step('GATHERING CLOUDS', .85, () => buildClouds(q));
   await step('ARMING', .88, () => { buildBases(); buildRamp(); buildShips(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); buildStorm(q); });
   await step('CHECKING SYSTEMS', .92, () => {
-    G.input = new Input(); G.audio = new Audio(); post = new Post(q); player = new Player(); radar = new Radar(); hud = new Hud(); menu = new Menu(deploy); toMenu(); G.radar = radar;
+    G.input = new Input(); G.audio = new Audio(); post = new Post(q); player = new Player(); radar = new Radar(); hud = new Hud(); G.pop = new Pop(); end = new Debrief(ending); menu = new Menu(deploy); toMenu(); G.radar = radar;
     sheet = new Settings({ quality: n => { store.set('wsQuality', n); const u = new URL(location.href); u.searchParams.delete('q'); u.hash = ''; location.replace(u); }, resized: resize, closed: () => menu.glow(), test: tell => speedTest({ frame, post, hud, player }, tell) });
     on('cap', () => { G.hz = pace.hz = screenRate(G.hzMax); post.pace(G.hz); }); on(['btn', 'btna', 'lefty'], () => { const r = document.documentElement.style, t = $('touch'); r.setProperty('--btn', S.btn / 100); r.setProperty('--btna', S.btna / 100); t.classList.toggle('lefty', S.lefty); t.dir = S.lefty ? 'rtl' : 'ltr'; }); on(['fov', 'dist'], () => { if (G.mode === 'pause' && player.p?.alive) { player.dist2 = undefined; player.cam(1); } }); on(['autores', 'keep'], () => post.gov.forget());
     addEventListener('pointerdown', () => G.audio.start(), { once: true }); addEventListener('keydown', e => { if (e.code === 'Escape' && sheet.open) sheet.show(false); });
@@ -71,13 +76,13 @@ function resize() { if (document.activeElement?.id === 'cap') return; /* the key
 /** Respawns in one game, the same in every mode. */
 const LIVES = 3; let lives = LIVES, offered = false;
 let drawn = 0, odd = false, intro = null; const Q = new THREE.Quaternion();
-const TIPS = ['Tap a weapon twice to lock the nearest target.', 'Turning hard costs speed. Level out or dive to get it back.', 'Every jet has a best turning speed. Too fast and it swings wide, too slow and it stalls.', 'Against heat seekers, cut the throttle before you drop flares.', 'Fly across a radar missile, not towards it, and it loses you.', 'Clouds and fog hide you from heat seekers.', 'The F-22 and Su-57 can stop in mid-air: press Dodge just before a missile hits.', 'Press Spec in the F-35B below 800 km/h to hover.', 'On the runway: throttle up, then swipe up when the bar is full.', 'You can type your own frame rate limit in Settings.', 'The B-1B and the F-117 cannot shoot back, so two fighters fly with them.', 'Laser-guided bombs need clear air. Satellite-guided ones do not.', 'In the B-1B, hold Fire and the bombs move from target to target.', 'The F-117 is hardest to find at night.', 'Ships see you late if you stay below 60 metres.', 'Sea-skimming cruise missiles are the best way to sink a carrier. Bombs need several runs.', 'On the carrier, push the throttle all the way up and hold on.'];
+const TIPS = ['Tap a weapon twice to lock the nearest target.', 'Turning hard costs speed. Level out or dive to get it back.', 'Every jet has a best turning speed. Too fast and it swings wide, too slow and it stalls.', 'Against heat seekers, cut the throttle before you drop flares.', 'Fly across a radar missile, not towards it, and it loses you.', 'Clouds and fog hide you from heat seekers.', 'The F-22 and Su-57 can stop in mid-air: press Dodge just before a missile hits.', 'Press Spec in the F-35B below 800 km/h to hover.', 'On the runway: throttle up, then swipe up when the bar is full.', 'You can type your own frame rate limit in Settings.', 'The B-1B and the F-117 cannot shoot back, so two fighters fly with them.', 'Laser-guided bombs need clear air. Satellite-guided ones do not.', 'In the B-1B, hold Fire and the bombs move from target to target.', 'The F-117 is hardest to find at night.', 'Ships see you late if you stay below 60 metres.', 'Sea-skimming cruise missiles are the best way to sink a carrier. Bombs need several runs.', 'On the carrier, push the throttle all the way up and hold on.', 'Two kills within 15 seconds start a chain. Every kill in it pays 10% more.', 'Every jet earns its own experience. Spend it on the Upgrades page.', 'Shoot a rival down three times and you get his paint.', 'Ten kills in a jet open its first camouflage.', 'Orders have no time limit. Fly what you like and they fill up on the way.'];
 function setMode(m) { G.mode = m; G.input?.release(); if (G.debug) console.info('MODE', m); document.body.dataset.mode = m; }
 function clearField() { G.mission = null; player.remove(); clearJets(); clearGround(); G.weapons.clear(); G.fx.clear(); }
-function toMenu() { setMode('menu'); hadLock = offered = false; downT = 0; clearField(); $('pause').hidden = $('down').hidden = true; menu.show(true); G.audio?.quiet(); if (document.pointerLockElement) document.exitPointerLock(); hud.clear(); post.cut(); }
+function toMenu() { setMode('menu'); hadLock = offered = false; downT = 0; fin = null; document.body.classList.remove('finale'); G.pop.clear(); end.hide(); Orders.refill(); clearField(); $('pause').hidden = $('down').hidden = true; menu.show(true); G.audio?.quiet(); if (document.pointerLockElement) document.exitPointerLock(); hud.clear(); post.cut(); }
 async function deploy() {
   const c = G.camera, from = { p: c.position.clone(), q: c.quaternion.clone(), fov: c.fov }, near_ = G.mode === 'menu' && menu.low;
-  G.audio.start(); menu.show(false); $('down').hidden = $('pause').hidden = true; await menu.loading?.catch(() => {}); clearField(); G.score = G.kills = 0; G.feed.length = 0; G.feedDirty = true; G.hurt = G.shake = 0; downT = 0; settled = false; offered = false; lives = LIVES; $('lives').textContent = lives; $('now').hidden = true;
+  G.audio.start(); menu.show(false); $('down').hidden = $('pause').hidden = true; end.hide(); fin = null; document.body.classList.remove('finale'); G.pop.clear(); Orders.refill(); await menu.loading?.catch(() => {}); clearField(); was = before(menu.id); G.score = G.kills = 0; G.feed.length = 0; G.feedDirty = true; G.hurt = G.shake = 0; downT = 0; settled = false; offered = false; lives = LIVES; $('lives').textContent = lives; $('now').hidden = true;
   const m = startMission(menu.mission, menu.tier, menu.low, !AIRCRAFT[menu.id].air), at = m.entry(); setMode('play'); player.deploy(menu.id, menu.loadout, at); post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined }); if (menu.mission === 'intercept' && !at.rwy) { player.thr = 1; G.input.burner = true; } G.input.lock(); radar.resize(); tint(menu.id); swoop(from, near_);
   if (G.input.touch) { try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* iPhone Safari has neither */ } }
 }
@@ -87,8 +92,7 @@ function swoop(from, near_) {
   if (!S.calm) { const p = player.p; if (!near_) { from.p.copy(p.pos).addScaledVector(p.fwd, -150).addScaledVector(p.right, 70); from.p.y = Math.max(from.p.y + 38, surfaceAt(from.p.x, from.p.z) + 12); from.q.copy(c.quaternion); from.fov = 40; } intro = { ...from, t: 0, dur: near_ ? 2.1 : 1.7 }; document.body.classList.add('intro'); setTimeout(() => document.body.classList.remove('intro'), 2300); }
 }
 /** The jet is gone but the mission is not: everything waits while you decide. */
-function offer() { offered = true; setMode('down'); $('now').hidden = true; tint(menu.id); $('down').classList.add('lost'); $('downt').textContent = 'Aircraft lost'; const m = G.mission; $('downs').innerHTML = `<span>${sent(m.def.name)}</span><b>Level ${m.tier}</b><span>Kills</span><b>${G.kills}</b><span>Respawns left</span><b>${lives} of ${LIVES}</b>`; choices(true); $('down').hidden = false; if (document.pointerLockElement) document.exitPointerLock(); }
-function choices(can) { $('respawn').hidden = !can; $('again').classList.toggle('main', !can); $('again').textContent = can ? 'Restart mission' : 'Fly again'; }
+function offer() { offered = true; setMode('down'); $('now').hidden = true; tint(menu.id); $('down').classList.add('lost'); $('downt').textContent = 'Aircraft lost'; const m = G.mission; $('downs').innerHTML = `<span>${sent(m.def.name)}</span><b>Level ${m.tier}</b><span>Kills</span><b>${G.kills}</b><span>Respawns left</span><b>${lives} of ${LIVES}</b>`; $('down').hidden = false; G.pop.clear(); if (document.pointerLockElement) document.exitPointerLock(); }
 /** Same mission, new jet. Kills, targets and the clock stay as they were. */
 function respawn() {
   if (lives < 1 || !G.mission || G.mission.over !== null) return; lives--; offered = false; downT = 0; $('lives').textContent = lives; $('now').hidden = true; $('down').hidden = true; flash(); setMode('play'); player.deploy(menu.id, menu.loadout, G.mission.back()); player.p.shield = 6; G.hurt = G.shake = 0; G.slowT = 0; post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined, thr: undefined }); G.input.lock(); radar.resize(); swoop({ p: G.camera.position.clone(), q: G.camera.quaternion.clone(), fov: 50 }, false); say(lives ? `${lives} RESPAWN${lives > 1 ? 'S' : ''} LEFT` : 'LAST JET', 'warn'); buzz(40);
@@ -97,18 +101,26 @@ function pause(v) { if (v && G.mode !== 'play') return; if (v) { setMode('pause'
 G.onCatapult = () => { G.audio?.catapult(); buzz(160); G.blurKick = 1; };
 G.onPlayerDown = () => { G.audio.quiet(); downT = 2.2; };
 let settled = true;
+/** What the buttons of the end screen do. */
+function ending(k) { G.audio?.click(); if (k === 'next') menu.level(menu.tier + 1); if (k === 'next' || k === 'again') return deploy(); menu.tab = k === 'hangar' ? 'mission' : k; flash(); setTimeout(toMenu, 190); }
 /** Pay out the sortie once, however it ended. A failed mission still pays for what was shot down. */
-function settle(win) { const m = G.mission; if (!m || settled) return null; settled = true; const xp = Math.round(m.xp * (win ? 1 : .7)), cr = Math.round(m.credits * (win ? 1 : .7)); return { xp, cr, up: Career.finish(m.def.id, m.tier, win, xp, cr, G.kills), kills: G.kills }; }
-function debrief(head, win) {
-  const m = G.mission, r = settle(win) || { xp: 0, cr: 0, up: 0, kills: G.kills }; setMode('down'); $('downt').textContent = sent(head); tint(menu.id); $('down').classList.toggle('lost', !win); const row = (a, b) => `<span>${a}</span><b>${b}</b>`; buzz(win ? [30, 60, 30] : 80);
-  $('downs').innerHTML = row(sent(m?.def.name || ''), `Level ${m?.tier || 1}`) + row('Kills', `<i data-n="${r.kills}"></i>`) + (Career.duty ? row('Experience', `+<i data-n="${r.xp}"></i>`) + row('Credits', `+<i data-n="${r.cr}"></i>`) + row('Rank', title(Career.rankName)) + (r.up > 0 ? `<span class="up">Promoted to ${title(RANKS[Career.rank][0])}. Level ${Career.maxTier} missions are open.</span>` : '') : ''); choices(false); $('down').hidden = false; count(); G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock();
+function settle(win) { const m = G.mission; if (!m || settled) return null; settled = true; if (Career.duty) Rivals.rest(); const xp = Math.round(m.xp * (win ? 1 : .7)), cr = Math.round(m.credits * (win ? 1 : .7)); return { xp, cr, up: Career.finish(m.def.id, m.tier, win, xp, cr, G.kills, menu.id, Feats.air, Feats.top), kills: G.kills }; }
+function debrief(head, win) { const r = settle(win) || { xp: 0, cr: 0, up: 0, kills: G.kills }; setMode('down'); fin = null; document.body.classList.remove('finale'); G.pop.clear(); tint(menu.id); end.show(win, head, r, was); G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock(); }
+
+/* The last kill of a mission you won: the camera leaves your jet and watches him fall, first in slow motion. The mission is over, so nothing can happen to you meanwhile. */
+let fin = null; const IDLE = { mx: 0, my: 0, dx: 0, dy: 0, stickX: 0, stickY: 0, pitch: 0, roll: 0, yaw: 0, thr: 0 }, FV = new THREE.Vector3();
+G.onLastKill = e => {
+  const p = player.p; if (!S.killcam || !p?.alive || p.rwy) return; const v = e.vel ? e.vel.clone() : new THREE.Vector3(), L = e.fwd ? e.model.length * 4.6 : e.ship ? 330 : 190, side = FV.copy(p.pos).sub(e.pos).setY(0).normalize(); let az = Math.atan2(side.x, side.z); if (e.fwd) az += .9;
+  fin = { e, at: e.pos.clone(), v, t: 0, az, L, el: e.fwd ? .16 : .30 }; p.shield = 12; G.slowT = 1.7; G.mission.overT = 2.2; document.body.classList.add('finale'); G.audio?.slowmo?.(); G.hurt = 0; post.cut();
+};
+function cine(dt) {
+  const f = fin, c = G.camera, e = f.e; f.t += dt; if (e.fwd && e.alive) f.at.copy(e.pos); else if (e.fwd) { f.v.multiplyScalar(Math.exp(-dt * 1.2)); f.at.addScaledVector(f.v, dt); } const a = f.az + f.t * .16, d = f.L * (1 + f.t * .05); c.position.set(f.at.x + Math.sin(a) * Math.cos(f.el) * d, f.at.y + Math.sin(f.el) * d, f.at.z + Math.cos(a) * Math.cos(f.el) * d);
+  const g = surfaceAt(c.position.x, c.position.z) + 8; if (c.position.y < g) c.position.y = g; c.up.set(0, 1, 0); c.fov = 40; c.updateProjectionMatrix(); c.lookAt(f.at);
 }
-/** The numbers after a flight run up from zero. */
-function count() { const l = [...$('downs').querySelectorAll('[data-n]')], t0 = performance.now(), T = S.calm ? 1 : 900; const f = () => { const k = clamp((performance.now() - t0) / T, 0, 1), e = 1 - (1 - k) ** 3; for (const i of l) i.textContent = Math.round(+i.dataset.n * e); if (k < 1 && l[0]?.isConnected) setTimeout(f, 24); }; f(); }
 
 /** Advances the simulation. Exposed for automated tests. */
 export function sim(dt, a) {
-  G.dt = dt; G.time += dt; U.time.value = G.time; if (G.mode === 'play') { player.update(dt, a); if (player.p?.alive) G.audio.engine(player.p, player.view); }
+  G.dt = dt; G.time += dt; U.time.value = G.time; if (fin) a = { ...IDLE, burner: a.burner }; if (G.mode === 'play') { player.update(dt, a); if (player.p?.alive) G.audio.engine(player.p, player.view); }
   if (offered) { G.fx.update(dt); G.trails.update(); return; }
   if (G.mission) { updateAI(dt); if (!G.player?.rwy) for (const g of G.ground) g.update(dt); /* the war waits until you have taken off */ if (G.mode === 'play') G.mission.update(dt); } for (let i = G.ground.length - 1; i >= 0; i--) if (!G.ground[i].alive && !G.ground[i].keep && G.ground[i].type !== 'building') G.ground.splice(i, 1);
   G.weapons.update(dt); updateCities(dt); G.fx.update(dt); G.trails.update(); G.hurt = Math.max(0, (G.hurt || 0) - dt * .9);
@@ -131,13 +143,13 @@ function fps(real) {
 let blur = 0;
 export function frame(dt) {
   let dof = 0, focus = 14000, mask = 60; const p = player.p, playing = G.mode !== 'menu' && p;
-  if (playing) { player.cam(dt); if (intro && p.alive) { const c = G.camera, k = Math.min(1, (intro.t += dt) / intro.dur), e = k * k * k * (k * (6 * k - 15) + 10); c.position.lerpVectors(intro.p, c.position, e); Q.copy(c.quaternion); c.quaternion.copy(intro.q).slerp(Q, e); c.fov = intro.fov + (c.fov - intro.fov) * e; c.updateProjectionMatrix(); const g = surfaceAt(c.position.x, c.position.z) + 1.4; if (c.position.y < g) c.position.y = g; if (k >= 1) { intro = null; player.fov += .1; } } else intro = null; } else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
+  if (playing) { player.cam(dt); if (fin && p.alive) cine(dt); else if (intro && p.alive) { const c = G.camera, k = Math.min(1, (intro.t += dt) / intro.dur), e = k * k * k * (k * (6 * k - 15) + 10); c.position.lerpVectors(intro.p, c.position, e); Q.copy(c.quaternion); c.quaternion.copy(intro.q).slerp(Q, e); c.fov = intro.fov + (c.fov - intro.fov) * e; c.updateProjectionMatrix(); const g = surfaceAt(c.position.x, c.position.z) + 1.4; if (c.position.y < g) c.position.y = g; if (k >= 1) { intro = null; player.fov += .1; } } else intro = null; } else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
   G.lamp = !playing ? (menu.low ? 1.5 : .9) : p.pos.y < 700 ? 1.3 * smooth(110, 12, p.pos.y - surfaceAt(p.pos.x, p.pos.z)) * (p.rwy || p.off < 20 ? 1 : 0) : 0; // floodlights of the base, at night
   { const c = G.camera, n = (playing ? p.rwy || p.off < 8 && p.pos.y - surfaceAt(p.pos.x, p.pos.z) < 60 : menu.low) ? 2.2 : near; if (c.near !== n) { c.near = n; c.updateProjectionMatrix(); post?.cut(); } } // close to the ground the camera must not cut into it
-  G.fine = (post ? post.scale : 1) * [1, .85, .7, .55][G.ease]; G.camera.updateMatrixWorld(); updateWeather(dt); updateStorm(dt); updateShadows(); updateTerrain(); viewCities(); updateRamp(); updateShips(dt); updateTrees(); updateTraffic(post ? post.h : innerHeight); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
+  G.fine = (post ? post.scale : 1) * [1, .85, .7, .55][G.ease]; G.camera.updateMatrixWorld(); updateWeather(dt); updateStorm(dt); updateShadows(); updateTerrain(); viewCities(); updateRamp(); updateShips(dt); updateTrees(); updateTraffic(post ? post.h : innerHeight); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4; if (fin) mask = 0;
   if (G.debug && drawn < 3) console.info('DRAW', ++drawn);
   G.ink.u.uA.value = S.huda / 100 * (intro ? smooth(.55, 1, intro.t / intro.dur) : 1); // drawn into the same picture, so it has to be ready before it
-  if (G.mode === 'play' && p?.alive) { odd = !odd; const fast = dt < .0105; if (!fast || odd) hud.draw(player); if (!fast || !odd) radar.draw(p, player); } /* above 95 frames a second the two take turns */ else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
+  if (G.mode === 'play' && p?.alive && !fin) { odd = !odd; const fast = dt < .0105; if (!fast || odd) hud.draw(player); if (!fast || !odd) radar.draw(p, player); } /* above 95 frames a second the two take turns */ else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }
   G.renderer.info.reset(); post.render({ mb: playing ? .05 + blur * .05 + kick * .5 : .2, radial: playing && p.alive ? blur * .006 + kick * .04 + (p.hyp || 0) * .022 : 0, heat: playing ? player.shimmer() : null, mask, focus, dof, near: 0, clear: playing ? G.camera.position.y - surfaceAt(G.camera.position.x, G.camera.position.z) : 60, hurt: playing ? Math.max(G.hurt, p.alive && p.hp / p.maxHp < .28 ? .35 + Math.sin(G.time * 5) * .12 : 0) : 0, g: playing && p.alive ? clamp(p.tunnel, 0, .95) : 0 });
 }
 /** Android back button. Returns false when there is nothing left to close, and the app may exit. */

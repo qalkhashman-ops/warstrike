@@ -8,6 +8,7 @@ import { knows, sense } from './sensors.js';
 import { surfaceAt, lineOfSight } from '../world/terrain.js';
 import { roofAt } from '../world/city.js';
 import { MAP, reach } from '../world/maps.js';
+import { paintBy } from '../game/paints.js';
 
 const V = new THREE.Vector3(), D = new THREE.Vector3(), W = new THREE.Vector3(), T = [];
 /** One pilot. Skill (0-1) decides how well he times flares, cools his engine, notches radar missiles, manages speed and aims. */
@@ -20,7 +21,7 @@ class Pilot {
     const p = this.p, b = this.boss; let best = 1e9; if (b?.alive) { this.home.copy(b.pos); const t = b.isPlayer ? G.pl?.target : b.pilot?.tgt; this.near(b); if (t?.alive && t.kind !== 'ground' && t.team !== p.team && knows(p.team, t) && t.pos.distanceTo(p.pos) < 20000) { this.tgt = t; return; } } this.tgt = null; this.inbound = null;
     for (const e of enemiesOf(p.team, 'air', T)) {
       let c = e.pos.distanceTo(p.pos); if (c > this.reach || !knows(p.team, e) || (b?.alive && e.pos.distanceTo(b.pos) > 9000)) continue; if (e.strategic) { if (p.team === 1 || e.type === 'ballistic') continue; c = c * .8 + 800; }
-      if (e.fwd) { const n = G.aircraft.filter(a => a.alive && a !== p && a.pilot?.tgt === e).length; c += n * (e.isPlayer ? 3800 - (G.mission?.salvo || 1) * 700 : 2600); if (e.isPlayer && e.age < 6) c += 9000; } if (e.dying) c += 9000; D.copy(e.pos).sub(p.pos).normalize(); c *= 1.35 - D.dot(p.fwd) * .35; if (c < best) { best = c; this.tgt = e; }
+      if (e.fwd) { const n = G.aircraft.filter(a => a.alive && a !== p && a.pilot?.tgt === e).length; c += n * (e.isPlayer ? 3800 - (G.mission?.salvo || 1) * 700 : 2600); if (e.isPlayer && e.age < 6) c += 9000; else if (e.isPlayer && p.rival) c *= .3; /* he came for you */ } if (e.dying) c += 9000; D.copy(e.pos).sub(p.pos).normalize(); c *= 1.35 - D.dot(p.fwd) * .35; if (c < best) { best = c; this.tgt = e; }
     }
     this.near(p);
   }
@@ -72,7 +73,7 @@ class Pilot {
 const lerpT = (a, b, t) => a + (b - a) * t;
 /** o: skill, home (Vector3), range (patrol radius), reach (how far it looks for a fight), ace */
 export function spawnJet(id, team, pos, dir, o = {}) {
-  const p = new Aircraft(id, team, false, o.basic ? AIRCRAFT[id].slots.map(s => s.opts[0]) : null); new Pilot(p, o); p.ace = !!o.ace; if (p.ace) { p.label = o.name || 'ACE'; p.maxHp *= 1.35; } if (o.hp) p.maxHp *= o.hp; const g = surfaceAt(pos.x, pos.z) + 500; if (pos.y < g) pos.y = g; p.spawn(pos, dir); G.aircraft.push(p); return p;
+  const p = new Aircraft(id, team, false, o.basic ? AIRCRAFT[id].slots.map(s => s.opts[0]) : null, o.rival ? paintBy(o.rival) : null); new Pilot(p, o); p.ace = !!o.ace; p.rival = o.rival || null; if (p.ace) { p.label = o.name || 'ACE'; p.maxHp *= 1.35; } if (o.hp) p.maxHp *= o.hp; const g = surfaceAt(pos.x, pos.z) + 500; if (pos.y < g) pos.y = g; p.spawn(pos, dir); G.aircraft.push(p); return p;
 }
 /** SPEC on the sixth-generation jets: stealth drones drop from the bay and fly with you. A second press replaces the ones you lost. */
 G.drones = (p, n) => {

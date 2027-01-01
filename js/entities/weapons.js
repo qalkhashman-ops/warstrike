@@ -23,14 +23,14 @@ export function flareOdds(p, m) {
   D.copy(m.pos).sub(p.pos); const d = D.length(); D.divideScalar(d); const close = Math.max(-V.copy(m.vel).sub(p.vel).dot(D), 60), tti = d / close, cs = Math.abs(p.fwd.dot(D));
   const you = p.isPlayer, turn = clamp((Math.abs(p.g) - 1.5) / 4.5, 0, 1), across = (1 - cs * cs) ** .8; // your flares burn hotter than theirs and forgive more: an early or late press, a lit burner, a lazy turn
   const time = you ? smooth(8.5, 4.5, tti) * smooth(.15, .5, tti) : smooth(6, 3.2, tti) * smooth(.3, .8, tti), side = you ? .5 + .5 * across : .10 + .90 * across, heat = you ? clamp(1.35 - p.heat * .72, .42, 1.15) : clamp(1.28 - p.heat * 1.02, .16, 1.15), pull = you ? .74 + .26 * turn : .5 + .5 * turn;
-  return { odds: clamp((you ? 2.0 : 1.55) * time * side * heat * pull * (p.spec.irShield ? 1.15 : 1) * Math.pow(m.w.ccm || 1, .8), 0, .97), time, side, heat, pull, tti };
+  return { odds: clamp((you ? 2.0 : 1.55) * time * side * heat * pull * (p.spec.irShield ? 1.15 : 1) * (p.spec.flare || 1) * Math.pow(m.w.ccm || 1, .8), 0, .97), time, side, heat, pull, tti };
 }
 /** How well the ground hides a jet from a missile, 0 to 1. Against hills, trees and roofs a seeker finds its target less and less the lower it flies: nothing above 650 metres, nearly everything below 45. */
 export const cover = p => smooth(650, 45, p.pos.y - surfaceAt(p.pos.x, p.pos.z));
 class Missile {
   constructor(w, owner, target, pos, dir, vel) {
     this.kind = 'msl'; this.w = w; this.owner = owner; this.team = owner.team; this.target = target; this.alive = true; this.t = 0; this.radius = 3; this.label = w.name; this.decoy = null; this.lostT = 0; this.e = 0; this.hp = 6; this.notch = 0; this.los = 0;
-    this.pos = pos.clone(); this.prev = pos.clone(); this.vel = vel.clone(); this.mesh = ordnance(w); if (w.heavy && w.sam) this.mesh.scale.multiplyScalar(1.15); G.scene.add(this.mesh); this.sp = Math.max(vel.length(), 60); this.vmax = Math.max(w.speed, this.sp + 260); /* a fast jet hands its speed on */ this.last = target ? target.pos.clone() : pos.clone();
+    this.pos = pos.clone(); this.p0 = pos.clone(); this.prev = pos.clone(); this.vel = vel.clone(); this.mesh = ordnance(w); if (w.heavy && w.sam) this.mesh.scale.multiplyScalar(1.15); G.scene.add(this.mesh); this.sp = Math.max(vel.length(), 60); this.vmax = Math.max(w.speed, this.sp + 260); /* a fast jet hands its speed on */ this.last = target ? target.pos.clone() : pos.clone();
     this.drop = w.type === 'missile' || w.type === 'cruise' ? (owner.kind === 'air' ? (w.cls === 'ir' ? .10 : .30) : 0) : w.type === 'rocket' ? 0 : .4; this.burn = w.burn || w.life; this.powered = w.type !== 'bomb' && w.type !== 'glide';
   }
   update(dt) {
@@ -88,27 +88,29 @@ class Missile {
   }
   detonate(direct, ground = false) {
     const w = this.w, r = w.blast; G.fx.explode(this.pos, w.kind === 'air' ? 13 : clamp(r * .5, 15, 74), { ground, debris: r > 70 ? 16 : 4, ring: r > 70 }); if (ground && r > 40) G.fx.column(this.pos, clamp(r * .1, 4, 12), 18);
-    if (direct?.fwd) strike(direct, this); else if (direct) { if (direct.ship && this.owner) this.owner.hitAt = this.pos.clone(); hurt(direct, w.dmg * power(w, direct), this.owner); if (this.owner) this.owner.hitAt = null; }
-    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct && !(e.slip > 0) && e !== this.past) { const d = e.ship ? e.gap(this.pos) : e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * power(w, e) * .7 * (1 - Math.max(d, 0) / r), this.owner); }
+    if (direct?.fwd) strike(direct, this); else if (direct) { if (direct.ship && this.owner) this.owner.hitAt = this.pos.clone(); hurt(direct, w.dmg * power(w, direct), this.owner, this); if (this.owner) this.owner.hitAt = null; }
+    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct && !(e.slip > 0) && e !== this.past) { const d = e.ship ? e.gap(this.pos) : e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * power(w, e) * .7 * (1 - Math.max(d, 0) / r), this.owner, this); }
     this.end();
   }
   /** Missiles are targets too: a gun burst or another missile can stop one. */
-  damage(n, src) { if (!this.alive) return false; this.hp -= n; if (this.hp > 0) return true; G.fx.explode(this.pos, 11, { vel: this.vel, debris: 4 }); if (src?.isPlayer) { say('MISSILE INTERCEPTED', 'good'); G.mission?.dodged(this, true); } this.end(); return true; }
+  damage(n, src) { if (!this.alive) return false; this.hp -= n; if (this.hp > 0) return true; G.fx.explode(this.pos, 11, { vel: this.vel, debris: 4 }); if (src?.isPlayer) G.mission?.dodged(this, true); this.end(); return true; }
   end() { this.alive = false; G.scene.remove(this.mesh); G.trails.close(this.trail); }
 }
 /** A radar killer is built for sites that radiate, and poor against anything else. */
 const power = (w, e) => !w.arm ? 1 : /^(sam|sam2|radar)$/.test(e.type) ? 1.8 : e.ship ? 1.25 : .45;
-function hurt(e, n, owner) { if (owner && e.kind === 'ground' && e.hard && n < 60) n *= .12; if (e.damage(n, owner) && owner?.isPlayer) G.hitMark = .25; }
+function hurt(e, n, owner, by = 'gun') { const you = owner?.isPlayer; if (you) { e.by = by; e.mine = G.time; } if (owner && e.kind === 'ground' && e.hard && n < 60) n *= .12; if (e.damage(n, owner) && you) landed(e, .25); }
+/** One of yours went home: a cross on the screen, and a word about how bad it was. */
+function landed(e, t) { G.hitMark = t; if (e.kind === 'air' && e.alive && !e.dying) G.hitSay = { text: e.hp < e.maxHp * .5 ? 'CRITICAL HIT' : 'HIT', bad: e.hp < e.maxHp * .5, until: G.time + .7 }; }
 
 /** A missile against a jet. One hit usually ends it, two always do, whoever is flying and whatever the jet weighs. A jet that survives the first is badly hurt.
  *  Dead centre blows it apart, a burst beside it often takes a wing off, and some burn all the way down. */
 function strike(e, m) {
   const o = m.owner, tier = G.mission?.tier || 3, you = e.isPlayer; V.copy(e.pos).sub(m.prev); D.copy(m.vel).normalize(); const along = V.dot(D); V.copy(m.prev).addScaledVector(D, along).sub(e.pos); const miss = V.length(), side = V.dot(e.right) + rand(-3, 3) < 0 ? -1 : 1;
-  if (e.shield > 0) return; if (o?.isPlayer) G.hitMark = .3; if (o) e.hitBy = o; if (e.dying) { e.hp = 0; e.destroy(); return; }
-  e.struck = (e.struck || 0) + 1; const lives = you ? (Shield.hurt < .7 ? 4 : Shield.hurt > 1.5 ? 1 : 2) : 2; // how many hits it can take at the very most
-  const first = you ? (lives > 2 ? 0 : .22 + .05 * tier) : m.w.heavy || m.w.dmg > 110 ? 1 : (e.ace ? .45 : .68) + (miss < 5 ? .2 : 0);
-  if (e.struck < lives && Math.random() > first) { e.hp = Math.min(e.hp, e.maxHp * (1 - e.struck / lives) * .7); e.hurtBy(m.w.dmg, o); return; }
-  const r = Math.random(); e.hp = Math.min(e.hp, 1); if (miss < 5 ? r < .6 : r < .25) { e.hp = 0; e.credit(); if (o?.isPlayer) say('DIRECT HIT', 'good'); if (you) e.hurtBy(1, o); e.destroy(); } else if (r < .8) { if (e.loseWing(side, o) && o?.isPlayer) say('WING OFF, HE IS GOING DOWN', 'good'); } else e.fall(o);
+  if (e.shield > 0) return; if (o?.isPlayer) { G.hitMark = .3; e.by = m; e.mine = G.time; } if (o) e.hitBy = o; if (e.dying) { e.hp = 0; e.destroy(); return; }
+  e.struck = (e.struck || 0) + 1; const lives = you ? (Shield.hurt < .7 ? 4 : Shield.hurt > 1.5 ? 1 : 2) : 2; /* armour makes the first hit less likely to be the last */ // how many hits it can take at the very most
+  const first = you ? (lives > 2 ? 0 : (.22 + .05 * tier) * (1 - .2 * (e.spec.armour || 0))) : m.w.heavy || m.w.dmg > 110 ? 1 : (e.ace ? .45 : .68) + (miss < 5 ? .2 : 0);
+  if (e.struck < lives && Math.random() > first) { e.hp = Math.min(e.hp, e.maxHp * (1 - e.struck / lives) * .7); e.hurtBy(m.w.dmg, o); if (o?.isPlayer) landed(e, .3); return; }
+  const r = Math.random(); e.hp = Math.min(e.hp, 1); if (miss < 5 ? r < .6 : r < .25) { e.hp = 0; e.credit(); if (you) e.hurtBy(1, o); e.destroy(); } else if (r < .8) { e.loseWing(side, o); } else e.fall(o);
 }
 const FOES = [[], []], FRESH = [false, false];
 /** Everything a bullet of this side can hit, listed once a frame and only while something is being fired. */
@@ -138,7 +140,7 @@ export class Weapons {
     const m = this.mz ??= new THREE.Vector3(), d = this.ld ??= new THREE.Vector3(), q = this.le ??= new THREE.Vector3(); m.copy(p.model.gun).applyQuaternion(p.quat).add(p.pos); d.copy(aim || p.fwd).normalize(); let far = s.reach, hit = null;
     for (const e of foes(p.team ? 1 : 0)) { if (!e.alive || e.team === p.team) continue; V.copy(e.pos).sub(m); const a = V.dot(d); if (a < 5 || a > far + e.radius) continue; const off = V.addScaledVector(d, -a).length(), fat = e.ship ? 40 : e.kind === 'air' ? (you ? 9 + a * .006 : 5) : e.kind === 'msl' ? 10 + a * .006 : e.radius * .8; if (off < fat) { far = a; hit = e; } }
     q.copy(m).addScaledVector(d, far); if (hit && !hit.ship && hit.kind !== 'ground') { q.copy(hit.pos); if (hit.fwd) q.addScaledVector(hit.right, Math.sin(G.time * 31) * .6).addScaledVector(hit.fwd, Math.sin(G.time * 23) * 1.5); } else for (let i = 1; i <= 12; i++) { const k = far * i / 12; V.copy(m).addScaledVector(d, k); const y = surfaceAt(V.x, V.z); if (V.y < y) { q.copy(V).setY(y + .5); hit = null; break; } }
-    this.beams.add(m, q, 1.5, g.jam ? .3 : 1); if (hit) { const n = s.dps * dt * (hit.kind === 'ground' ? (hit.hard || hit.ship ? .5 : .9) : 1); if (hit.damage(n, p) && you) G.hitMark = .12; if (you && hit.kind !== 'ground') G.audio?.pang(q); }
+    this.beams.add(m, q, 1.5, g.jam ? .3 : 1); if (hit) { const n = s.dps * dt * (hit.kind === 'ground' ? (hit.hard || hit.ship ? .5 : .9) : 1); if (you) { hit.by = 'gun'; hit.mine = G.time; } if (hit.damage(n, p) && you) landed(hit, .12); if (you && hit.kind !== 'ground') G.audio?.pang(q); }
     if (Math.random() < dt * 40 && far < s.reach) { G.fx.sparks(q, 3, 46, .5); G.fx.fire(q, hit?.vel || Z.set(0, 0, 0), .10, 1.4, 3.4, 11, 9, 7, 1); } if (Math.random() < dt * 20) G.fx.flash(q, 5000, .06); if (you) G.shake = Math.max(G.shake, s.shake); return true;
   }
   /** Close defence of the sixth-generation jets, without a button: small interceptors leave by themselves, or a turret burns down what gets close. */
