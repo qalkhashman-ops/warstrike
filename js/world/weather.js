@@ -9,8 +9,8 @@ import { W, N, SIZE, HALF } from './data.js';
  * ir: how far infrared seekers and eyes reach.  bump: turbulence.  Radar works in all of them. */
 const S = (r, g, b) => [r, g, b];
 export const WEATHER = {
-  clear: { name: 'CLEAR SKIES', note: 'Sharp sun, contrails, unlimited visibility.', sun: 1, haze: 2.9e-5, hazy: .15, mist: 0, mistH: 90, ov: 0, hor: S(.5, .56, .6), zen: S(.4, .44, .5), amb: S(.3, .33, .37), base: 1900, top: 2900, thick: .038, fray: .42, shade: .80, ice: .75, trails: 1, mid: .10, wet: 0, rain: 0, bolt: 0, ir: 1, bump: 0 },
-  cloudy: { name: 'OVERCAST', expo: .93, note: 'Layered cloud decks to hide in. Soft light underneath.', sun: 1, haze: 4.0e-5, hazy: .25, mist: 0, mistH: 90, ov: .72, hor: S(.50, .55, .60), zen: S(.36, .40, .46), amb: S(.245, .275, .32), base: 1500, top: 2450, thick: .034, fray: .36, shade: .90, ice: 1, trails: .2, mid: .62, wet: 0, rain: 0, bolt: 0, ir: .9, bump: .10 },
+  clear: { name: 'CLEAR SKIES', note: 'Sharp sun, contrails, unlimited visibility.', sun: 1, haze: 2.1e-5, hazy: .15, mist: 0, mistH: 90, ov: 0, hor: S(.5, .56, .6), zen: S(.4, .44, .5), amb: S(.3, .33, .37), base: 1900, top: 2900, thick: .038, fray: .42, shade: .80, ice: .75, trails: 1, mid: .10, wet: 0, rain: 0, bolt: 0, ir: 1, bump: 0 },
+  cloudy: { name: 'OVERCAST', expo: .93, note: 'Layered cloud decks to hide in. Soft light underneath.', sun: 1, haze: 2.7e-5, hazy: .25, mist: 0, mistH: 90, ov: .72, hor: S(.50, .55, .60), zen: S(.36, .40, .46), amb: S(.245, .275, .32), base: 1500, top: 2450, thick: .034, fray: .36, shade: .90, ice: 1, trails: .2, mid: .62, wet: 0, rain: 0, bolt: 0, ir: .9, bump: .10 },
   fog: { name: 'VALLEY FOG', note: 'Mist fills the valleys. Heat seekers are nearly blind, trust radar.', sun: .93, haze: 3.0e-5, hazy: .5, mist: 7.5e-3, mistH: 75, ov: .22, hor: S(.62, .64, .66), zen: S(.42, .47, .54), amb: S(.24, .27, .31), base: 2100, top: 2650, thick: .026, fray: .45, shade: .55, ice: 1, trails: 0, mid: .35, wet: .35, rain: 0, bolt: 0, ir: .34, bump: 0 },
   haze: { name: 'HAZE', note: 'Warm, thick air. The horizon melts away.', sun: .88, haze: 9.5e-5, hazy: 1, mist: 0, mistH: 90, ov: 0, hor: S(.6, .58, .52), zen: S(.4, .44, .5), amb: S(.3, .31, .32), base: 1900, top: 2550, thick: .026, fray: .45, shade: .6, ice: .6, trails: .1, mid: .14, wet: 0, rain: 0, bolt: 0, ir: .68, bump: 0 },
   rain: { name: 'RAIN', expo: .84, note: 'Low cloud, wet runways, short infrared range.', sun: 1, haze: 7.0e-5, hazy: .1, mist: 5.0e-4, mistH: 150, ov: 1, hor: S(.345, .390, .430), zen: S(.175, .205, .240), amb: S(.205, .235, .270), base: 1250, top: 2900, thick: .030, fray: .32, shade: .985, ice: 1, trails: 0, mid: 1, wet: 1, rain: .7, bolt: 0, ir: .46, bump: .28 },
@@ -20,7 +20,7 @@ export const WEATHER = {
  * at dusk it is a low red sun, at night a bright moon. sun, amb, tint: multipliers on the day's light, sky light and sky colour. glow: around the low sun. */
 export const TIMES = {
   day: { name: 'DAY', sun: S(1, 1, 1), amb: S(1, 1, 1), tint: S(1, 1, 1), glow: S(0, 0, 0), stars: 0, night: 0, bloom: 1 },
-  gold: { name: 'GOLDEN HOUR', sun: S(1.06, .78, .47), amb: S(.92, .82, .92), tint: S(1.12, .72, .43), zen_: S(.49, .97, 1.55), glow: S(1.34, .64, .17), key: -2.4, expo: 1.75, stars: 0, night: 0, bloom: 1.25 },
+  gold: { name: 'GOLDEN HOUR', sun: S(1.15, .74, .40), amb: S(.94, .80, .92), tint: S(1.02, .66, .46), zen_: S(.68, .90, 1.22), glow: S(1.50, .50, .10), key: -2.45, expo: 1.6, stars: 0, night: 0, bloom: 1.25 },
   night: { name: 'NIGHT', key: -5.2, expo: .95, adapt: .35, sun: S(.086, .155, .33), amb: S(.20, .235, .28), tint: S(1, 1, 1), glow: S(.012, .019, .034), stars: 1, night: 1, bloom: 2.1, hor: S(.030, .046, .078), zen: S(.0045, .0095, .026) },
 };
 export const TIME_IDS = Object.keys(TIMES), rollTime = () => { const r = Math.random(); return r < .42 ? 'day' : r < .70 ? 'gold' : 'night'; };

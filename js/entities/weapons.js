@@ -153,7 +153,7 @@ export class Weapons {
   }
   cool(p, dt) { const g = p.gun, s = p.spec.gun; if (!s) return; if (!g.firing) { g.idle += dt; if (g.jam || g.idle > (s.laser ? .18 : .9)) g.ammo = Math.min(s.cap, g.ammo + s.cap / s.cool * dt); if (g.jam && g.ammo >= s.cap) g.jam = false; } g.firing = false; }
   /** Empty magazines run the reload timer; a half-used one tops itself up after a quiet spell. */
-  reload(p, dt) { for (const w of p.weapons) { const d = WEAPONS[w.id], cap = capOf(p.spec, w.id); w.gap = Math.max(0, w.gap - dt); w.idle += dt; if (w.n <= 0 || (w.n < cap && w.idle > d.reload * .8)) { w.t += dt; if (w.t >= d.reload * (w.n > 0 ? .5 : 1)) { w.t = 0; w.n = cap; } } else w.t = 0; } }
+  reload(p, dt) { for (const w of p.weapons) { const d = WEAPONS[w.id], cap = capOf(p.spec, w.id); w.gap = Math.max(0, w.gap - dt); w.idle += dt; if (w.n <= 0 || (w.n < cap && w.idle > d.reload * .8)) { w.t += dt / (p.spec.loader || 1); if (w.t >= d.reload * (w.n > 0 ? .5 : 1)) { w.t = 0; w.n = cap; } } else w.t = 0; } }
   ready(p, slot) { const w = p.weapons[slot]; return p.alive && !p.dying && w.n > 0 && w.gap <= 0; }
   fire(p, slot, target) {
     if (!this.ready(p, slot)) return null; const w = p.weapons[slot], d = WEAPONS[w.id]; w.n--; w.gap = d.gap; w.idle = 0; w.t = 0;

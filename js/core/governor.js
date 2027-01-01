@@ -2,7 +2,9 @@ import { S } from './settings.js';
 import { G } from './state.js';
 
 /** How far the picture may shrink, as a share of its width: while chasing a fast screen, and while the game runs below 57 frames a second. */
-const FLOOR = { smooth: [.5, .42], balanced: [.68, .5], sharp: [.85, .6] };
+const FLOOR = { LOW: { smooth: [.5, .42], balanced: [.68, .5], sharp: [.85, .6] }, MED: { smooth: [.56, .5], balanced: [.7, .56], sharp: [.85, .66] }, HIGH: { smooth: [.66, .58], balanced: [.76, .64], sharp: [.88, .72] } };
+/** A sharper picture may cost this much time once the smallest one cannot reach the goal anyway. Below the floor a tablet gains a few frames and loses all the detail that High is for. */
+const WORTH = { LOW: 1.03, MED: 1.06, HIGH: 1.10 };
 /**
  * Keeps the frame rate by trading resolution, a few percent at a time, several times a second.
  * Two rules it never breaks: it never lowers its goal, and it never keeps a sharper picture that costs frames.
@@ -42,7 +44,7 @@ export class Governor {
     const rush = late >= 6, over = L.length > 3 && L.length * L[L.length - 1] > 260; if (L.length < n && !rush && !(over && L.length >= 7)) return; // six late in a row: no need to watch any longer
     const a = L.slice().sort((x, y) => x - y), cut = Math.max(1, a.length >> 3); for (let i = 0; i < a.length - cut; i++) sum += a[i]; const ms = sum / (a.length - cut), span = ms * a.length / 1000; L.length = 0; this.fps = 1000 / ms; // the slowest few are hitches, and fewer pixels would not have helped those
     if (this.fps > this.hz * 1.04 && !S.cap && !menu) this.hz = Math.min(165, this.fps);
-    if (!menu) this.relax(ms, span); const goal = 1000 / hz, slow = ms > goal * 1.07, bad = ms > 17.6, lim = FLOOR[S.keep] || FLOOR.smooth, floor = menu ? .6 : bad ? lim[1] : lim[0], old = P.scale;
+    if (!menu) this.relax(ms, span); const goal = 1000 / hz, slow = ms > goal * 1.07, bad = ms > 17.6, Fl = FLOOR[G.q.label] || FLOOR.MED, worth = WORTH[G.q.label] || 1.05, lim = Fl[S.keep] || Fl.smooth, floor = menu ? .6 : bad ? lim[1] : lim[0], old = P.scale;
     if (this.capT > 0 && (this.capT -= span) <= 0) this.cap = 1; if (old > this.heat + .01) return this.set(this.heat);
     if (!menu && (this.saveT -= span) <= 0) { this.saveT = 5; if (!this.test && !this.free) try { localStorage.setItem(this.key, P.scale.toFixed(2)); } catch { /* fine without */ } }
     if (!slow) { // fast enough
@@ -52,9 +54,9 @@ export class Governor {
     if (!menu && old <= floor + .004 && !this.test) this.strain(ms, span); this.calm = 0; if (this.trial) { const s = this.trial; this.trial = null; this.cap = s; this.capT = this.capN = Math.min(90, this.capN * 1.8); return this.set(s); } // that was one step too far up
     const back = () => { this.test = this.free = null; this.testT = this.testN = Math.min(160, this.testN * 2); this.set(floor); };
     if (this.test) { // did the sharper picture cost anything?
-      const t = this.test; t.sum += ms; if (++t.n < 3) return; this.test = null; if (t.sum / t.n > t.ms * 1.03) return back(); this.free = { ms: t.ms, scale: old }; this.testT = 1.5; return;
+      const t = this.test; t.sum += ms; if (++t.n < 3) return; this.test = null; if (t.sum / t.n > t.ms * worth) return back(); this.free = { ms: t.ms, scale: old }; this.testT = 1.5; return;
     }
-    if (this.free) { if (ms > this.free.ms * 1.07) return back(); } else if (old > floor + .004) return this.set(Math.max(floor, old * Math.min(.95, Math.max(rush ? .7 : .8, Math.sqrt(goal / ms) * .98))));
+    if (this.free) { if (ms > this.free.ms * (worth + .04)) return back(); } else if (old > floor + .004) return this.set(Math.max(floor, old * Math.min(.95, Math.max(rush ? .7 : .8, Math.sqrt(goal / ms) * .98))));
     this.avg = this.avg && this.testT < this.testN ? this.avg + (ms - this.avg) * .4 : ms; if (old > Math.min(1, this.heat) - .01 || (this.testT -= span) > 0) return; this.test = { ms: Math.min(this.free?.ms ?? 1e9, this.avg), sum: 0, n: 0 }; this.set(Math.min(this.heat, old * 1.28));
   }
 }

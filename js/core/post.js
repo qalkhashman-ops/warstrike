@@ -70,8 +70,8 @@ const DEVELOP = /* glsl */`
     c = safe(c); vec2 q = vUv - .5; float r = dot(q, q);
     if (uG > .004) c = mix(c, texture2D(tS, vUv).rgb, smoothstep(0., .45, uG) * mix(.72, 1., smoothstep(0., .10, r))); // hard G: the view goes soft, a little less so in the middle
     c = film((c + texture2D(tB, vUv).rgb * uB) * vEx * vec3(.965, 1., 1.055)); // the last factor is the white balance
-    c = pow(max(c * 1.115, 0.), vec3(uL.x)); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, uL.y * (1. - smoothstep(0., .85, uG))); // contrast and colour; hard G drains the colour
-    if (uK.y != 1.) c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uK.y); if (uK.x != 1.) c = 1. - pow(max(1. - c, 0.), vec3(uK.x)); c *= 1. - r * .22;
+    c = pow(max(c * 1.13 - .012, 0.), vec3(uL.x)); c = mix(c, c * c * (3. - 2. * min(c, 1.)), .38); float l = dot(c, vec3(.2126, .7152, .0722)); c *= mix(vec3(.94, .98, 1.10), vec3(1.035, 1., .95), smoothstep(.10, .60, l)); c = mix(vec3(l), c, uL.y * (1. - smoothstep(0., .85, uG))); // contrast and colour: deep shadows with a little blue in them, warm highlights. Hard G drains the colour
+    if (uK.y != 1.) c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uK.y); if (uK.x != 1.) c = 1. - pow(max(1. - c, 0.), vec3(uK.x)); c *= 1. - r * .34;
     c = clamp(mix(c, vec3(.76, .19, .15), uHurt * smoothstep(.06, .5, r) * .8), 0., 1.);
     c += (ign(gl_FragCoord.xy + uT * 7.) - .5) / 255.; gl_FragColor = vec4(c, dot(c, vec3(.299, .587, .114)));
   }`;
@@ -88,7 +88,7 @@ export class Post {
   constructor(q) {
     this.maxDpr = Math.min(devicePixelRatio || 1, q.dpr); this.scale = 1; this.first = true; this.prev = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.last = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
     this.sets = []; this.bloom = new Glow(); // everything the sun lights stays under about 1.5; flames, flares and tracers are 3 to 14, so only those glow
-    this.u = { tC: tx(), tD: tx(), tB: tx(), tS: tx(), uRe: { value: new THREE.Matrix4() }, uS: v2(), uZ: v2(), uK: v2(), uBlur: { value: new THREE.Vector3() }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uB: { value: .3 }, uHurt: { value: 0 }, uG: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() }, tE: tx(), uL: { value: new THREE.Vector2(1.62, 1.16) } };
+    this.u = { tC: tx(), tD: tx(), tB: tx(), tS: tx(), uRe: { value: new THREE.Matrix4() }, uS: v2(), uZ: v2(), uK: v2(), uBlur: { value: new THREE.Vector3() }, uMask: { value: 60 }, uFocus: { value: 200 }, uDof: { value: 0 }, uNear: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uB: { value: .3 }, uHurt: { value: 0 }, uG: { value: 0 }, uHA: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uHR: { value: new THREE.Vector4() }, tE: tx(), uL: { value: new THREE.Vector2(1.66, 1.17) } };
     this.develop = quad(this.u, DEVELOP, { N: q.post }, DEVELOP_VS); this.ex = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.me = { tC: this.u.tC, tP: tx(), uS: this.u.uS, uM: { value: new THREE.Vector4(1, -2, .5, 1) } }; this.meter = quad(this.me, METER); this.seen = 0; this.f = { t: tx(), uS: this.u.uS, uPx: v2(), uLim: v2(), uT: { value: 0 }, uSharp: { value: 0 } }; this.finish = quad(this.f, FINISH);
     this.gov = new Governor(this); this.resize();
   }

@@ -104,7 +104,7 @@ function glow(s, m, exits, gain, noz = .5) {
 /* A volume of burning gas behind each nozzle, added up along every line of sight in a few steps. A real burner flame is long, slim and half transparent: violet and pink,
  * with a row of shock diamonds where the jet of gas bounces between squeezing and spreading, a pale sheath around it, and a tail that thins out to grey haze. */
 const FLAME_VS = /* glsl */`varying vec3 vP; varying vec3 vC; void main(){ vP = position; vC = (inverse(modelViewMatrix) * vec4(0., 0., 0., 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
-const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform float k, uT, uSeed, uDia, uDen, uG, uV, uLip; uniform vec3 uS; const float HULL = 1.25, N = 13.;
+const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform float k, uT, uSeed, uDia, uDen, uG, uV, uLip; uniform vec3 uS; const float HULL = 1.25, N = 10.;
   void main(){ // local space: across in nozzle radii, along 0-1
     vec3 d = normalize(vP - vC); float A = dot(d.xy, d.xy), B = dot(vP.xy, d.xy), C = dot(vP.xy, vP.xy) - HULL * HULL, far = A > 1e-6 ? (-B + sqrt(max(B * B - A * C, 0.))) / A : 9.;
     if (d.z > 1e-5) far = min(far, (1. - vP.z) / d.z); else if (d.z < -1e-5) far = min(far, -vP.z / d.z); far = max(far, 0.); float ds = length(d * uS) * far / N; // metres per step
@@ -112,7 +112,7 @@ const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform fl
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uT * 7.3), tr = 1.; vec3 sum = vec3(0.);
     for (float i = 0.; i < N; i++) { vec3 p = vP + d * far * (i + j) / N; float z = p.z, l = max(z - uLip, 0.) / (1. - uLip), m = (z - uLip) * uS.z, r = length(p.xy);
       if (z < uLip) { if (d.z > -1e-4) continue; vec2 w = p.xy + d.xy * ((uLip - z) / d.z); if (dot(w, w) > .94) continue; } // fire still inside the nozzle only shows through its opening
-      float n = textureLod(t, vec2(m * .060 - uT * 3.4 + uSeed, atan(p.y, p.x) * .32 + uSeed), 0.).b, n2 = textureLod(t, vec2(m * .16 - uT * 6.1, p.y * .19 - p.x * .15 + uSeed * 1.7), 0.).g;
+      float n = textureLod(t, vec2(m * .060 - uT * 3.4 + uSeed, p.x * .23 - p.y * .17 + uSeed), 0.).b, n2 = textureLod(t, vec2(m * .16 - uT * 6.1, p.y * .19 - p.x * .15 + uSeed * 1.7), 0.).g;
       float R = mix(.97, .50, pow(l, .80)) * (1. + .05 * cos(m / uDia * 6.2831) * exp(-l * 3.)), q = r / R + (n - .47) * l * 1.1; if (q > 1.12) continue;
       float body = smoothstep(1.1, .72, q) * smoothstep(1., .30, l + (n2 - .45) * .30), cell = fract(m / uDia + .5) * 2. - 1., tri = 1. - abs(cell);
       float dia = smoothstep(-.05, .42, tri - q * .78) * exp(-l * 2.3) * sharp, gap = (1. - tri) * exp(-l * 2.0) * sharp, sheath = exp(-pow((q - .84) / .13, 2.)) * exp(-l * 1.9), fade = exp(-l * 1.55);

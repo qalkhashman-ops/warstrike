@@ -73,7 +73,7 @@ export class Unit {
   /** Lift off to another prepared position, if the crew has one. */
   relocate(x, z) { this.pos.set(x, heightAt(x, z), z); this.root.position.copy(this.pos); this.pos.y += 6; this.raise = 0; }
   update(dt) {
-    if (!this.alive) return; this.cool -= dt;
+    if (!this.alive) return; this.cool -= dt; this.root.visible = this.pos.distanceToSquared(G.camera.position) < 8.1e7; // beyond nine kilometres it is smaller than two dots
     if (this.type === 'radar') { this.turret.rotation.y += dt * 1.1; return; }
     if (this.type === 'sam' || this.type === 'sam2') return this.sam(dt);
     const near = this.cool < 22; this.raise += ((near ? 1 : 0) - this.raise) * damp(near ? .35 : .6, dt); if (this.type === 'tel') this.turret.rotation.x = 1.5 * (this.raise - 1); else this.turret.rotation.x = .12 + .45 * this.raise;

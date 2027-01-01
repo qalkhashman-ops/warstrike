@@ -2,10 +2,12 @@ import * as THREE from 'three';
 /* The flight display, drawn by the graphics chip as the last thing in the picture.
  * It understands the handful of canvas commands the display uses (lines, arcs, small shapes, text), collects them as a list of little rectangles and draws them all in one go.
  * A canvas of its own would be a second full-screen picture to paint, to keep and to lay over the first one in every frame, which cost a tablet more than ten milliseconds. */
-const MAX = 2600, GLYPH = 0, LINE = 1, RING = 2, TRI = 3, BOX = 4, DISC = 5, GLOW = 6, TAU = Math.PI * 2, PAD = 3;
+const MAX = 2600, GLYPH = 0, LINE = 1, RING = 2, TRI = 3, BOX = 4, DISC = 5, GLOW = 6, ARC = 7, TAU = Math.PI * 2, PAD = 3;
 const VS = /* glsl */`attribute vec4 iA, iB, iC; attribute vec2 iE; uniform vec2 uR; uniform float uD; flat varying vec4 a, b, c; flat varying vec2 e; varying vec2 p, vT;
   void main(){ a = iA; b = iB; c = iC; e = iE; vec2 lo, hi; float w = e.x + 1.2 / uD; int t = int(e.y + .5);
-    if (t == 0 || t == 4 || t == 6) { lo = a.xy; hi = a.zw; } else if (t == 1) { lo = min(a.xy, a.zw) - w; hi = max(a.xy, a.zw) + w; } else if (t == 2 || t == 5) { lo = a.xy - a.z - w; hi = a.xy + a.z + w; } else { lo = min(min(a.xy, a.zw), b.xy) - 1. / uD; hi = max(max(a.xy, a.zw), b.xy) + 1. / uD; }
+    if (t == 1) { vec2 d = a.zw - a.xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(1., 0.); p = a.xy + d * mix(-w, l + w, position.x) + vec2(-d.y, d.x) * mix(-w, w, position.y); vT = vec2(0.); gl_Position = vec4(p / uR * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); return; } // a slanted line only touches the dots it covers
+    if (t == 7) { vec2 d = b.xy; float h = b.z, sn = (a.z + w) * sin(h) + 1., x0 = (a.z - w) * cos(h) - 1.; p = a.xy + d * mix(x0, a.z + w, position.x) + vec2(-d.y, d.x) * mix(-sn, sn, position.y); vT = vec2(0.); gl_Position = vec4(p / uR * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); return; }
+    if (t == 0 || t == 4 || t == 6) { lo = a.xy; hi = a.zw; } else if (t == 2 || t == 5) { lo = a.xy - a.z - w; hi = a.xy + a.z + w; } else { lo = min(min(a.xy, a.zw), b.xy) - 1. / uD; hi = max(max(a.xy, a.zw), b.xy) + 1. / uD; }
     p = mix(lo, hi, position.xy); vT = mix(b.xy, b.zw, position.xy); gl_Position = vec4(p / uR * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); }`;
 const FS = /* glsl */`uniform sampler2D t; uniform float uD, uA; flat varying vec4 a, b, c; flat varying vec2 e; varying vec2 p, vT;
   float seg(vec2 q, vec2 s, vec2 f){ vec2 d = f - s, v = q - s; return length(v - d * clamp(dot(v, d) / max(dot(d, d), 1e-6), 0., 1.)); }
@@ -13,6 +15,7 @@ const FS = /* glsl */`uniform sampler2D t; uniform float uD, uA; flat varying ve
     if (k == 0) m = texture2D(t, vT).r; else if (k == 4) m = 1.;
     else if (k == 1) m = clamp((e.x - seg(p, a.xy, a.zw)) * uD + .5, 0., 1.);
     else if (k == 2) { vec2 q = p - a.xy; float r = length(q), d = abs(r - a.z), n = mod(atan(q.y, q.x) - b.x, 6.2831853); if (n > b.y) d = min(length(q - a.z * vec2(cos(b.x), sin(b.x))), length(q - a.z * vec2(cos(b.x + b.y), sin(b.x + b.y)))); m = clamp((e.x - d) * uD + .5, 0., 1.); }
+    else if (k == 7) { vec2 q = p - a.xy; float o = dot(q, vec2(-b.y, b.x)), i = dot(q, b.xy); if (abs(o) > i * b.w) discard; m = clamp((e.x - abs(length(q) - a.z)) * uD + .5, 0., 1.); } // one piece of a big circle
     else if (k == 5) m = clamp((a.z - length(p - a.xy)) * uD + .5, 0., 1.);
     else if (k == 3) { vec2 s = a.xy, f = a.zw, g = b.xy; float o = sign((f.x - s.x) * (g.y - s.y) - (f.y - s.y) * (g.x - s.x)); vec2 u = normalize(f - s), v = normalize(g - f), w = normalize(s - g), x = p - s, y = p - f, z = p - g; m = clamp(min(min(o * (u.x * x.y - u.y * x.x), o * (v.x * y.y - v.y * y.x)), o * (w.x * z.y - w.y * z.x)) * uD + .7, 0., 1.); }
     else m = smoothstep(b.z, b.w, length(p - b.xy));
@@ -48,7 +51,7 @@ export class Ink {
   closePath() { const s = this.sub; if (s) s.push(s[0], s[1]); } rect(x, y, w, h) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); this.sub = null; }
   arc(x, y, r, a0, a1) { const o = { arc: true, x: this.X(x, y), y: this.Y(x, y), r, a: a0 + Math.atan2(this.si, this.co), s: Math.min(Math.abs(a1 - a0), TAU) }; this.path.push(o); this.sub = null; }
   ellipse(x, y, rx, ry) { for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU; this[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rx, y + Math.sin(a) * ry); } }
-  stroke() { const c = rgba(this.strokeStyle), w = this.lineWidth / 2; for (const s of this.path) { if (s.arc) this.put(RING, w, c, s.x, s.y, s.r, 0, s.a, s.s); else for (let i = 0; i + 3 < s.length; i += 2) this.put(LINE, w, c, s[i], s[i + 1], s[i + 2], s[i + 3]); } }
+  stroke() { const c = rgba(this.strokeStyle), w = this.lineWidth / 2; for (const s of this.path) { if (s.arc && s.r > 26) { const n = Math.max(1, Math.ceil(s.s / .34)), h = s.s / n / 2; for (let i = 0; i < n; i++) { const t = s.a + h * (2 * i + 1); this.put(ARC, w, c, s.x, s.y, s.r, 0, Math.cos(t), Math.sin(t), h, Math.tan(h)); } } else if (s.arc) this.put(RING, w, c, s.x, s.y, s.r, 0, s.a, s.s); else for (let i = 0; i + 3 < s.length; i += 2) this.put(LINE, w, c, s[i], s[i + 1], s[i + 2], s[i + 3]); } }
   fill() { const c = rgba(this.fillStyle); for (const s of this.path) { if (s.arc) this.put(DISC, 0, c, s.x, s.y, s.r, 0); else for (let i = 2; i + 3 < s.length; i += 2) this.put(TRI, 0, c, s[0], s[1], s[i], s[i + 1], s[i + 2], s[i + 3]); } }
   fillRect(x, y, w, h) { this.put(BOX, 0, rgba(this.fillStyle), x, y, x + w, y + h); } strokeRect(x, y, w, h) { this.beginPath(); this.rect(x, y, w, h); this.stroke(); }
   /** A tint that grows from distance r0 to r1 around the middle. */

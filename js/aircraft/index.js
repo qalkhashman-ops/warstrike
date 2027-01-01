@@ -12,7 +12,7 @@
  *   dry           share of full thrust without the burner, .6 if left out     hyper   scramjet: lights above `on`, leaves ordinary flight at `from`, ends at `top`, in Mach
  *   swat          burns down one close missile by itself every cd seconds     jam     share of radar missiles it blinds, cone: cosine of the angle from the nose it covers, -1 for all round
  *   hidden        not in the menu
- *   salvo         hold FIRE to send air-to-air missiles at one target after another
+ *   loader        share of the usual reload time     salvo         hold FIRE to send air-to-air missiles at one target after another
  *   caps, multi   bigger magazines for some weapons; hold FIRE to work through several targets     dark   harder to see at night
  * model: mesh nodes named elevL/R, flapL/R, ailL/R, rudL/R, finL/R, canL/R, wingL/R, nozL/R move; materials named skin, dark, metal, store, glass get their surface treatment. */
 import a10 from './a10.js';
