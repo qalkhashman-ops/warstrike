@@ -8,7 +8,8 @@ async function send(url, o = {}) { for (let i = 0; ; i++) { const body = o.form?
 /** Roblox works through uploads one by one: ask until it is done. */
 async function finish(op) { const id = op.operationId || op.path?.split('/').pop(); for (let i = 0; i < 100 && !op.done; i++) { await sleep(WAIT); op = await send(`/assets/v1/operations/${id}`); } if (op.error) throw new Error(op.error.message || JSON.stringify(op.error)); if (!op.done) throw new Error('Roblox did not finish in time'); return op.response; }
 const hash = files => { const h = crypto.createHash('sha1'); for (const f of files) h.update(fs.readFileSync(path.join(ROOT, f))); return h.digest('hex'); }, HELP = { 401: 'The API key is wrong or expired.', 403: 'The API key lacks a permission, or belongs to another account. It needs Assets (read and write) and universe with publish for this game.' };
-async function upload(name, file, type, mime, title, key) {
+async function upload(...a) { for (let i = 1; ; i++) try { return await once(...a); } catch (e) { if (i > 4 || [401, 403].includes(e.status)) throw new Error(`${a[0]}: ${e.message}`, { cause: e }); console.log(`${a[0]}: ${e.message}, trying again`); await sleep(WAIT * 4 * i); } } // Roblox's importer sometimes gives up for no reason
+async function once(name, file, type, mime, title, key) {
   if (db.assets[name] && db.made[name] === key) return false; const r = await finish(await send('/assets/v1/assets', { method: 'POST', form: () => { const f = new FormData(); f.append('request', JSON.stringify({ assetType: type, displayName: title, description: 'WARSTRIKE', creationContext: { creator: { userId: USER } } })); f.append('fileContent', new Blob([fs.readFileSync(file)], { type: mime }), path.basename(file)); return f; } }));
   const id = +(r.assetId || r.path?.split('/').pop()); if (!id) throw new Error('no asset number in ' + JSON.stringify(r)); db.assets[name] = id; db.made[name] = key; save(); console.log(`${name} uploaded as ${id}${r.moderationResult ? ', ' + r.moderationResult.moderationState : ''}`); return true;
 }
@@ -23,4 +24,4 @@ try {
   execFileSync('node', [path.join(HERE, 'build.mjs')], { stdio: 'inherit' });
   const r = await finish(await send(`/assets/v1/assets/${PLACE}`, { method: 'PATCH', form: () => { const f = new FormData(); f.append('request', JSON.stringify({ assetId: +PLACE, assetType: 'Place', published: true })); f.append('fileContent', new Blob([fs.readFileSync(path.join(HERE, 'out/WARSTRIKE.rbxl'))], { type: 'application/octet-stream' }), 'WARSTRIKE.rbxl'); return f; } }));
   if (r.isPublished === false) stop('Roblox saved the place but did not publish it. Check that the key has universe with publish.'); console.log(`\nPublished version ${r.revisionId || '?'}: https://www.roblox.com/games/${PLACE}`);
-} catch (e) { stop(`${HELP[e.status] || ''} ${e.message}`.trim()); }
+} catch (e) { stop(`${HELP[e.status || e.cause?.status] || ''} ${e.message}`.trim()); }

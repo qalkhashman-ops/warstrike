@@ -140,7 +140,7 @@ def main():
         def close(G, no): key = f'{season}_{chr(97 + no)}'; G.save(os.path.join(OUT, key + '.glb')); print(key, '%.1f MB' % (os.path.getsize(os.path.join(OUT, key + '.glb')) / 1e6), len(land[key]), 'tiles')
         for x, y in todo:
             pic, rel = Image.open(os.path.join(OUT, 'tiles', f'{x}_{y}{tail}.jpg')), Image.open(os.path.join(OUT, 'tiles', f'{x}_{y}n.png'))
-            if G and len(G.b) > 16.2e6: close(G, no); no += 1; G = None
+            if G and len(G.b) > 8.2e6: close(G, no); no += 1; G = None
             if not G: G = A.Glb(); G.reach = HALF / U
             a = E[y * n:(y + 1) * n + 1, x * n:(x + 1) * n + 1]; X, Z = np.meshgrid((-HALF + (x * n + q) * step) / U, (-HALF + (y * n + q) * step) / U); P = np.stack([X, a / U, Z], -1).reshape(-1, 3); uv = np.stack(np.meshgrid((PAD + q / n * PX) / (PX + 2 * PAD), (PAD + q / n * PX) / (PX + 2 * PAD)), -1).reshape(-1, 2); nr = NR[y * n:(y + 1) * n + 1, x * n:(x + 1) * n + 1].reshape(-1, 3)
             low = [P[e] - np.array([0, 70 / U, 0]) for e in edges]; P2 = np.concatenate([P] + low); N2 = np.concatenate([nr] + [nr[e] for e in edges]); T2 = np.concatenate([uv] + [uv[e] for e in edges]); name = f't{x:02}{y:02}'
