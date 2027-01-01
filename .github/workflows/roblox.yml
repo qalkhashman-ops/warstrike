@@ -24,7 +24,7 @@ jobs:
           lua5.3 roblox/test/parity.lua /tmp/a.txt
       - name: Upload and publish
         env:
-          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY || secrets.AZ }}
           ROBLOX_USER_ID: '1193269217'
           ROBLOX_PLACE_ID: '72513270278722' # everything in this game is replaced
         run: node roblox/publish.mjs
