@@ -7,7 +7,7 @@ import { TEX } from '../core/textures.js';
 import { lit } from '../core/shadows.js';
 import { surfaceAt, heightAt, waterAt } from '../world/terrain.js';
 
-const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color();
+const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), V4 = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3(), C = new THREE.Color();
 
 /** GPU-instanced particle ring buffer: the CPU writes a particle once at birth, the vertex shader animates it. */
 class Particles {
@@ -62,25 +62,26 @@ class Particles {
     this.n = 0;
   }
 }
-/** Fireballs: 32-frame pictures of a simulated 3D burst. Fire is added as light, soot covers what is behind it. */
+/** Fireballs: 32-frame films of simulated burning gas, three in the air and one on the ground. Fire is added as light, soot covers what is behind it. They carry on in the direction the exploding thing was flying, until the air stops them. */
 class Booms {
   constructor(n) {
     this.n = n; this.i = 0; const g = new THREE.InstancedBufferGeometry(), p = new THREE.PlaneGeometry(2, 2); g.index = p.index; g.setAttribute('position', p.attributes.position); g.instanceCount = n; this.live = 0;
-    this.a = ['aP', 'aT'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); for (let i = 0; i < n; i++) this.a[1].array[i * 4] = -1e3;
+    this.a = ['aP', 'aT', 'aV'].map(k => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); for (let i = 0; i < n; i++) this.a[1].array[i * 4] = -1e3;
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: U.time, t: { value: W.tex.boom }, ...SKYU },
-      vertexShader: SKY_GLSL + /* glsl */`attribute vec4 aP, aT; uniform float uT; varying vec2 vU; varying vec3 vHT, vHS; varying float vK; flat varying float vV; void main(){ float k = (uT - aT.x) / aT.y; if (k < 0. || k >= 1.) { gl_Position = vec4(2., 2., 2., 1.); return; } vK = k; vV = aT.z; float s = aT.w; vU = vec2(position.x * sign(s) * .5 + .5, position.y * .5 + .5); float r = aT.z > .5 ? 0. : s * 1.3, c = cos(r), n = sin(r); vec2 q = mat2(c, n, -n, c) * position.xy;
-        vec4 mv = viewMatrix * vec4(aP.xyz + vec3(3., 1.5, 1.) * (uT - aT.x) * (aT.z > .5 ? 1. : 1.4), 1.); if (aT.z > .5) { vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; vec3 rt = normalize(cross(up, vec3(0., 0., 1.)) + vec3(1e-4, 0., 0.)); mv.xyz += (rt * q.x + up * (q.y + .72)) * aP.w; } else mv.xy += q * aP.w; mv.xyz *= 1. - min(.35, aP.w * .6 / max(-mv.z, 1.)); WS_AIR_V(cameraPosition + (vec4(mv.xyz, 0.) * viewMatrix).xyz) gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; varying vec3 vHT, vHS; varying float vK; flat varying float vV; vec3 fr(float f){ f = min(f, 31.); vec2 c = vec2(mod(f, 8.), floor(f / 8.) + floor(vV + .5) * 4.); return texture2D(t, (c + clamp(vec2(vU.x, 1. - vU.y), .006, .994)) / 8.).rgb; }
-        void main(){ float f = pow(vK, .72) * 31.; vec3 a = mix(fr(floor(f)), fr(floor(f) + 1.), fract(f)); if (a.g < .008 && a.r < .01) discard; float T = a.r * 1.3; vec3 em = vec3(pow(T, 1.5) * 3.2, pow(T, 2.4) * 1.75, pow(T, 4.2) * .85) * 4.2; vec3 c = vec3(.30, .275, .26) * ((WS_SUNC * WS_HERE) * .31831 * a.b * a.b * 1.5 + WS_AMB * 1.1) * a.g; gl_FragColor = vec4(c * vHT + vHS * a.g + em * (.3 + .7 * vHT), a.g); }` });
+      vertexShader: SKY_GLSL + /* glsl */`attribute vec4 aP, aT, aV; uniform float uT; varying vec2 vU; varying vec3 vHT, vHS; varying float vK; flat varying float vV, vD; void main(){ float k = (uT - aT.x) / aT.y; if (k < 0. || k >= 1.) { gl_Position = vec4(2., 2., 2., 1.); return; } vK = k; vV = aT.z; vD = aV.w; float s = aT.w; bool gr = aT.z > 2.5; vU = vec2(position.x * sign(s) * .5 + .5, position.y * .5 + .5); float r = gr ? 0. : s * 2.9, c = cos(r), n = sin(r); vec2 q = mat2(c, n, -n, c) * position.xy;
+        vec4 mv = viewMatrix * vec4(aP.xyz + vec3(3., 1.5, 1.) * (uT - aT.x) * (gr ? 1. : 1.4) + aV.xyz * (1. - exp(-(uT - aT.x) * 2.1)) / 2.1, 1.); if (gr) { vec3 up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz; vec3 rt = normalize(cross(up, vec3(0., 0., 1.)) + vec3(1e-4, 0., 0.)); mv.xyz += (rt * q.x + up * (q.y + .84)) * aP.w; } else mv.xy += q * aP.w; mv.xyz *= 1. - min(.35, aP.w * .6 / max(-mv.z, 1.)); WS_AIR_V(cameraPosition + (vec4(mv.xyz, 0.) * viewMatrix).xyz) gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: SKY_GLSL + /* glsl */`uniform sampler2D t; varying vec2 vU; varying vec3 vHT, vHS; varying float vK; flat varying float vV, vD; vec3 fr(float f){ f = min(f, 31.); vec2 c = vec2(mod(f, 8.), floor(f / 8.) + floor(vV + .5) * 4.); return texture2D(t, (c + clamp(vec2(vU.x, 1. - vU.y), .006, .994)) / vec2(8., 16.)).rgb; }
+        void main(){ float f = pow(vK, .72) * 31.; vec3 a = mix(fr(floor(f)), fr(floor(f) + 1.), fract(f)); if (a.g < .008 && a.r < .01) discard; float T = a.r * 1.3; vec3 em = vec3(pow(T, 1.5) * 3.2, pow(T, 2.4) * 1.75, pow(T, 4.2) * .85) * 4.6; vec3 c = vec3(.30, .275, .26) * vD * ((WS_SUNC * WS_HERE) * .31831 * a.b * a.b * 1.5 + WS_AMB * 1.1) * a.g; gl_FragColor = vec4(c * vHT + vHS * a.g + em * (.3 + .7 * vHT), a.g); }` });
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 6.5; G.scene.add(mesh);
   }
-  add(p, size, dur, ground) { const i = this.i = (this.i + 1) % this.n, [P, T] = this.a.map(a => a.array); P.set([p.x, p.y, p.z, size], i * 4); T.set([G.time, dur, ground ? 1 : 0, (Math.random() < .5 ? -1 : 1) * rand(.3, 1)], i * 4); for (const a of this.a) a.needsUpdate = true; }
+  /** v: how it was moving. dark: 1 is the dust of a warhead, .3 is burning fuel. late: seconds from now. */
+  add(p, size, dur, ground, v = null, dark = .7, late = 0) { const i = this.i = (this.i + 1) % this.n, [P, T, W] = this.a.map(a => a.array); let k = ground ? 3 : Math.random() * 3 | 0; if (!ground && k === this.last) k = (k + 1) % 3; if (!ground) this.last = k; P.set([p.x, p.y, p.z, size], i * 4); T.set([G.time + late, dur, k, (Math.random() < .5 ? -1 : 1) * rand(.3, 1)], i * 4); W.set([v?.x || 0, v?.y || 0, v?.z || 0, dark], i * 4); for (const a of this.a) a.needsUpdate = true; }
 }
 const RING_FS = SKY_GLSL + /* glsl */`varying vec3 vN2, vE; uniform float k; uniform vec3 col; void main(){ float f = pow(clamp(1. - abs(dot(normalize(vN2), normalize(vE))), 0., 1.), 9.); gl_FragColor = vec4(col * f * (1. - k) * (1. - k) * .55, 1.); }`;
 
 export class Effects {
   constructor(q) {
-    this.smokeP = new Particles(q.smoke, false); this.fireP = new Particles(Math.floor(q.smoke * .6), true); this.booms = new Booms(44); this.columns = [];
+    this.smokeP = new Particles(q.smoke, false); this.fireP = new Particles(Math.floor(q.smoke * .6), true); this.booms = new Booms(72); this.columns = [];
     // Tumbling rigid-body debris
     this.D = 220; this.deb = []; this.di = 0;
     const dg = new THREE.TetrahedronGeometry(1, 1); { const p = dg.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * .35); dg.computeVertexNormals(); }
@@ -90,7 +91,7 @@ export class Effects {
     // Shockwave shells and ground rings
     const sg = new THREE.SphereGeometry(1, 40, 24), rg = new THREE.RingGeometry(.8, 1, 72); rg.rotateX(-Math.PI / 2);
     this.shells = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 1 }, col: { value: new THREE.Color() } }, vertexShader: 'varying vec3 vN2,vE; void main(){ vN2 = normal; vec4 w = modelMatrix*vec4(position,1.); vE = cameraPosition - w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }', fragmentShader: RING_FS })); m.visible = false; m.renderOrder = 9; G.scene.add(m); return { m, t: 1, d: 1, r: 1 }; });
-    this.rings = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(rg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 1 } }, vertexShader: 'varying float r; void main(){ r = (length(position.xz)-.8)*5.; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float r; uniform float k; void main(){ gl_FragColor = vec4(vec3(1.,.72,.45)*sin(r*3.14159)*pow(max(1.-k,0.),1.6)*.35,1.); }' })); m.visible = false; m.renderOrder = 9; G.scene.add(m); return { m, t: 1, d: 1, r: 1 }; });
+    this.rings = Array.from({ length: 6 }, () => { const m = new THREE.Mesh(rg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 1 } }, vertexShader: 'varying float r; void main(){ r = (length(position.xz)-.8)*5.; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying float r; uniform float k; void main(){ gl_FragColor = vec4(vec3(1.,.72,.45)*sin(r*3.14159)*pow(max(1.-k,0.),1.6)*.16,1.); }' })); m.visible = false; m.renderOrder = 9; G.scene.add(m); return { m, t: 1, d: 1, r: 1 }; });
     this.lights = Array.from({ length: q.lights }, () => { const l = new THREE.PointLight(0xffa050, 0, 900, 1.4); G.scene.add(l); return { l, t: 0, d: 1, p: 0 }; });
     // Flares carry light and seduce missiles
     this.flares = [];
@@ -102,19 +103,20 @@ export class Effects {
   ring(p, r, d) { const s = this.rings.reduce((a, b) => a.t / a.d > b.t / b.d ? a : b); s.t = 0; s.d = d; s.r = r; s.m.position.copy(p); s.m.position.y = surfaceAt(p.x, p.z) + 6; s.m.visible = true; }
   flash(p, power, d = .5, k = 1) { this.gl ??= { p: new THREE.Vector3(), k: 0 }; if (power > 5e4) { this.gl.p.copy(p); this.gl.k = 1; this.gl.r = power / 26000; } const l = this.lights.reduce((a, b) => a.p * a.t < b.p * b.t ? a : b); l.l.position.copy(p); l.p = power * k; l.t = 1; l.d = d; }
   debris(p, v, n, size, speed) {
-    for (let i = 0; i < n; i++) { const d = this.deb[this.di = (this.di + 1) % this.D]; d.on = true; d.p.copy(p).addScaledVector(V.randomDirection(), size * 2); d.v.copy(v).multiplyScalar(rand(.4, .9)).addScaledVector(V.randomDirection(), rand(.2, 1) * speed); d.w.randomDirection().multiplyScalar(rand(3, 14)); d.q.random(); d.s = size * rand(.35, 1.3); d.t = rand(6, 11); d.f = i % 3 === 0; }
+    for (let i = 0; i < n; i++) { const d = this.deb[this.di = (this.di + 1) % this.D]; d.on = true; d.p.copy(p).addScaledVector(V.randomDirection(), size * 2); d.v.copy(v).multiplyScalar(rand(.4, .9)).addScaledVector(V.randomDirection(), (i % 4 ? rand(.2, 1) : rand(.9, 1.7)) * speed); d.w.randomDirection().multiplyScalar(rand(3, 14)); d.q.random(); d.s = size * rand(.35, 1.3); d.t = rand(6, 11); d.f = i % 4 === 0; if (d.tr) G.trails?.close(d.tr); d.tr = d.f && i < 24 && G.camera.position.distanceTo(p) < 5000 ? G.trails?.open('shard', d.p, clamp(size * .8, .6, 2.2)) : null; d.tt = rand(1.6, 3.4); }
   }
-  /** size is roughly the fireball radius in metres. */
-  explode(p, size, { vel = null, ground = false, debris = 0, ring = false } = {}) {
-    const near = G.camera.position.distanceTo(p), bv = V2.set(0, 0, 0); if (vel) bv.copy(vel).multiplyScalar(.3); const big = size > 45;
-    this.booms.add(p, size * (ground ? 2.3 : 2.0), 1.9 + size / 26, ground); if (big) for (let i = 0; i < 3; i++) this.booms.add(V.set(p.x + rand(-1, 1) * size, p.y + rand(0, .3) * size, p.z + rand(-1, 1) * size), size * rand(1, 1.7), 2.4 + size / 30, ground);
-    const n = near > 7000 ? 2 : big ? 9 : 5; for (let i = 0; i < n; i++) { V.randomDirection().multiplyScalar(size * rand(.4, 1.3)); if (ground) V.y = Math.abs(V.y) * 1.2; V.add(bv); V.y += size * .2; this.smoke(p, V, rand(4, 9) * (1 + size / 90), size * .4, size * rand(1.1, 1.9), .16, .15, .145, .62, 1.3); }
-    this.fire(p, V.set(0, 0, 0), .11, size * 1.1, size * 2.6, 15, 12, 9, 1); this.sparks(p, Math.min(26, 8 + size * .35), size * 5, Math.max(.7, size * .028));
+  /** size is roughly the fireball radius in metres. jet: fuel burns too, so it is a chain of fireballs, darker, longer, and it flies on. */
+  explode(p, size, { vel = null, ground = false, debris = 0, ring = false, jet = false, mine = false } = {}) {
+    const near = G.camera.position.distanceTo(p), bv = V2.set(0, 0, 0); if (vel) bv.copy(vel).multiplyScalar(jet ? .62 : .3); const big = size > 45, B = this.booms, dur = 2.0 + size / 24;
+    B.add(p, size * (ground ? 2.5 : 1.9), dur * (jet ? 1.25 : 1), ground, vel && bv, jet ? .52 : ground ? .8 : .95); if (big) for (let i = 0; i < 3; i++) B.add(V.set(p.x + rand(-1, 1) * size, p.y + rand(0, .3) * size, p.z + rand(-1, 1) * size), size * rand(1.1, 1.9), 2.4 + size / 30, ground, null, .6, rand(.03, .22));
+    if (jet && near < 9000) { for (let i = 0; i < 3; i++) { const t = [.07, .20, .38][i]; B.add(V.copy(p).addScaledVector(bv, t * rand(.6, 1)).add(V3.randomDirection().multiplyScalar(size * rand(.25, .6))), size * rand(.8, 1.7), dur * rand(.9, 1.3), ground && i < 1, vel && V3.copy(bv).multiplyScalar(rand(.75, 1.1)).addScaledVector(V4.randomDirection(), size * .35), rand(.44, .6), t); } } // the tanks go one after the other
+    const n = near > 7000 ? 2 : big ? 9 : jet ? 7 : 4, dk = jet ? .55 : 1; for (let i = 0; i < n; i++) { V.randomDirection().multiplyScalar(size * rand(.3, 1.0)); if (ground) V.y = Math.abs(V.y) * 1.2; V.addScaledVector(bv, jet ? .9 : 1); V.y += size * .2; this.smoke(p, V, rand(5, 11) * (1 + size / 90), size * .35, size * rand(1.2, 2.1), .16 * dk, .15 * dk, .145 * dk, .58, jet ? 1.9 : 1.3); }
+    this.fire(p, V.set(0, 0, 0), .07, size * .9, size * 1.9, 16, 9, 4.5, 1); this.fire(p, V, .10, size * 3.2, size * 1.2, 2.2, 1.2, .5, 1); /* the flash, and the light it throws into the air around it */ this.sparks(p, Math.min(30, 8 + size * .4), size * 6, Math.max(.6, size * .022));
     if (debris) this.debris(p, vel || bv, debris, clamp(size * .06, .8, 3.6), size * 2.2);
     if (ground && size > 14 && near < 12000) for (let i = 0, m = big ? 22 : 10; i < m; i++) { const a = i / m * 6.283 + rand(.3), sp = size * rand(1.8, 2.8); this.smoke(V2.set(p.x, p.y + size * .45, p.z), V.set(Math.cos(a) * sp, rand(3, 8), Math.sin(a) * sp), rand(3, 6), size * .25, size * rand(.7, 1.1), .44, .39, .32, .34, 1.5); } // dust driven out along the ground
-    this.shell(p, size * 5.5, .45 + size / 190, [.9, .75, .55]); if (ring) this.ring(p, size * 9, 1.1 + size / 140);
+    if (big && ground) this.shell(p, size * 5.5, .45 + size / 190, [.30, .26, .20]); /* the shock wave only shows in the dust of a big one */ if (ring && ground) this.ring(p, size * 9, 1.1 + size / 140);
     this.flash(p, size * 26000, .35 + size / 200, .22);
-    const k = clamp(1 - near / (size * 30), 0, 1); G.shake = Math.max(G.shake, k * k * 2.4); G.blurKick = Math.max(G.blurKick, k * k * 1.4); G.audio?.boom(p, size);
+    const k = clamp(1 - near / (size * 30), 0, 1); G.shake = Math.max(G.shake, k * k * 2.4); G.blurKick = Math.max(G.blurKick, k * k * 1.4); G.audio?.boom(p, size, { jet, mine });
   }
   /** A big torn-off part: tumbles, trails fire, hits the ground. */
   wreckage(root, vel, side) { G.scene.add(root); (this.wrecks ??= []).push({ root, v: vel.clone(), w: new THREE.Vector3(rand(-2, 2), rand(-3, 3), side * rand(4, 9)), t: 0, e: 0 }); }
@@ -146,12 +148,12 @@ export class Effects {
     }
     let nd = 0; for (let i = 0; i < this.D; i++) {
       const d = this.deb[i]; if (!d.on) continue; d.t -= dt;
-      if (d.t <= 0) { d.on = false; continue; }
+      if (d.t <= 0) { d.on = false; if (d.tr) { G.trails.close(d.tr); d.tr = null; } continue; }
       d.v.y -= 9.81 * dt; d.v.multiplyScalar(1 - .18 * dt); d.p.addScaledVector(d.v, dt);
       const l = d.w.length(); if (l > .01) d.q.premultiply(Q.setFromAxisAngle(V.copy(d.w).divideScalar(l), l * dt));
       const h = surfaceAt(d.p.x, d.p.z); if (d.p.y < h && waterAt(d.p.x, d.p.z)) { d.t = 0; continue; }
       if (d.p.y < h + d.s * .3 && d.v.y < 0) { d.p.y = h + d.s * .3; d.v.y *= -.32; d.v.x *= .6; d.v.z *= .6; d.w.multiplyScalar(.55); }
-      if (d.f && Math.random() < dt * 24 && d.v.lengthSq() > 60) { this.smoke(d.p, V.set(0, 2, 0), 2.2, d.s, d.s * 5, .12, .11, .1, .55); this.fire(d.p, V, .3, d.s * 1.3, d.s * .4, 6, 2.6, .8, .8); }
+      if (d.tr) { d.tt -= dt; if (d.tt < 0 || d.v.lengthSq() < 60) { G.trails.close(d.tr); d.tr = null; } else { G.trails.move(d.tr, d.p); if (Math.random() < dt * 50) this.fire(V2.copy(G.camera.position).sub(d.p).normalize().multiplyScalar(d.s * 2).add(d.p), V.copy(d.v).multiplyScalar(.85), .14, d.s * 2.2, d.s * .8, 7, 2.8, .7, .9); } }
       this.debM.setMatrixAt(nd++, M.compose(d.p, d.q, S.setScalar(d.s * Math.min(1, d.t))));
     }
     this.debM.count = nd; this.debM.visible = nd > 0; if (nd) { const m = this.debM.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, nd * 16); m.needsUpdate = true; }
@@ -160,7 +162,7 @@ export class Effects {
     if (this.gl && G.terrain) { this.gl.k = Math.max(0, this.gl.k - dt * 1.6); G.terrain.material.uniforms.uFl.value.set(this.gl.p.x, this.gl.p.y + this.gl.r * .5, this.gl.p.z, this.gl.k * this.gl.k * this.gl.r); }
     this.smokeP.flush(); this.fireP.flush();
   }
-  clear() { for (const k of this.wrecks || []) G.scene.remove(k.root); if (this.wrecks) this.wrecks.length = 0; this.columns.length = 0; this.flares.length = 0; for (const p of [this.smokeP, this.fireP]) { p.a[2].array.fill(-1); p.n = p.max; } this.booms.a[1].array.fill(-1e3); this.booms.a[1].needsUpdate = true; for (const d of this.deb) d.t = 0; }
+  clear() { for (const k of this.wrecks || []) G.scene.remove(k.root); if (this.wrecks) this.wrecks.length = 0; this.columns.length = 0; this.flares.length = 0; for (const p of [this.smokeP, this.fireP]) { p.a[2].array.fill(-1); p.n = p.max; } this.booms.a[1].array.fill(-1e3); this.booms.a[1].needsUpdate = true; for (const d of this.deb) { d.t = 0; d.tr = null; } }
 }
 /** Additive volumetric cone used for searchlights, radar sweeps, afterburners and launch plumes. Apex at origin, opens along +Y. */
 export function lightCone(len, r0, r1, color, { power = 1, sweep = false } = {}) {

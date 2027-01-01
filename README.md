@@ -110,4 +110,4 @@ Two more are under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-
 - [Eurofighter Typhoon - Fighter Jet - Free](https://sketchfab.com/3d-models/eurofighter-typhoon-fighter-jet-free-992bcc8987964ca09d55410330aa8579) by bohmerang
 - [Sukhoi Su-35 - Fighter Jet - Free](https://sketchfab.com/3d-models/sukhoi-su-35-fighter-jet-free-3213a404e5cb4fb68f778b9acae5109c) by bohmerang
 
-All were reduced and repacked, with the control surfaces separated and the landing gear replaced. Engine: [three.js](https://threejs.org) (MIT). All sounds are synthesised by `tools/sfx.py`. All places and enemy forces are fictional.
+All were reduced and repacked, with the control surfaces separated and the landing gear replaced. Engine: [three.js](https://threejs.org) (MIT). All sounds are synthesised by `tools/sfx.py` and `tools/sfx2.py` (guns shot by shot, launches, explosions). Fireballs are filmed from a small fluid simulation, `tools/boom.py`. All places and enemy forces are fictional.

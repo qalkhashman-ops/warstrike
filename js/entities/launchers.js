@@ -79,7 +79,7 @@ export class Unit {
     const near = this.cool < 22; this.raise += ((near ? 1 : 0) - this.raise) * damp(near ? .35 : .6, dt); if (this.type === 'tel') this.turret.rotation.x = 1.5 * (this.raise - 1); else this.turret.rotation.x = .12 + .45 * this.raise;
     if (near && !this.told) { this.told = true; G.mission?.erecting?.(this); }
     if (this.cool <= 0) {
-      const city = WD.sites.filter(s => s.type === 'city'), aim = aimAt(city[Math.random() * city.length | 0]), m = this.type === 'tel' ? new Ballistic(this, aim) : new Cruise(this, aim); G.missiles.push(m); this.cool = rand(70, 110); this.told = false; G.audio?.launch(this.pos, 'ballistic'); for (let i = 0; i < 20; i++) G.fx.smoke(V.copy(this.pos), W.set(rand(-26, 26), rand(0, 10), rand(-26, 26)), rand(6, 12), 5, 28, .62, .52, .4, .7); G.mission?.launched?.(this, m);
+      const city = WD.sites.filter(s => s.type === 'city'), aim = aimAt(city[Math.random() * city.length | 0]), m = this.type === 'tel' ? new Ballistic(this, aim) : new Cruise(this, aim); G.missiles.push(m); this.cool = rand(70, 110); this.told = false; G.audio?.launch(this.pos, { type: 'ballistic' }); for (let i = 0; i < 20; i++) G.fx.smoke(V.copy(this.pos), W.set(rand(-26, 26), rand(0, 10), rand(-26, 26)), rand(6, 12), 5, 28, .62, .52, .4, .7); G.mission?.launched?.(this, m);
     }
   }
   sam(dt) {

@@ -73,7 +73,7 @@ class Missile {
   /** The seeker lets go. The first message is for a player who was the target, the second for a player who fired it. */
   lose(victim, shooter) { if (victim && this.target?.isPlayer) { say(victim, 'good'); G.mission?.dodged(this); } else if (shooter && this.owner.isPlayer) say(shooter, 'warn'); this.target = null; this.decoy = null; }
   ignite() {
-    this.lit = true; this.trail = G.trails.open(this.w.heavy ? 'heavy' : TRAIL[this.w.type], this.pos); G.audio?.launch(this.pos, this.w.type); if (G.camera.position.distanceTo(this.pos) > 2500) return;
+    this.lit = true; this.trail = G.trails.open(this.w.heavy ? 'heavy' : TRAIL[this.w.type], this.pos); G.audio?.launch(this.pos, this.w, !!this.owner.isPlayer); if (G.camera.position.distanceTo(this.pos) > 2500) return;
     for (let i = 0; i < (this.w.type === 'rocket' ? 1 : 9); i++) G.fx.smoke(this.pos, V.copy(this.vel).multiplyScalar(rand(.35, .9)).add(W.randomDirection().multiplyScalar(6)), rand(1.2, 2.4), 1.0, rand(4, 7), .86, .87, .9, .5);
     if (this.w.type !== 'rocket') { G.fx.flash(this.pos, 26000, .16); if (this.owner.isPlayer) G.shake = Math.max(G.shake, .35); }
   }
@@ -117,10 +117,10 @@ export class Weapons {
     this.mesh = new THREE.InstancedMesh(g, m, this.max); this.mesh.frustumCulled = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.renderOrder = 8; this.cB = new THREE.Color(9, 4.6, 1.5); this.cR = new THREE.Color(3, 8, 3);
     for (let i = 0; i < this.max; i++) { this.mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); this.mesh.setColorAt(i, this.cB); } this.mesh.count = 0; this.mesh.visible = false; G.scene.add(this.mesh);
   }
-  bullet(pos, vel, dmg, owner, size) { const i = this.i = (this.i + 1) % this.max, b = this.b[i]; b.on = true; b.p.copy(pos); b.v.copy(vel); b.t = 2.1; b.d = dmg; b.o = owner; b.s = size; }
+  bullet(pos, vel, dmg, owner, size) { const i = this.i = (this.i + 1) % this.max, b = this.b[i]; b.on = true; b.p.copy(pos); b.v.copy(vel); b.t = 2.1; b.d = dmg; b.o = owner; b.s = size; b.past = false; }
   /** Fires the cannon this frame. Rounds converge slightly towards `aim` if given. The drum empties, then the barrels cool and it refills. */
   gun(p, dt, aim) {
-    const s = p.spec.gun, g = p.gun; g.firing = false; if (!s) return false; if (g.jam || !p.alive || p.dying) return false; g.firing = true; g.idle = 0; const rps = s.rpm / 60; g.ammo -= rps * dt; if (g.ammo <= 0) { g.ammo = 0; g.jam = true; }
+    const s = p.spec.gun, g = p.gun; g.firing = false; if (!s) return false; if (g.jam || !p.alive || p.dying) return false; g.firing = true; g.hot = G.time; g.idle = 0; const rps = s.rpm / 60; g.ammo -= rps * dt; if (g.ammo <= 0) { g.ammo = 0; g.jam = true; }
     g.acc += rps / s.per * dt; const m = V.copy(p.model.gun).applyQuaternion(p.quat).add(p.pos).clone(), dir = aim || p.fwd;
     while (g.acc >= 1) { g.acc--; D.copy(dir); D.x += rand(-1, 1) * s.spread; D.y += rand(-1, 1) * s.spread; D.z += rand(-1, 1) * s.spread; W.copy(D).normalize().multiplyScalar(s.speed).add(p.vel); this.bullet(O.copy(m).addScaledVector(W, g.acc * s.per / rps), W, s.dmg, p, s.size); }
     if (G.camera.position.distanceToSquared(m) < 4e6) {
@@ -137,7 +137,7 @@ export class Weapons {
     if (!this.ready(p, slot)) return null; const w = p.weapons[slot], d = WEAPONS[w.id]; w.n--; w.gap = d.gap; w.idle = 0; w.t = 0;
     w.side = w.side ? 0 : 1; const bay = p.spec.bay, wide = bay ? bay[0] : d.type === 'rocket' ? 5.6 : p.id === 'a10' ? 3.6 + (w.n % 3) * 1.6 : p.id === 'f15sa' ? 4 : d.seeker === 'ir' ? 3 : 1.4, pos = V.set((w.side ? 1 : -1) * wide, bay ? -2.2 : -1.6, bay ? (w.n % 3 - 1) * bay[1] : 0).applyQuaternion(p.quat).add(p.pos), vel = S.copy(p.vel);
     if (d.type === 'rocket') vel.addScaledVector(W.copy(p.fwd).addScaledVector(p.right, rand(-.008, .008)).addScaledVector(p.up, rand(-.006, .01)), 300); else vel.addScaledVector(p.up, -7);
-    const m = new Missile(d, p, target, pos, p.fwd, vel); G.missiles.push(m); if (!d.quiet) { p.bayT = 2.4; reveal(p, target); } if (p.isPlayer && d.type !== 'rocket') G.shake = Math.max(G.shake, .16); return m;
+    const m = new Missile(d, p, target, pos, p.fwd, vel); G.missiles.push(m); if (!d.quiet) { p.bayT = 2.4; reveal(p, target); } if (p.isPlayer && d.type !== 'rocket') { G.shake = Math.max(G.shake, .16); if (d.type === 'missile' && d.cls !== 'ir') G.audio?.release(); } return m;
   }
   sam(site, target) { const w = WEAPONS[site.w || 'sam'], p = V.copy(site.pos); p.y += 7; const dir = W.copy(target.pos).sub(p).normalize(); dir.y = Math.max(dir.y, .55); dir.normalize(); const m = new Missile(w, site, target, p, dir, S.copy(dir).multiplyScalar(120)); G.missiles.push(m); for (let i = 0; i < 14; i++) G.fx.smoke(p, V.set(rand(-16, 16), rand(0, 5), rand(-16, 16)), rand(3, 7), 2.5, rand(10, 17), .62, .52, .40, .6); return m; }
   /** One flare press. Mashing the button saturates the air and makes each further flare worth less; one well-timed pair in a hard break is worth more than ten. */
@@ -155,7 +155,8 @@ export class Weapons {
     FRESH[0] = FRESH[1] = false; let n = 0;
     for (let i = 0; i < this.max; i++) {
       const b = this.b[i]; if (!b.on) continue; b.t -= dt; V.copy(b.p); b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); let dead = b.t <= 0;
-      if (!dead) for (const e of foes(b.o.team ? 1 : 0)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? (b.o.isPlayer ? 11 + Shield.aim * .03 : 8.5) : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : b.o.isPlayer ? 1.7 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); dead = true; break; } }
+      if (!dead) for (const e of foes(b.o.team ? 1 : 0)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? (b.o.isPlayer ? 11 + Shield.aim * .03 : 8.5) : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : b.o.isPlayer ? 1.7 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); if (b.o.isPlayer && e.kind !== 'ground') G.audio?.pang(b.p); dead = true; break; } }
+      if (!dead && b.o.team && !b.past && segDist(V, b.p, G.camera.position) < 26) { b.past = true; G.audio?.snap(b.p); }
       if (!dead) { const h = surfaceAt(b.p.x, b.p.z); if (b.p.y < h) { b.p.y = h + .5; const wet = waterAt(b.p.x, b.p.z); if (G.camera.position.distanceToSquared(b.p) < 1.6e7) { G.fx.smoke(b.p, W.set(rand(-3, 3), rand(8, 20) * b.s, rand(-3, 3)), 1.5, 1.5, 7 * b.s, wet ? .7 : .34, wet ? .75 : .29, wet ? .8 : .23, .6); if (!wet) G.fx.fire(b.p, Z, .1, 1.5, 3.5 * b.s, 7, 3.6, 1.2, 1); } dead = true; } else if (b.p.y < 1300 && hitsBuilding(b.p)) { G.fx.sparks(b.p, 2, 30, .8); dead = true; } }
       if (dead) { b.on = false; continue; }
       const k = b.s * clamp(G.camera.position.distanceTo(b.p) / 300, 1, 6); this.mesh.setColorAt(n, b.o.team ? this.cR : this.cB); this.mesh.setMatrixAt(n++, M.compose(b.p, Q.setFromUnitVectors(F, D.copy(b.v).normalize()), S.set(k, k, 1 + b.s * .3)));

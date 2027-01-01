@@ -16,6 +16,7 @@ export const STYLE = {
   boost: { w0: 9, w1: 82, life: 26, a: .95, c: [.84, .82, .8], swirl: 3.6, rate: 1.7, mpt: 230, hot: 1 },
   vortex: { w0: .07, w1: .55, life: .75, a: .62, c: [.95, .97, 1], swirl: .12, rate: 7, mpt: 9, hot: 0, thread: 1 }, // thread: a wound-up core with no outline
   strake: { w0: .16, w1: .85, life: .30, a: .42, c: [.95, .97, 1], swirl: .2, rate: 9, mpt: 9, hot: 0, thread: 1 },
+  shard: { w0: .35, w1: 4.6, life: 3.6, a: .78, c: [.10, .095, .09], swirl: .8, rate: 3.5, mpt: 34, hot: 1 }, // burning pieces of an aircraft
   damage: { w0: 1.8, w1: 14, life: 5, a: .82, c: [.1, .095, .09], swirl: 1.4, rate: 5, mpt: 50, hot: 0 },
 };
 export class Trails {
@@ -53,7 +54,7 @@ export class Trails {
   }
   /** Start a trail. Returns null when every slot is in use, which callers can ignore. */
   open(style, pos, scale = 1) {
-    if (!this.free.length) return null; const s = STYLE[style], row = this.free.pop();
+    if (this.free.length < (style === 'shard' ? 16 : 1)) return null; /* missiles always find a free one */ const s = STYLE[style], row = this.free.pop();
     const t = { row, s, scale, head: 0, count: 0, last: -1, gain: 1, on: true, seed: Math.random() * 60, p: pos.clone(), dt: s.life / (K - 6) }; this.live.push(t); this.point(t, pos); this.point(t, pos); return t;
   }
   point(t, p) { t.head = (t.head + 1) % K; t.count = Math.min(t.count + 1, K); t.last = G.time; this.write(t, p); }

@@ -181,7 +181,7 @@ export class Aircraft {
   /** A missile took a wing. Nothing the pilot does matters any more: the jet rolls towards the missing side and falls until it hits the ground. */
   loseWing(side, src) {
     if (!this.alive || this.wing || this.shield > 0) return false; if (src) this.hitBy = src; this.wing = side; this.dying = 90; this.hovering = false; this.special = null; this.hp = Math.min(this.hp, this.maxHp * .2); this.spin = side * rand(2.6, 4.6); this.tumble = rand(-.5, .5); this.wasHit = 1;
-    const t = this.model.tear(side); t.free && (this.freeWing = t.free); t.root.position.copy(this.root.position); t.root.quaternion.copy(this.root.quaternion); G.fx.wreckage(t.root, V.copy(this.vel).multiplyScalar(.86).addScaledVector(this.right, side * rand(12, 26)).addScaledVector(this.up, rand(6, 22)), side); X.copy(this.right).multiplyScalar(side * this.model.wing.root * 1.4 * this.root.scale.x).add(this.pos); G.fx.explode(X, 9, { vel: this.vel, debris: 14 }); G.fx.sparks(X, 24, 60, 1);
+    const t = this.model.tear(side); t.free && (this.freeWing = t.free); t.root.position.copy(this.root.position); t.root.quaternion.copy(this.root.quaternion); G.fx.wreckage(t.root, V.copy(this.vel).multiplyScalar(.86).addScaledVector(this.right, side * rand(12, 26)).addScaledVector(this.up, rand(6, 22)), side); X.copy(this.right).multiplyScalar(side * this.model.wing.root * 1.4 * this.root.scale.x).add(this.pos); G.fx.explode(X, 9, { vel: this.vel, debris: 14, jet: true, mine: !!this.hitBy?.isPlayer || this.isPlayer }); G.fx.sparks(X, 24, 60, 1);
     if (this.isPlayer) { say('WING GONE, NO CONTROL', 'bad'); G.shake = 2; G.audio?.tear(); } this.credit(); return true;
   }
   damage(n, src) {
@@ -190,14 +190,14 @@ export class Aircraft {
     return true;
   }
   /** What every hit does besides taking strength away. */
-  hurtBy(n, src) { this.wasHit = .5; this.calm = 0; if (src) this.hitBy = src; if (this.isPlayer) { G.hurt = Math.min(1, (G.hurt || 0) + n / 45); G.shake = Math.max(G.shake, Math.min(1.4, n / 34)); G.audio?.clank(); buzz(Math.min(120, 20 + n * 3)); if (this.hp < this.maxHp * .4) G.audio?.caution('damage'); } }
+  hurtBy(n, src) { this.wasHit = .5; this.calm = 0; if (src) this.hitBy = src; if (this.isPlayer) { G.hurt = Math.min(1, (G.hurt || 0) + n / 45); G.shake = Math.max(G.shake, Math.min(1.4, n / 34)); if (n > 14) G.audio?.struck(); else G.audio?.clank(); buzz(Math.min(120, 20 + n * 3)); if (this.hp < this.maxHp * .4) G.audio?.caution('damage'); } }
   /** Burning and out of control, all the way down. */
-  fall(src) { if (this.dying) return; if (src) this.hitBy = src; this.credit(); this.dying = 90; this.spin = rand(-3, 3); this.special = null; this.hovering = false; G.fx.explode(this.pos, 13, { vel: this.vel, debris: 6 }); if (this.isPlayer) { say('ON FIRE, NO CONTROL', 'bad'); G.shake = 1.6; } }
+  fall(src) { if (this.dying) return; if (src) this.hitBy = src; this.credit(); this.dying = 90; this.spin = rand(-3, 3); this.special = null; this.hovering = false; G.fx.explode(this.pos, 13, { vel: this.vel, debris: 6, jet: true, mine: !!this.hitBy?.isPlayer || this.isPlayer }); if (this.isPlayer) { say('ON FIRE, NO CONTROL', 'bad'); G.shake = 1.6; } }
   credit() { const s = this.hitBy; if (this.credited) return; this.credited = true; if (this.isPlayer) say(`SHOT DOWN BY ${s?.label || 'GROUND FIRE'}`, 'bad'); G.mission?.killed(this, s); }
   crash(y) { this.pos.y = y + 3; if (this.isPlayer && this.hp > 0) say('IMPACT WITH TERRAIN', 'bad'); if (!this.credited && (this.wasHit || !this.isPlayer)) this.credit(); this.destroy(true); }
   destroy(ground = false) {
     if (!this.alive) return; this.alive = false; this.show(false); this.vapor.stop(); if (this.dt) { G.trails.close(this.dt); this.dt = null; } this.hp = 0;
-    if (this.isPlayer) buzz([200, 60, 300]); G.fx.explode(this.pos, ground ? 34 : 25, { vel: ground ? null : this.vel, ground, debris: 22, ring: ground }); if (ground) G.fx.column(this.pos, 12, 60); if (this.isPlayer) G.onPlayerDown?.();
+    if (this.isPlayer) buzz([200, 60, 300]); G.fx.explode(this.pos, ground ? 34 : 25, { vel: ground ? null : this.vel, ground, debris: 22, ring: ground, jet: true, mine: !!this.hitBy?.isPlayer || this.isPlayer }); if (ground) G.fx.column(this.pos, 12, 60); if (this.isPlayer) G.onPlayerDown?.();
   }
   dispose() { this.rwy = null; this.alive = false; this.freeWing?.(); this.vapor.stop(); if (this.dt) G.trails.close(this.dt); G.scene.remove(this.root); }
 }
