@@ -109,5 +109,11 @@ n=int(1.0*SR); q=np.arange(n)/SR; r=rnd(4700); z=sum(np.sin(2*np.pi*120*k*q+k*k*
 for _ in range(95): i=r.integers(0,n-900); m=int(r.uniform(60,700)); cr[i:i+m]+=r.standard_normal(m)*np.exp(-np.arange(m)/m*5)*r.uniform(.4,1.6)
 put('laser',fit(hp(np.stack([z+hp(cr,1500),z+hp(np.roll(cr,301),1500)],1).T,150).T,-12.5),'128k',True)
 n=int(.7*SR); q=np.arange(n)/SR; put('lasert',fade(fit(np.sin(2*np.pi*(260*q+1500*.11*(1-np.exp(-q/.11))))*np.exp(-q*8)+bp(r.standard_normal(n),900,6000)*np.exp(-q*26)*.5,-15,.2),.001,.3),'64k')
+# ---------- the catapult: a heavy clank, steam tearing along the deck for two seconds, the piston slamming into the water brake, steam dying away
+D_=4.2; o=[]
+for sd in (4800,4831):
+    r=rnd(sd); n=int(D_*SR); q=np.arange(n)/SR; x=clunk(n,sd,92,1.)*1.1; up=np.clip(q/1.9,0,1); g=np.where(q<1.9,.25+.9*up**1.3,1.15*np.exp(-(q-1.9)*2.4)); x+=u(shape(D_,lambda t,f:band(f,260,1500+3600*np.clip(t/1.9,0,1),1)*(t>.02),seed=sd+1))*g*.62; rum=u(shape(D_,lambda t,f:band(f,45,230,1),seed=sd+2)); x+=rum*np.where(q<1.9,.4+.6*up,np.exp(-(q-1.9)*3))*.8
+    k=int(1.9*SR); m=n-k; e=clunk(m,sd+5,58,1.2)*2.6; e+=(lp((1-q[:m]/.007)*np.exp(-q[:m]/.007),2400)*1.6+np.sin(2*np.pi*(36*q[:m]+30*.08*(1-np.exp(-q[:m]/.08))))*np.exp(-q[:m]*6)*1.6); x[k:]+=e; o.append(echo(small(x,mid=1.5,lowg=.7),1.8,.35,1300,sd))
+m=min(map(len,o)); put('catapult',fade(fit(np.stack([o[0][:m]*.8+o[1][:m]*.3,o[1][:m]*.8+o[0][:m]*.3],1),-11.5),.001,1.1),'112k')
 for k,v in LOUD.items(): print(k,v,end='  ')
 print(); print(sum(os.path.getsize(f'{O}/{f}') for f in os.listdir(O))//1024,'KB',len(os.listdir(O)))

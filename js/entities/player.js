@@ -4,6 +4,7 @@ import { WEAPONS, WORLD, PACE } from '../config.js';
 import { Aircraft, steer, outOfBounds, lockRange } from './aircraft.js';
 import { surfaceAt, lineOfSight } from '../world/terrain.js';
 import { knows } from './sensors.js';
+import { MAP } from '../world/maps.js';
 import { S, buzz } from '../core/settings.js';
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3(), U2 = new THREE.Vector3(), T = [];
@@ -60,7 +61,7 @@ export class Player {
     if (p.rwy) a = { ...a, ability: false, dodge: false, fire: false, firePress: false, gun: false, flare: false };
     if (a.ability) { const r = p.useAbility(); if (r) say(r, 'warn'); else if (r === null) { const v = p.spec.ability.id === 'vtol'; if (v) { this.thr = p.hovering ? .5 : 1; this.off.x = this.off.y = 0; this.aim.copy(p.fwd); G.input.burner = false; if (p.hovering && !this.said.hover) { this.said.hover = true; say('SWIPE UP: FORWARD  SIDE: TURN  THROTTLE: UP / DOWN', 'warn'); } } say(v ? (p.hovering ? 'HOVER MODE' : 'WINGBORNE FLIGHT') : p.spec.ability.name, 'good'); G.audio?.whoosh(); } }
     if (a.dodge && p.spec.tvc > .5) { const r = p.dodge(); if (r) { this.why = r; this.noLock = .8; G.audio?.no(); } else if (r === null) { this.aim.copy(p.fwd); this.off.x = this.off.y = 0; G.audio?.whoosh(); } }
-    if (outOfBounds(p.pos)) { this.oob += dt; if (this.oob > 8) { D.set(-p.pos.x, 0, -p.pos.z).normalize(); D.y = p.pos.y > WORLD.ceiling ? -.4 : 0; this.aim.lerp(D.normalize(), damp(1.6, dt)).normalize(); } } else this.oob = 0;
+    if (outOfBounds(p.pos)) { this.oob += dt; if (this.oob > 8) { D.set(MAP.x - p.pos.x, 0, MAP.z - p.pos.z).normalize(); D.y = p.pos.y > WORLD.ceiling ? -.4 : 0; this.aim.lerp(D.normalize(), damp(1.6, dt)).normalize(); } } else this.oob = 0;
     // ---- weapons. A new button selects that weapon; the same button again is the smart lock.
     const n = p.weapons.length; if (a.slot !== undefined && a.slot < n) { if (a.slot === this.slot) this.smartLock(); else this.swap(a.slot); } if (a.next) this.swap((this.slot + 1) % n); if (a.prev) this.swap((this.slot + n - 1) % n); if (a.target) this.smartLock();
     this.track(dt); const w = this.weapon; this.gunSight();

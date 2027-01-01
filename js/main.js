@@ -18,6 +18,8 @@ import { buildStorm, updateStorm, lightning } from './entities/storm.js';
 import { buildClouds } from './world/clouds.js';
 import { buildBases } from './world/bases.js';
 import { buildRamp, updateRamp } from './world/ramp.js';
+import { loadShips, buildShips, updateShips } from './world/ships.js';
+import { MAP, setMap } from './world/maps.js';
 import { Effects } from './entities/effects.js';
 import { warm } from './core/warm.js';
 import { Trails } from './entities/trails.js';
@@ -41,6 +43,7 @@ const store = { get(k) { try { return localStorage[k]; } catch { return undefine
 let post, player, hud, radar, menu, sheet, last = 0, downT = 0, hadLock = false, near = 6;
 
 async function boot() {
+  setMap(store.get('wsMap'));
   const params = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
   G.debug = params.has('debug'); G.hz = +params.get('hz') || 60; G.qName = params.get('q') || store.get('wsQuality') || (touch ? 'low' : 'medium'); if (!QUALITY[G.qName]) G.qName = 'medium'; const q = G.q = { ...QUALITY[G.qName] }; if (q.lite && !params.get('q') && Math.min(innerWidth, innerHeight) >= 640 && (navigator.deviceMemory || 4) >= 4) q.lite = false; // a tablet shows the difference and has the memory: full-size textures and jets even on LOW
   G.hzMax = G.hz; tint('warm'); const L = $('load').style; $('tip').textContent = TIPS[Math.random() * TIPS.length | 0];
@@ -48,11 +51,11 @@ async function boot() {
   await step('STARTING RENDERER', .04, () => {
     G.renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' }); // the canvas only ever receives the finished picture. The tone curve is in js/core/post.js
     G.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; G.renderer.info.autoReset = false;
-    G.scene = new THREE.Scene(); walkVisible(G.scene); G.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, near, 120000); G.camera.position.set(-15200, 900, 9800); installHaze(); buildShadows(q);
+    G.scene = new THREE.Scene(); walkVisible(G.scene); G.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, near, 120000); G.camera.position.set(MAP.sea ? MAP.x : -15200, 900, MAP.sea ? MAP.z : 9800); installHaze(); buildShadows(q);
   });
-  await step('LOADING THE THEATER', .1, () => loadWorld(q, k => bar(.1 + k * .4))); await step('LOADING AIRCRAFT', .5, () => loadAircraft(q, k => bar(.5 + k * .15))); await step('MAKING MATERIALS', .66, buildTextures);
+  await step('LOADING THE THEATER', .1, () => loadWorld(q, k => bar(.1 + k * .4))); await step('LOADING AIRCRAFT', .5, () => Promise.all([loadAircraft(q, k => bar(.5 + k * .15)), loadShips()])); await step('MAKING MATERIALS', .66, buildTextures);
   await step('SCATTERING SUNLIGHT', .72, buildSky); await step('RAISING MOUNTAINS', .78, () => { buildTerrain(q); setWeather('clear', 4); }); await step('PLANTING FORESTS', .80, () => buildTrees(q)); await step('BUILDING CITIES', .82, () => buildCities(q)); await step('STARTING TRAFFIC', .84, () => buildTraffic(q)); await step('GATHERING CLOUDS', .85, () => buildClouds(q));
-  await step('ARMING', .88, () => { buildBases(); buildRamp(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); buildStorm(q); });
+  await step('ARMING', .88, () => { buildBases(); buildRamp(); buildShips(); G.fx = new Effects(q); G.trails = new Trails(q.trail); G.say = say; G.weapons = new Weapons(); buildStorm(q); });
   await step('CHECKING SYSTEMS', .92, () => {
     G.input = new Input(); G.audio = new Audio(); post = new Post(q); player = new Player(); radar = new Radar(); hud = new Hud(); menu = new Menu(deploy); toMenu(); G.radar = radar;
     sheet = new Settings({ quality: n => { store.set('wsQuality', n); const u = new URL(location.href); u.searchParams.delete('q'); u.hash = ''; location.replace(u); }, resized: resize, closed: () => menu.glow(), test: tell => speedTest({ frame, post, hud, player }, tell) });
@@ -68,14 +71,14 @@ function resize() { if (document.activeElement?.id === 'cap') return; /* the key
 /** Respawns in one game, the same in every mode. */
 const LIVES = 3; let lives = LIVES, offered = false;
 let drawn = 0, odd = false, intro = null; const Q = new THREE.Quaternion();
-const TIPS = ['Tap a weapon twice to lock the nearest target.', 'Turning hard costs speed. Level out to get it back.', 'Against heat seekers, cut the throttle before you drop flares.', 'Fly across a radar missile, not towards it, and it loses you.', 'Clouds and fog hide you from heat seekers.', 'The F-22 and Su-57 can stop in mid-air: press Dodge just before a missile hits.', 'Press Spec in the F-35B below 800 km/h to hover.', 'On the runway: throttle up, then swipe up when the bar is full.', 'You can type your own frame rate limit in Settings.', 'The B-1B and the F-117 cannot shoot back, so two fighters fly with them.', 'Laser-guided bombs need clear air. Satellite-guided ones do not.', 'In the B-1B, hold Fire and the bombs move from target to target.', 'The F-117 is hardest to find at night.'];
+const TIPS = ['Tap a weapon twice to lock the nearest target.', 'Turning hard costs speed. Level out to get it back.', 'Against heat seekers, cut the throttle before you drop flares.', 'Fly across a radar missile, not towards it, and it loses you.', 'Clouds and fog hide you from heat seekers.', 'The F-22 and Su-57 can stop in mid-air: press Dodge just before a missile hits.', 'Press Spec in the F-35B below 800 km/h to hover.', 'On the runway: throttle up, then swipe up when the bar is full.', 'You can type your own frame rate limit in Settings.', 'The B-1B and the F-117 cannot shoot back, so two fighters fly with them.', 'Laser-guided bombs need clear air. Satellite-guided ones do not.', 'In the B-1B, hold Fire and the bombs move from target to target.', 'The F-117 is hardest to find at night.', 'Ships see you late if you stay below 60 metres.', 'Sea-skimming cruise missiles are the best way to sink a carrier. Bombs need several runs.', 'On the carrier, push the throttle all the way up and hold on.'];
 function setMode(m) { G.mode = m; G.input?.release(); if (G.debug) console.info('MODE', m); document.body.dataset.mode = m; }
 function clearField() { G.mission = null; player.remove(); clearJets(); clearGround(); G.weapons.clear(); G.fx.clear(); }
 function toMenu() { setMode('menu'); hadLock = offered = false; downT = 0; clearField(); $('pause').hidden = $('down').hidden = true; menu.show(true); G.audio?.quiet(); if (document.pointerLockElement) document.exitPointerLock(); hud.clear(); post.cut(); }
 async function deploy() {
   const c = G.camera, from = { p: c.position.clone(), q: c.quaternion.clone(), fov: c.fov }, near_ = G.mode === 'menu' && menu.low;
   G.audio.start(); menu.show(false); $('down').hidden = $('pause').hidden = true; await menu.loading?.catch(() => {}); clearField(); G.score = G.kills = 0; G.feed.length = 0; G.feedDirty = true; G.hurt = G.shake = 0; downT = 0; settled = false; offered = false; lives = LIVES; $('lives').textContent = lives; $('now').hidden = true;
-  const m = startMission(menu.mission, menu.tier, menu.start === 'runway', !AIRCRAFT[menu.id].air), at = m.entry(); setMode('play'); player.deploy(menu.id, menu.loadout, at); post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined }); if (menu.mission === 'intercept' && !at.rwy) { player.thr = 1; G.input.burner = true; } G.input.lock(); radar.resize(); tint(menu.id); swoop(from, near_);
+  const m = startMission(menu.mission, menu.tier, menu.low, !AIRCRAFT[menu.id].air), at = m.entry(); setMode('play'); player.deploy(menu.id, menu.loadout, at); post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined }); if (menu.mission === 'intercept' && !at.rwy) { player.thr = 1; G.input.burner = true; } G.input.lock(); radar.resize(); tint(menu.id); swoop(from, near_);
   if (G.input.touch) { try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch { /* iPhone Safari has neither */ } }
 }
 /** The camera glides from wherever it was into its place behind the jet. */
@@ -91,6 +94,7 @@ function respawn() {
   if (lives < 1 || !G.mission || G.mission.over !== null) return; lives--; offered = false; downT = 0; $('lives').textContent = lives; $('now').hidden = true; $('down').hidden = true; flash(); setMode('play'); player.deploy(menu.id, menu.loadout, G.mission.back()); player.p.shield = 6; G.hurt = G.shake = 0; G.slowT = 0; post.cut(); Object.assign(G.input, { burner: false, edge: {}, dx: 0, dy: 0, drag: false, slot: undefined, thr: undefined }); G.input.lock(); radar.resize(); swoop({ p: G.camera.position.clone(), q: G.camera.quaternion.clone(), fov: 50 }, false); say(lives ? `${lives} RESPAWN${lives > 1 ? 'S' : ''} LEFT` : 'LAST JET', 'warn'); buzz(40);
 }
 function pause(v) { if (v && G.mode !== 'play') return; if (v) { setMode('pause'); $('pause').hidden = false; { const c = G.renderer.domElement; $('pinfo').textContent = `${sent(G.q.label)} quality, ${post.w} by ${post.h} (${Math.round(post.scale * 100)}%), ${lastFps} frames a second${S.cap ? ` (limit ${S.cap})` : ''}${post.gov.hot > 1 ? '. The tablet is hot and slows itself down' : ''}`; } G.audio.quiet(); if (document.pointerLockElement) document.exitPointerLock(); } else { $('pause').hidden = true; setMode('play'); G.input.edge = {}; G.input.lock(); last = performance.now(); } }
+G.onCatapult = () => { G.audio?.catapult(); buzz(160); G.blurKick = 1; };
 G.onPlayerDown = () => { G.audio.quiet(); downT = 2.2; };
 let settled = true;
 /** Pay out the sortie once, however it ended. A failed mission still pays for what was shot down. */
@@ -130,7 +134,7 @@ export function frame(dt) {
   if (playing) { player.cam(dt); if (intro && p.alive) { const c = G.camera, k = Math.min(1, (intro.t += dt) / intro.dur), e = k * k * k * (k * (6 * k - 15) + 10); c.position.lerpVectors(intro.p, c.position, e); Q.copy(c.quaternion); c.quaternion.copy(intro.q).slerp(Q, e); c.fov = intro.fov + (c.fov - intro.fov) * e; c.updateProjectionMatrix(); const g = surfaceAt(c.position.x, c.position.z) + 1.4; if (c.position.y < g) c.position.y = g; if (k >= 1) { intro = null; player.fov += .1; } } else intro = null; } else { focus = menu.update(dt) * 6; dof = .5; mask = 200; }
   G.lamp = !playing ? (menu.low ? 1.5 : .9) : p.pos.y < 700 ? 1.3 * smooth(110, 12, p.pos.y - surfaceAt(p.pos.x, p.pos.z)) * (p.rwy || p.off < 20 ? 1 : 0) : 0; // floodlights of the base, at night
   { const c = G.camera, n = (playing ? p.rwy || p.off < 8 && p.pos.y - surfaceAt(p.pos.x, p.pos.z) < 60 : menu.low) ? 2.2 : near; if (c.near !== n) { c.near = n; c.updateProjectionMatrix(); post?.cut(); } } // close to the ground the camera must not cut into it
-  G.fine = (post ? post.scale : 1) * [1, .85, .7, .55][G.ease]; G.camera.updateMatrixWorld(); updateWeather(dt); updateStorm(dt); updateShadows(); updateTerrain(); viewCities(); updateRamp(); updateTrees(); updateTraffic(post ? post.h : innerHeight); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
+  G.fine = (post ? post.scale : 1) * [1, .85, .7, .55][G.ease]; G.camera.updateMatrixWorld(); updateWeather(dt); updateStorm(dt); updateShadows(); updateTerrain(); viewCities(); updateRamp(); updateShips(dt); updateTrees(); updateTraffic(post ? post.h : innerHeight); const boost = playing && p.alive && p.ctl.boost ? 1 : 0; blur += (boost - blur) * damp(3, dt); const kick = Math.min(1, G.blurKick); if (playing && player.view === 2) mask = 4;
   if (G.debug && drawn < 3) console.info('DRAW', ++drawn);
   G.ink.u.uA.value = S.huda / 100 * (intro ? smooth(.55, 1, intro.t / intro.dur) : 1); // drawn into the same picture, so it has to be ready before it
   if (G.mode === 'play' && p?.alive) { odd = !odd; const fast = dt < .0105; if (!fast || odd) hud.draw(player); if (!fast || !odd) radar.draw(p, player); } /* above 95 frames a second the two take turns */ else if (G.mode !== 'pause') { hud.clear(); if (G.mode === 'down' || G.mode === 'play') hud.feed(); }

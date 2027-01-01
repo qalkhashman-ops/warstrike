@@ -49,6 +49,10 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 **The other five:** Su-35S (SPEC flips it over and points the nose at your target), Eurofighter Typhoon (SPEC is a vertical dash; Meteor missiles keep their speed), J-20 (no gun and no bombs; SPEC hides it while it fires), F-117 (no radar, gun, burner or air-to-air missiles; SPEC makes it a ghost) and B-1B (its wings swing with the speed; hold FIRE to bomb one target after another; SPEC folds the wings and lights four burners). Two fighters escort the last two. Jets stay locked in missions they have no weapons for: F-117 and B-1B in the three air missions, J-20 in the two ground missions. Open theater takes every jet. Unguided bombs show where they will land. Laser bombs need clear air, satellite-guided ones do not.
 
+**Two maps:** the highland coast, and an open ocean with mountains far on the horizon where you launch from your own carrier's catapult: throttle all the way up and hold on. Pick the map at the top of the mission list.
+
+**Enemy fleets:** a carrier with destroyers and frigates lies off the coast and in the ocean. The Carrier strike mission is over when all of them are sunk. They fire missiles, their deck cannons shoot at you and at your weapons, and the carrier keeps launching fighters. Below about 60 metres they see you late. Sea-skimming missiles (LRASM, JASSM, Storm Shadow) work best.
+
 **Stall dodge (F-22, Su-57, Su-35S):** the thrust-vectoring jets pull their nose past the vertical, ride on their belly like an air brake, hang on their engines for a moment and fall back through the horizon. Missiles and jets about to hit you fly past. Afterwards you are slow, so use it late and get your speed back.
 
 **Warnings:** no voices, only F/A-18 style tones and a line of small text at the bottom of the screen.
@@ -83,6 +87,7 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 - `js/world`: terrain, woods, buildings, weather, clouds, ground units
 - `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation, rain and lightning
 - `js/game`: missions and career
+- `js/world/maps.js`, `js/world/ships.js`, `js/entities/navy.js`: the two theaters, the ships and what they do in a fight. The ship models, paint and baked shade are made by `tools/ships.py`
 - `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, cities with their street plans, lamps and traffic routes, texture compression, the newer jets in `tools/jets/`, baked sunlight, atmosphere, clouds, trees, explosions, F-15SA conversion, every sound). The game never runs them.
 
 Speed: ground pictures ship as compressed GPU textures (ETC2), one of everything is drawn once behind the loading screen so nothing has to be built in mid-flight, only what is in view is drawn, nearest first, and haze is worked out per corner instead of per pixel.

@@ -7,6 +7,7 @@ import { flareOdds } from './weapons.js';
 import { knows, sense } from './sensors.js';
 import { surfaceAt, lineOfSight } from '../world/terrain.js';
 import { roofAt } from '../world/city.js';
+import { MAP, reach } from '../world/maps.js';
 
 const V = new THREE.Vector3(), D = new THREE.Vector3(), W = new THREE.Vector3(), T = [];
 /** One pilot. Skill (0-1) decides how well he times flares, cools his engine, notches radar missiles, manages speed and aims. */
@@ -54,7 +55,7 @@ class Pilot {
       if (p.abilityCd <= 0 && (this.abT = (this.abT || 0) - dt) < 0) { this.abT = .5; const id = p.spec.ability.id; if (id === 'snap' && d < 1800 && nose < .6 && Math.random() < .4 * this.skill) p.useAbility(); else if (id === 'aesa' && d > 6000) p.useAbility(); else if (id === 'ambush' && d > 3500 && d < 15000 && this.lock > .4) p.useAbility(); else if (id === 'surge' && p.pos.y < t.pos.y - 1200 && alt > 600) p.useAbility(); }
       if (d < 450 + this.skill * 600 && p.fwd.dot(dir) > .9935 && p.spec.gun && !p.gun.jam) this.burst = .3; if ((this.burst -= dt) > 0) { W.copy(p.fwd); const e = .031 * (1.2 - this.skill); W.x += rand(-1, 1) * e; W.y += rand(-1, 1) * e; G.weapons.gun(p, dt, W); }
     } else { this.lock = 0; this.wayT -= dt; if (this.wayT < 0 || p.pos.distanceTo(this.way) < 900) this.pickWay(); dir.copy(this.way).sub(p.pos).normalize(); c.boost = false; }
-    if (Math.max(Math.abs(p.pos.x), Math.abs(p.pos.z)) > WORLD.limit) dir.set(-p.pos.x, 0, -p.pos.z).normalize(); if (p.pos.y > 9000) dir.y = Math.min(dir.y, -.15);
+    if (reach(p.pos) > WORLD.limit) dir.set(MAP.x - p.pos.x, 0, MAP.z - p.pos.z).normalize(); if (p.pos.y > 9000) dir.y = Math.min(dir.y, -.15);
     let need = -1e9; const far = clamp(1.25 / (p.bend || 1.25), 1, 1.8); for (const k of [1, 2.4, 4.4, 7]) { W.copy(p.pos).addScaledVector(p.vel, k * far); need = Math.max(need, Math.max(surfaceAt(W.x, W.z), roofAt(W.x, W.z, 40)) + 150 + k * 14 - W.y); } // the ground always gets the last word
     if (need > 0) { const k = clamp(need / 260, .15, 1); W.copy(p.fwd); W.y = 0; W.normalize(); dir.lerp(W, k * .6); dir.y = Math.max(dir.y, .25 + k * .9); dir.normalize(); gain = 1.3; c.brake = false; if (k > .6) c.boost = true; }
     steer(p, dir, gain); if (c.pitch > .9 && this.skill < .85) c.pitch = .9;

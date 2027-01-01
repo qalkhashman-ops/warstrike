@@ -5,19 +5,22 @@ import { surfaceAt } from '../world/terrain.js';
 import { spawnJet, clearJets } from '../entities/ai.js';
 import { addUnit, addStrike, clearGround, cruiseMissile, aimAt } from '../entities/launchers.js';
 import { restoreCities } from '../world/city.js';
+import { MAP } from '../world/maps.js';
+import { HOME, catapult } from '../world/ships.js';
+import { battleGroup, homeFleet } from '../entities/navy.js';
 
 /* Every mission runs in both modes. `tier` 1-6 scales numbers, defences, enemy skill and how many missiles may chase you at once.
  * To add one: write a class with begin(), think(dt) and goals(), and list it in MISSIONS. */
 const V = new THREE.Vector3(), v3 = (x, y, z) => new THREE.Vector3(x, y, z), pick = a => a[Math.random() * a.length | 0], shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const above = (x, z, h) => v3(x, surfaceAt(x, z) + h, z);
-const PAY = { air: [420, 130], cruise: [260, 80], ballistic: [700, 220], sam: [320, 90], sam2: [520, 150], tel: [600, 180], radar: [380, 110], building: [340, 100], msl: [45, 18] };
+const PAY = { air: [420, 130], cruise: [260, 80], ballistic: [700, 220], sam: [320, 90], sam2: [520, 150], tel: [600, 180], radar: [380, 110], building: [340, 100], msl: [45, 18], carrier: [2600, 850], warship: [620, 190] };
 
 /** The home base, looking north along the runway: the harbour city ahead, the mountains on the right, the hangars on the left. */
-export function runway() { const b = siteById('saqr'), at = 1080, [x, z] = siteWorld(b, at, -260), [x1, z1] = siteWorld(b, at - 1000, -260); return { base: b, pos: v3(x, surfaceAt(x, z), z), dir: v3(x1 - x, 0, z1 - z).normalize(), len: at + 1830, half: 29 }; }
+export function runway() { if (MAP.sea) return catapult(); const b = siteById('saqr'), at = 1080, [x, z] = siteWorld(b, at, -260), [x1, z1] = siteWorld(b, at - 1000, -260); return { base: b, pos: v3(x, surfaceAt(x, z), z), dir: v3(x1 - x, 0, z1 - z).normalize(), len: at + 1830, half: 29 }; }
 
 class Mission {
   constructor(def, tier) { this.def = def; this.tier = tier; this.k = 1 + .24 * (tier - 1); this.t = 0; this.over = null; this.kills = 0; this.credits = 0; this.xp = 0; this.city = 100; this.salvo = 1 + (tier - 1 >> 1); this.skill = clamp(.19 + tier * .1, .28, .9); this.left = 0; }
-  start() { clearJets(); clearGround(); restoreCities(); this.begin(); this.air = this.at; if (this.escort) { const r = this.rwy && runway(), p = r ? r.pos : this.at.pos; this.wingmen(2, p.x, p.z, r ? 700 : 1500); say('TWO FIGHTERS ARE COVERING YOU', 'good'); } if (this.rwy) this.at = { rwy: runway() }; }
+  start() { clearJets(); clearGround(); restoreCities(); if (MAP.sea) homeFleet(); this.begin(); this.air = this.at; if (this.escort) { const r = this.rwy && runway(), p = r ? r.pos : this.at.pos; this.wingmen(2, p.x, p.z, r ? 700 : 1500); say('TWO FIGHTERS ARE COVERING YOU', 'good'); } if (this.rwy) this.at = { rwy: runway() }; }
   /** After losing a jet: back in from where this mission starts in the air, a little higher. */
   back() { const p = this.air.pos.clone(); p.y = Math.max(p.y, surfaceAt(p.x, p.z) + 700); return { pos: p, dir: this.air.dir, speed: this.air.speed }; }
   /** Where the player enters: position, direction, speed. */
@@ -27,7 +30,7 @@ class Mission {
   killed(e, src) {
     const me = !!src?.isPlayer; if (e.isPlayer) return; if (e.kind === 'air') { if (me) { this.kills++; G.kills++; this.pay('air', e.ace ? 2.5 : 1, `SPLASH ${e.label}`); } }
     else if (e.kind === 'msl') { if (me) { G.kills++; this.pay(e.type, 1, `${e.label} INTERCEPTED`); } }
-    else if (me) { G.kills++; this.pay(e.type, e.what === 'command bunker' || e.what === 'fuel farm' ? 1.5 : 1, `${e.label} DESTROYED`); }
+    else if (me) { G.kills++; this.pay(e.type, e.what === 'command bunker' || e.what === 'fuel farm' ? 1.5 : 1, `${e.label} ${e.ship ? 'SUNK' : 'DESTROYED'}`); }
     this.lost?.(e, src);
   }
   dodged(m, shot) { this.pay('msl', shot ? 1.5 : 1); }
@@ -45,13 +48,13 @@ class Mission {
 
 class Intercept extends Mission { // cruise missiles hug the terrain towards the coast; stop them before they arrive
   begin() {
-    const b = siteById('saqr'), [x, z] = siteWorld(b, 1500, -260); this.at = { pos: v3(x, b.h + 260, z), dir: v3(1, .12, -.35).normalize(), speed: 235 }; this.waves = Math.min(4, 2 + Math.floor(this.tier / 3)); this.wave = 0; this.next = 2; this.down = 0; this.total = 0; this.hit = 14 + 2 * this.tier; for (let i = 0; i < this.waves; i++) this.total += this.size(i); if (this.tier > 2) this.wingmen(this.tier > 4 ? 2 : 1, x, z, 500); say('CRUISE MISSILES INBOUND, STAY LOW AND LOOK EAST', 'warn');
+    const sea = MAP.sea, b = siteById('saqr'), [x, z] = sea ? [MAP.x - 900, MAP.z] : siteWorld(b, 1500, -260); this.at = { pos: v3(x, (sea ? 60 : b.h) + 260, z), dir: v3(1, .12, sea ? 0 : -.35).normalize(), speed: 235 }; this.waves = Math.min(4, 2 + Math.floor(this.tier / 3)); this.wave = 0; this.next = 2; this.down = 0; this.total = 0; this.hit = 14 + 2 * this.tier; for (let i = 0; i < this.waves; i++) this.total += this.size(i); if (this.tier > 2) this.wingmen(this.tier > 4 ? 2 : 1, x, z, 500); say('CRUISE MISSILES INBOUND, STAY LOW AND LOOK EAST', 'warn');
   }
   size(i) { return 3 + Math.round(this.tier * .7) + (i >> 1); }
   think(dt) {
     this.live = G.missiles.filter(m => m.alive && m.strategic && m.team === 1); if ((this.next -= dt) < 0 && this.wave < this.waves) {
-      const n = this.size(this.wave), z0 = rand(-9000, 15000), city = [siteById('marsa'), siteById('marsa'), siteById('saqr')]; for (let i = 0; i < n; i++) { const x = rand(9500, 13500), z = clamp(z0 + (i - n / 2) * 900 + rand(-300, 300), -16000, 22000), p = above(x, z, 90); cruiseMissile(p, aimAt(pick(city), .5), 215 + this.tier * 9 + rand(-8, 8)); }
-      if (this.tier > 1) this.jets(Math.min(4, (this.tier > 2 ? 1 : 0) + (this.tier >> 1)), i => [rand(9000, 14000), z0 + i * 700, 1500], { home: v3(-2000, 0, z0 * .5), range: 7000 }); if (this.wave) { say(`WAVE ${this.wave + 1} OF ${this.waves}`, 'warn'); } this.wave++; this.next = 62 - this.tier * 3;
+      const sea = MAP.sea, n = this.size(this.wave), z0 = sea ? MAP.z + rand(-11000, 11000) : rand(-9000, 15000), city = sea ? [HOME.site] : [siteById('marsa'), siteById('marsa'), siteById('saqr')]; for (let i = 0; i < n; i++) { const x = sea ? MAP.x + rand(19000, 23000) : rand(9500, 13500), z = sea ? z0 + (i - n / 2) * 800 + rand(-300, 300) : clamp(z0 + (i - n / 2) * 900 + rand(-300, 300), -16000, 22000), p = above(x, z, sea ? 45 : 90); cruiseMissile(p, aimAt(pick(city), .5), 215 + this.tier * 9 + rand(-8, 8)); }
+      if (this.tier > 1) this.jets(Math.min(4, (this.tier > 2 ? 1 : 0) + (this.tier >> 1)), i => [MAP.x + rand(9000, 14000), z0 + i * 700, 1500], { home: v3(MAP.x + (sea ? 5000 : -2000), 0, sea ? MAP.z : z0 * .5), range: 7000 }); if (this.wave) { say(`WAVE ${this.wave + 1} OF ${this.waves}`, 'warn'); } this.wave++; this.next = 62 - this.tier * 3;
     }
     if (this.wave >= this.waves && !this.live.length && this.t > 10) this.end(true); else if (!this.live.length && this.wave < this.waves) this.next = Math.min(this.next, 5);
   }
@@ -82,28 +85,48 @@ class Hunt extends Mission { // find launchers before their countdown ends; they
   goals() { const next = Math.min(...this.tels.filter(t => t.alive).map(t => t.cool)); const f = a => `${a.filter(t => !t.alive).length}/${a.length}`; return [`DESTROY LAUNCHERS ${f(this.tels)}  RADARS ${f(this.radars)}`, isFinite(next) ? `NEXT LAUNCH IN ${Math.floor(Math.max(next, 0) / 60)}:${String(Math.floor(Math.max(next, 0) % 60)).padStart(2, '0')}` : 'LAUNCHERS ARE DOWN']; }
 }
 class Sweep extends Mission { // clear the sky, then meet their ace
-  begin() { this.home = v3(4000, 0, 2000); this.at = { pos: v3(-9000, 2700, 2000), dir: v3(1, .02, 0).normalize(), speed: 275 }; this.need = 3 + this.tier * 2; this.down = 0; this.out = 0; this.next = 0; if (this.tier > 1) this.wingmen(this.tier > 3 ? 2 : 1, -9000, 2000, 2400); }
-  think(dt) { const n = this.bandits(), max = Math.min(6, 2 + (this.tier >> 1)); if ((this.next -= dt) < 0 && n < max && this.out < this.need) { this.next = 6; const ace = this.out === this.need - 1; this.out++; const z = rand(-7000, 11000); this.jets(1, () => [rand(9000, 12500), z, rand(1500, 3000)], ace ? { ace: true, name: pick(['ACE "VOLKOV"', 'ACE "REAPER"', 'ACE "KESTREL"']), skill: clamp(this.skill + .25, 0, 1), id: this.tier > 2 ? 'f22' : 'su57', home: this.home, basic: false } : { home: this.home, range: 8000 }); if (ace) { say('ENEMY ACE ENTERING THE AREA', 'warn'); } } if (this.down >= this.need) this.end(true); }
+  begin() { const X = MAP.x, Z = MAP.z; this.home = v3(X + 4000, 0, Z + 2000); this.at = { pos: v3(X - 9000, 2700, Z + 2000), dir: v3(1, .02, 0).normalize(), speed: 275 }; this.need = 3 + this.tier * 2; this.down = 0; this.out = 0; this.next = 0; if (this.tier > 1) this.wingmen(this.tier > 3 ? 2 : 1, X - 9000, Z + 2000, 2400); }
+  think(dt) { const n = this.bandits(), max = Math.min(6, 2 + (this.tier >> 1)); if ((this.next -= dt) < 0 && n < max && this.out < this.need) { this.next = 6; const ace = this.out === this.need - 1; this.out++; const z = MAP.z + rand(-7000, 11000); this.jets(1, () => [MAP.x + rand(9000, 12500), z, rand(1500, 3000)], ace ? { ace: true, name: pick(['ACE "VOLKOV"', 'ACE "REAPER"', 'ACE "KESTREL"']), skill: clamp(this.skill + .25, 0, 1), id: this.tier > 2 ? 'f22' : 'su57', home: this.home, basic: false } : { home: this.home, range: 8000 }); if (ace) { say('ENEMY ACE ENTERING THE AREA', 'warn'); } } if (this.down >= this.need) this.end(true); }
   lost(e) { if (e.kind === 'air' && e.team !== 0) this.down++; }
   goals() { return [`SHOOT DOWN ENEMY FIGHTERS  ${this.down}/${this.need}`, `${this.bandits()} IN THE AREA`]; }
 }
 class Arena extends Mission { // everyone against everyone, in waves that keep getting better
-  begin() { this.home = v3(500, 0, 3000); this.at = { pos: v3(-5000, 2600, 3000), dir: v3(1, 0, 0), speed: 270 }; this.wave = 0; this.goal = 4; this.team = 10; this.next = 0; }
+  begin() { this.home = v3(MAP.x + 500, 0, MAP.z + 3000); this.at = { pos: v3(MAP.x - 5000, 2600, MAP.z + 3000), dir: v3(1, 0, 0), speed: 270 }; this.wave = 0; this.goal = 4; this.team = 10; this.next = 0; }
   think(dt) { if (this.bandits() === 0 && (this.next -= dt) < 0) { if (this.wave >= this.goal) return this.end(true); this.wave++; this.next = 3; const n = Math.min(9, 3 + this.tier + this.wave - 1); for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rand(.4); this.jets(1, () => [this.home.x + Math.cos(a) * 7500, this.home.z + Math.sin(a) * 7500, rand(1500, 3200)], { team: ++this.team, id: pick(['su57', 'f22', 'f35', 'f15sa', 'su57']), skill: clamp(this.skill + (this.wave - 1) * .07 + rand(-.12, .1), .15, 1), home: this.home, range: 4500, basic: this.tier < 3 && this.wave < 3 }); } say(`WAVE ${this.wave} OF ${this.goal}`, 'warn'); } }
   goals() { return [`FREE FOR ALL  WAVE ${this.wave}/${this.goal}`, `${this.bandits()} FIGHTERS LEFT`]; }
 }
+class Fleet extends Mission { // sink the carrier and everything that guards it
+  begin() {
+    const [x, z, h] = MAP.fleet, t = this.tier; this.ships = battleGroup(x, z, h, { ddg: t > 4 ? 2 : t > 1 ? 1 : 0, ffg: [1, 1, 2, 2, 3, 4][t - 1] }); this.flag = this.ships[0]; this.home = v3(x, 0, z); this.next = 14;
+    const from = MAP.sea ? v3(MAP.x, 0, MAP.z) : v3(x + 15500, 0, z + 5500), d = from.clone().sub(this.home).setY(0).normalize(), p = this.home.clone().addScaledVector(d, 16500); this.at = { pos: v3(p.x, Math.max(surfaceAt(p.x, p.z) + 700, 1100), p.z), dir: d.clone().negate(), speed: 265 };
+    this.jets(t > 1 ? 1 + (t >> 2) : 0, i => [x + d.x * 3000 + i * 500, z + d.z * 3000 - i * 600, 1900], { home: this.home, range: 5500 }); if (t > 2) this.wingmen(t > 4 ? 2 : 1, p.x, p.z, 1100); say('FLY LOW, THE SHIPS SEE YOU LATE', 'warn');
+  }
+  think(dt) {
+    if (!this.ships.some(s => s.alive)) return this.end(true); const cap = Math.min(4, 1 + (this.tier >> 1)); if (this.flag.alive && (this.next -= dt) < 0) { this.next = 48 - this.tier * 3; if (this.bandits() < cap) { const h = this.flag.hull, o = h.world(0, 0, h.info.z0 - 40, V); this.jets(1, () => [o.x, o.z, 300], { home: this.home, range: 6500, id: pick(['su35', 'su57']) }); say('THE CARRIER IS LAUNCHING FIGHTERS', 'warn'); } }
+  }
+  lost(e) { if (e === this.flag) say('THE CARRIER IS GOING DOWN', 'good'); }
+  goals() { const w = this.ships.slice(1), d = w.filter(s => !s.alive).length; return [`SINK THE CARRIER  ${this.flag.alive ? `${Math.ceil(this.flag.hp / this.flag.maxHp * 100)}%` : 'DONE'}`, `WARSHIPS SUNK ${d}/${w.length}`]; }
+}
 class Theater extends Mission { // sandbox only: the whole war at once, without an end
-  begin() { const b = siteById('saqr'), [x, z] = siteWorld(b, 1500, -260); this.at = { pos: v3(x, b.h + 700, z), dir: v3(.9, .05, -.3).normalize(), speed: 260 }; this.home = v3(6000, 0, 0); this.next = 20; this.raid = 45; W.pads.forEach((p, i) => { addUnit(i % 3 === 0 ? 'tel' : i % 3 === 1 ? 'radar' : 'sam', 1, p.x, p.z, i); if (i % 2) addUnit(i % 4 === 1 ? 'sam2' : 'sam', 1, p.x + 90, p.z + 70, i); }); for (const s of ['forge', 'works', 'depot']) for (const t of W.targets.filter(q => q.site === s)) addStrike(t); this.wingmen(2, x, z, 900); }
-  think(dt) { this.city = 100; if ((this.next -= dt) < 0) { this.next = 22; if (this.bandits() < 3 + this.tier) this.jets(1, () => [rand(8000, 20000), rand(-15000, 18000), rand(1500, 3500)], { home: this.home, range: 12000 }); } if ((this.raid -= dt) < 0) { this.raid = 80; const z = rand(-9000, 16000); for (let i = 0; i < 2 + this.tier; i++) cruiseMissile(above(rand(10000, 14000), z + i * 800, 90), aimAt(pick([siteById('marsa'), siteById('salim'), siteById('saqr')]), .5), 235); say('CRUISE MISSILE RAID', 'warn'); } }
-  goals() { return ['OPEN THEATER', `${this.bandits()} BANDITS  ${G.ground.filter(g => g.alive).length} GROUND TARGETS`]; }
+  begin() {
+    const sea = MAP.sea, b = siteById('saqr'), [x, z] = sea ? [MAP.x - 900, MAP.z] : siteWorld(b, 1500, -260), [fx, fz, fh] = MAP.fleet; this.at = { pos: v3(x, (sea ? 0 : b.h) + 700, z), dir: v3(.9, .05, sea ? 0 : -.3).normalize(), speed: 260 }; this.home = v3(sea ? MAP.x + 9000 : 6000, 0, sea ? MAP.z : 0); this.next = 20; this.raid = 45; this.ships = battleGroup(fx, fz, fh, { ddg: 2, ffg: 2 });
+    if (sea) this.ships.push(...battleGroup(MAP.x - 9500, MAP.z - 17500, .6, { ddg: 1, ffg: 2, n: 1 }), ...battleGroup(MAP.x + 5000, MAP.z + 17000, 1.9, { carrier: false, ddg: 1, ffg: 1, n: 2 }));
+    else { W.pads.forEach((p, i) => { addUnit(i % 3 === 0 ? 'tel' : i % 3 === 1 ? 'radar' : 'sam', 1, p.x, p.z, i); if (i % 2) addUnit(i % 4 === 1 ? 'sam2' : 'sam', 1, p.x + 90, p.z + 70, i); }); for (const s of ['forge', 'works', 'depot']) for (const t of W.targets.filter(q => q.site === s)) addStrike(t); } this.wingmen(2, x, z, 900);
+  }
+  think(dt) {
+    this.city = 100; const sea = MAP.sea; if ((this.next -= dt) < 0) { this.next = 22; if (this.bandits() < 3 + this.tier) this.jets(1, () => sea ? [MAP.x + rand(-4000, 19000), MAP.z + rand(-17000, 17000), rand(1500, 3500)] : [rand(8000, 20000), rand(-15000, 18000), rand(1500, 3500)], { home: this.home, range: 12000 }); }
+    if ((this.raid -= dt) < 0) { this.raid = 80; const z = sea ? MAP.z + rand(-11000, 11000) : rand(-9000, 16000); for (let i = 0; i < 2 + this.tier; i++) cruiseMissile(above(sea ? MAP.x + rand(19000, 22000) : rand(10000, 14000), z + i * 800, sea ? 45 : 90), aimAt(sea ? HOME.site : pick([siteById('marsa'), siteById('salim'), siteById('saqr')]), .5), 235); say('CRUISE MISSILE RAID', 'warn'); }
+  }
+  goals() { const s = this.ships.filter(q => q.alive).length; return ['OPEN THEATER', `${this.bandits()} BANDITS  ${s} SHIPS${MAP.sea ? '' : `  ${G.ground.filter(g => g.alive && !g.ship).length} GROUND TARGETS`}`]; }
 }
 export const MISSIONS = [
-  { id: 'intercept', needs: 'air', name: 'CRUISE MISSILE INTERCEPT', short: 'INTERCEPT', cls: Intercept, best: 'f15sa', text: 'Scramble. Low-flying cruise missiles are heading for the coast. Stop them before they reach the city and the air base.' },
-  { id: 'strike', needs: 'ground', name: 'FACTORY STRIKE', short: 'STRIKE', cls: StrikeMission, text: 'Break into a defended weapons plant. Flatten the marked factories, depots and bunkers.' },
-  { id: 'hunt', needs: 'ground', name: 'LAUNCHER HUNT', short: 'SEAD / TEL', cls: Hunt, text: 'Mobile launchers are counting down under a SAM umbrella. Kill the radars, find the launchers, do it before they fire.' },
-  { id: 'sweep', needs: 'air', name: 'AIR SUPERIORITY', short: 'SWEEP', cls: Sweep, text: 'Clear the mountains of enemy fighters. Their ace shows up last.' },
+  { id: 'intercept', needs: 'air', name: 'CRUISE MISSILE INTERCEPT', short: 'INTERCEPT', cls: Intercept, best: 'f15sa', text: 'Scramble. Low-flying cruise missiles are heading for the coast. Stop them before they reach the city and the air base.', sea: 'Scramble. Cruise missiles are skimming the waves towards your carrier. Stop them before they reach it.' },
+  { id: 'strike', needs: 'ground', land: true, name: 'FACTORY STRIKE', short: 'STRIKE', cls: StrikeMission, text: 'Break into a defended weapons plant. Flatten the marked factories, depots and bunkers.' },
+  { id: 'hunt', needs: 'ground', land: true, name: 'LAUNCHER HUNT', short: 'SEAD / TEL', cls: Hunt, text: 'Mobile launchers are counting down under a SAM umbrella. Kill the radars, find the launchers, do it before they fire.' },
+  { id: 'fleet', needs: 'ground', name: 'CARRIER STRIKE', short: 'FLEET', cls: Fleet, text: 'An enemy aircraft carrier and its warships. Sink them all. The carrier keeps launching fighters until it goes down, and the cannons on deck shoot at you and at your missiles.' },
+  { id: 'sweep', needs: 'air', name: 'AIR SUPERIORITY', short: 'SWEEP', cls: Sweep, text: 'Clear the mountains of enemy fighters. Their ace shows up last.', sea: 'Clear the sky over the fleet of enemy fighters. Their ace shows up last.' },
   { id: 'ffa', needs: 'air', name: 'FREE FOR ALL', short: 'ARENA', cls: Arena, text: 'No wingmen, no friends. Four waves, each better than the one before.' },
-  { id: 'open', name: 'OPEN THEATER', short: 'OPEN', cls: Theater, sandbox: true, text: 'The whole war at once: raids, fighters, SAM sites and every plant. No end, no failure.' },
+  { id: 'open', name: 'OPEN THEATER', short: 'OPEN', cls: Theater, sandbox: true, text: 'The whole war at once: raids, fighters, SAM sites, every plant and an enemy fleet. No end, no failure.', sea: 'The whole war at once: two carrier groups, raids on your own carrier and fighters everywhere. No end, no failure.' },
 ];
 /** alone: this jet cannot defend itself, so two fighters come along. */
-export function startMission(id, tier, onRunway = false, alone = false) { const d = MISSIONS.find(m => m.id === id) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.rwy = onRunway; m.escort = alone && id !== 'ffa'; m.start(); return m; }
+export function startMission(id, tier, onRunway = false, alone = false) { const d = MISSIONS.find(m => m.id === id && !(m.land && MAP.sea)) || MISSIONS[0]; const m = G.mission = new d.cls(d, tier); m.rwy = onRunway; m.escort = alone && id !== 'ffa'; m.start(); return m; }

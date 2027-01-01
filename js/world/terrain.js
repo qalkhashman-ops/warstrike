@@ -4,15 +4,15 @@ import { SKY_GLSL, SKYU } from '../core/sky.js';
 import { TEX } from '../core/textures.js';
 import { W, N, CELL, SIZE, HALF } from './data.js';
 
-// ---------- height queries. Outside the map the land is mirrored; the west is open sea. ----------
-const PER = 2 * (N - 1), mir = i => { i = (i % PER + PER) % PER; return i < N ? i : PER - i; }, at = (i, j) => W.H[mir(j) * N + (i < 0 ? 0 : mir(i))];
+// ---------- height queries. North, south and east of the map the land is mirrored. West of it lies a sea as wide as the map itself, and beyond that the same coast again, looking back. ----------
+const PER = 2 * (N - 1), SEA = N, west = i => i < -SEA ? -SEA - i : 0, mir = i => { i = (i % PER + PER) % PER; return i < N ? i : PER - i; }, at = (i, j) => W.H[mir(j) * N + mir(i < 0 ? west(i) : i)];
 export function heightAt(x, z) {
   const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j; let a, b, c, d;
   if (i >= 0 && j >= 0 && i < N - 1 && j < N - 1) { const H = W.H, k = j * N + i; a = H[k]; b = H[k + 1]; c = H[k + N]; d = H[k + N + 1]; } else { a = at(i, j); b = at(i + 1, j); c = at(i, j + 1); d = at(i + 1, j + 1); }
   return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v); // exactly the rendered triangle
 }
 export const surfaceAt = (x, z) => Math.max(0, heightAt(x, z));
-const mapped = (m, x, z) => { const i = Math.round((x + HALF) / CELL), j = Math.round((z + HALF) / CELL); return i < 0 ? 0 : m[mir(j) * N + mir(i)]; };
+const mapped = (m, x, z) => { const i = Math.round((x + HALF) / CELL), j = Math.round((z + HALF) / CELL); return i < -SEA ? m[mir(j) * N + mir(west(i))] : i < 0 ? 0 : m[mir(j) * N + mir(i)]; };
 /** Sea, lake or river? */
 export const waterAt = (x, z) => mapped(W.sdf, x, z) < 127;
 /** Height of the tree tops above the ground. */
@@ -30,14 +30,14 @@ function bounds() { // lowest and highest point of every patch at every level
 let cnt = 0, cntF = 0, instF, meshF, FARD = 5600, FAR0 = 5600;
 function visit(l, i, j) {
   const s = PATCH << l, w = s * CELL, x = i * s * CELL - HALF, z = j * s * CELL - HALF, [n, b] = mm[l]; let hi = 0;
-  if (i >= 0 && j >= 0 && i < n && j < n) hi = Math.max(0, b[(j * n + i) * 2 + 1]); else if (i >= 0) { const a = i < n ? i : 2 * n - 1 - i, c = j < 0 ? -1 - j : j < n ? j : 2 * n - 1 - j; hi = Math.max(0, a >= 0 && a < n && c >= 0 && c < n ? b[(c * n + a) * 2 + 1] : 0) + (l < 3 ? 60 : 0); }
+  if (i >= 0 && j >= 0 && i < n && j < n) hi = Math.max(0, b[(j * n + i) * 2 + 1]); else if (i >= 0 || i < -n) { const a = i < 0 ? -n - 1 - i : i < n ? i : 2 * n - 1 - i, c = j < 0 ? -1 - j : j < n ? j : 2 * n - 1 - j; hi = Math.max(0, a >= 0 && a < n && c >= 0 && c < n ? b[(c * n + a) * 2 + 1] : 0) + (l < 3 ? 60 : 0); }
   box.min.set(x, 0, z); box.max.set(x + w, hi + 1, z + w); const d = box.distanceToPoint(cam);
   if (l > 0 && d < reach[l - 1]) { const a = cam.x > x + w / 2 ? 1 : 0, c = cam.z > z + w / 2 ? 1 : 0; visit(l - 1, i * 2 + a, j * 2 + c); visit(l - 1, i * 2 + 1 - a, j * 2 + c); visit(l - 1, i * 2 + a, j * 2 + 1 - c); visit(l - 1, i * 2 + 1 - a, j * 2 + 1 - c); return; } // nearest first: hills then hide the ground behind them before it is painted
   if (!fr.intersectsBox(box)) return; const f = d > FARD; if ((f ? cntF : cnt) >= MAX) return; const k = (f ? cntF++ : cnt++) * 4, A = f ? instF.array : inst.array; A[k] = i * s; A[k + 1] = j * s; A[k + 2] = 1 << l; A[k + 3] = l < LV ? reach[l] : 1e9;
 }
 export function updateTerrain() {
   const c = G.camera; cam.copy(c.position); fr.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); cnt = cntF = 0; FARD = FAR0 * (.55 + .45 * G.fine); mesh.material.uniforms.uFar.value = FARD * 1.1;
-  visit(LV, 0, 0); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) visit(LV, i, j); mesh.geometry.instanceCount = cnt; inst.clearUpdateRanges(); inst.addUpdateRange(0, cnt * 4); inst.needsUpdate = true; meshF.geometry.instanceCount = cntF; meshF.visible = cntF > 0; instF.clearUpdateRanges(); instF.addUpdateRange(0, cntF * 4); instF.needsUpdate = true;
+  const R = SIZE * N / (N - 1), ci = Math.floor((cam.x + HALF) / R), cj = Math.floor((cam.z + HALF) / R); visit(LV, ci, cj); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) visit(LV, ci + i, cj + j); mesh.geometry.instanceCount = cnt; inst.clearUpdateRanges(); inst.addUpdateRange(0, cnt * 4); inst.needsUpdate = true; meshF.geometry.instanceCount = cntF; meshF.visible = cntF > 0; instF.clearUpdateRanges(); instF.addUpdateRange(0, cntF * 4); instF.needsUpdate = true;
   const p = G.player, u = mesh.material.uniforms; if (p?.alive && p.root.visible && p.pos.y - surfaceAt(p.pos.x, p.pos.z) < 900) { u.uJet.value.copy(p.root.matrixWorld).invert(); u.uJetP.value.copy(p.pos); const r = p.model.length * .8 + 6; u.uJetK.value.set(p.model.length / p.root.scale.x, p.model.wing.tip, r * r); } else u.uJetK.value.z = 0;
 }
 /** Order patches near to far so the depth test rejects hidden ground early. Cheap because it only happens a few times a second. */
@@ -58,7 +58,7 @@ function material(q, far = false) {
       uS: { value: W.sites.map(s => new THREE.Vector4(s.x, s.z, s.S, s.type === 'base' ? 1 : 0)) }, uC: { value: W.sites.map(s => new THREE.Vector4(s.cell[0] / 4, s.cell[1] / 4, s.cell[2] / 4, 0)) }, uR: { value: W.sites.map(s => new THREE.Vector2(s.ca, s.sa)) }, uJet: { value: new THREE.Matrix4() }, uJetK: { value: new THREE.Vector3() }, uJetP: { value: new THREE.Vector3() }, uFl: { value: new THREE.Vector4() }, uFar: { value: 6400 } },
     vertexShader: '#define WS_VALLEY\n' + SKY_GLSL + /* glsl */`precision highp sampler2D; attribute vec4 iN; uniform sampler2D tH; varying vec3 vW, vHT, vHS;
       int mr(int i){ int p = ${PER}; i = ((i % p) + p) % p; return i < ${N} ? i : p - i; }
-      float hAt(vec2 g){ ivec2 i = ivec2(g); return max(texelFetch(tH, ivec2(i.x < 0 ? 0 : mr(i.x), mr(i.y)), 0).r, 0.); }
+      float hAt(vec2 g){ ivec2 i = ivec2(g); return max(texelFetch(tH, ivec2(mr(i.x < 0 ? max(-i.x - ${SEA}, 0) : i.x), mr(i.y)), 0).r, 0.); }
       void main(){ vec2 g = position.xz, i = iN.xy + g * iN.z; vec2 w = i * ${CELL.toFixed(6)} - ${HALF.toFixed(1)}; float h = hAt(i);
         float d = length(vec3(w.x, h, w.y) - cameraPosition), k = smoothstep(.62, .96, d / iN.w); vec2 o = mod(g, 2.) * iN.z;
         if (k > 0. && o.x + o.y > 0.) { h = mix(h, hAt(i - o), k); w -= o * k * ${CELL.toFixed(6)}; } // before the swap to the coarser grid, slide onto its corner: edges then match exactly and no sky shows through
@@ -80,8 +80,8 @@ function material(q, far = false) {
         float fm = texture2D(tRock, x / 47. + uT * .006).b, sw = sin(uT * .8 + edge * .32 + fm * 7.) * .35; float foam = smoothstep(.95, .1, dep * 1.6 + sw) * smoothstep(.38, .62, fm) * .85 * (1. - fresh * .95) + smoothstep(.71 - WS_RAIN * .05, .8, texture2D(tRock, x / 150. - uT * .004).b) * smoothstep(.5, .75, fm) * .35 * (1. - far) * (1. - fresh);
         return mix(c, vec3(.75) * light, clamp(foam, 0., 1.)); }
       void main(){
-        vec3 off = vW - cameraPosition; float dist = length(off); vec2 uv = (vW.xz / ${SIZE.toFixed(1)} + .5) * ${((N - 1) / N).toFixed(8)} + ${(.5 / N).toFixed(8)}; vec2 tuv = vec2(max(uv.x, .0005), uv.y), fl = 1. - 2. * mod(floor(uv), 2.);
-        vec4 inf = texture2D(tInf, tuv), sh = texture2D(tShore, tuv); vec3 alb = texture2D(tSat, tuv).rgb; vec3 n = vec3((inf.rg * 2. - 1.) * fl, 0.).xzy; n.y = sqrt(max(1. - dot(n, n), .02)); vec3 gn = n;
+        vec3 off = vW - cameraPosition; float dist = length(off); vec2 uv = (vW.xz / ${SIZE.toFixed(1)} + .5) * ${((N - 1) / N).toFixed(8)} + ${(.5 / N).toFixed(8)}; vec2 tuv = vec2(uv.x < 0. ? max(-uv.x - ${(SEA / N).toFixed(6)}, .0005) : uv.x, uv.y), fl = 1. - 2. * mod(floor(uv), 2.);
+        vec4 inf = texture2D(tInf, tuv), sh = texture2D(tShore, tuv); vec3 alb = texture2D(tSat, tuv).rgb; float out_ = min(-uv.x, uv.x + ${(SEA / N).toFixed(6)}); if (out_ > 0.) { sh = vec4(mix(sh.r, 1., smoothstep(0., .06, out_)), min(sh.g, .2), 0., 0.); inf = mix(inf, vec4(.5, .5, 1., 1.), smoothstep(0., .01, out_)); } /* open sea, and deep. The small versions of the map pictures blur land into it */ vec3 n = vec3((inf.rg * 2. - 1.) * fl, 0.).xzy; n.y = sqrt(max(1. - dot(n, n), .02)); vec3 gn = n;
         float sun = smoothstep(.03, .97, inf.b) * wsCloud(vW), ao = inf.a, spec = 0., gloss = 0.;
         // the player's own shadow, slanting away from the sun
         #ifndef FAR

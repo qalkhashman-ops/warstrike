@@ -46,14 +46,14 @@ class Missile {
     this.prev.copy(this.pos); this.pos.addScaledVector(this.vel, dt); this.mesh.position.copy(this.pos);
     if (this.vel.lengthSq() > 1) { Q.setFromUnitVectors(F, D.copy(this.vel).normalize()); if (this.t < .05) this.mesh.quaternion.copy(Q); else this.mesh.quaternion.slerp(Q, free ? .06 : .35); }
     // proximity fuse along the whole step, so fast missiles cannot tunnel through a target
-    if (this.t > .3) { for (const e of enemiesOf(this.team, w.kind, T)) if (!(e.slip > 0) && e !== this.past && segDist(this.prev, this.pos, e.pos) < e.radius + (w.kind === 'air' ? 9 : 0)) return this.detonate(e); const t = this.target; if (t?.kind === 'msl' && !t.strategic && t.alive && segDist(this.prev, this.pos, t.pos) < 26) return this.detonate(t); }
+    if (this.t > .3) { for (const e of enemiesOf(this.team, w.kind, T)) if (!(e.slip > 0) && e !== this.past && (e.ship ? e.touch(this.prev, this.pos) : segDist(this.prev, this.pos, e.pos) < e.radius + (w.kind === 'air' ? 9 : 0))) return this.detonate(e); const t = this.target; if (t?.kind === 'msl' && !t.strategic && t.alive && segDist(this.prev, this.pos, t.pos) < 26) return this.detonate(t); }
     if (this.target?.isPlayer && !this.whoosh) { const d = this.pos.distanceTo(this.target.pos); if (d < 130) { this.whoosh = true; G.audio?.whooshBy(this.pos); } }
     const g = surfaceAt(this.pos.x, this.pos.z); if (this.pos.y < g + 1) { this.pos.y = g + 2; return this.detonate(null, true); }
     if (this.pos.y < 700 || w.kind === 'ground') { const b = hitsBuilding(this.pos); if (b) return this.detonate(null); }
   }
   guide(dt) {
     const w = this.w, t = this.target; if (this.slip > 0 && (this.slip -= dt) <= 0) { this.lose('MISSILE OVERSHOT', 'TARGET STALLED, MISSILE OVERSHOT'); return; } if (!w.g) return; let tg = this.decoy ? (this.decoy.t > 0 ? this.decoy.p : null) : t?.alive ? t.pos : null; if (t && !t.alive && t.kind === 'ground') tg = this.last; if (!tg) return;
-    if (tg !== this.last) this.last.copy(tg); const d = this.pos.distanceTo(tg), cs = Math.max(this.vel.length(), 100);
+    if (t?.ship && t.alive && !this.decoy) { this.mark ??= t.spot(new THREE.Vector3()); tg = this.mark; } if (tg !== this.last) this.last.copy(tg); const d = this.pos.distanceTo(tg), cs = Math.max(this.vel.length(), 100);
     if (w.kind === 'air' && !this.decoy && t.fwd) { // radar missiles can be notched, shaken off behind terrain, or lured with chaff
       if (w.cls === 'radar') { V.copy(this.pos).sub(t.pos).divideScalar(d); const across = smooth(.30, .10, Math.abs(V.dot(t.vel) / Math.max(t.speed, 1))), low = this.pos.y > t.pos.y + 60 || t.pos.y - surfaceAt(t.pos.x, t.pos.z) < 700 ? 1.25 : .55; this.notch = Math.max(0, this.notch + (across > .4 ? across * low * w.ccm : -.5) * dt); if (this.notch > 2.6 && d > 900) { if (Math.random() < dt * .9) { this.lose(t.isPlayer ? 'MISSILE NOTCHED' : null, 'TARGET NOTCHED YOUR MISSILE'); return; } } }
       if ((this.los -= dt) < 0) { this.los = .4; if (d > 600 && !lineOfSight(this.pos, t.pos)) { this.blind = (this.blind || 0) + .4; if (this.blind > 1.1) { this.lose(t.isPlayer ? 'MISSILE LOST YOU BEHIND TERRAIN' : null, 'MISSILE LOST SIGHT OF TARGET'); return; } } else this.blind = 0; }
@@ -85,8 +85,8 @@ class Missile {
   }
   detonate(direct, ground = false) {
     const w = this.w, r = w.blast; G.fx.explode(this.pos, w.kind === 'air' ? 13 : clamp(r * .5, 15, 74), { ground, debris: r > 70 ? 16 : 4, ring: r > 70 }); if (ground && r > 40) G.fx.column(this.pos, clamp(r * .1, 4, 12), 18);
-    if (direct?.fwd) strike(direct, this); else if (direct) hurt(direct, w.dmg * power(w, direct), this.owner);
-    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct && !(e.slip > 0) && e !== this.past) { const d = e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * power(w, e) * .7 * (1 - Math.max(d, 0) / r), this.owner); }
+    if (direct?.fwd) strike(direct, this); else if (direct) { if (direct.ship && this.owner) this.owner.hitAt = this.pos.clone(); hurt(direct, w.dmg * power(w, direct), this.owner); if (this.owner) this.owner.hitAt = null; }
+    for (const e of enemiesOf(this.team, w.kind === 'air' ? 'air' : undefined, [])) if (e !== direct && !(e.slip > 0) && e !== this.past) { const d = e.ship ? e.gap(this.pos) : e.pos.distanceTo(this.pos) - e.radius * .5; if (d < r) hurt(e, w.dmg * power(w, e) * .7 * (1 - Math.max(d, 0) / r), this.owner); }
     this.end();
   }
   /** Missiles are targets too: a gun burst or another missile can stop one. */
@@ -94,7 +94,7 @@ class Missile {
   end() { this.alive = false; G.scene.remove(this.mesh); G.trails.close(this.trail); }
 }
 /** A radar killer is built for sites that radiate, and poor against anything else. */
-const power = (w, e) => !w.arm ? 1 : /^(sam|sam2|radar)$/.test(e.type) ? 1.8 : .45;
+const power = (w, e) => !w.arm ? 1 : /^(sam|sam2|radar)$/.test(e.type) ? 1.8 : e.ship ? 1.25 : .45;
 function hurt(e, n, owner) { if (owner && e.kind === 'ground' && e.hard && n < 60) n *= .12; if (e.damage(n, owner) && owner?.isPlayer) G.hitMark = .25; }
 
 /** A missile against a jet. One hit usually ends it, two always do, whoever is flying and whatever the jet weighs. A jet that survives the first is badly hurt.
@@ -139,7 +139,7 @@ export class Weapons {
     if (d.type === 'rocket') vel.addScaledVector(W.copy(p.fwd).addScaledVector(p.right, rand(-.008, .008)).addScaledVector(p.up, rand(-.006, .01)), 300); else vel.addScaledVector(p.up, -7);
     const m = new Missile(d, p, target, pos, p.fwd, vel); G.missiles.push(m); if (!d.quiet) { p.bayT = 2.4; reveal(p, target); } if (p.isPlayer && d.type !== 'rocket') { G.shake = Math.max(G.shake, .16); if (d.type === 'missile' && d.cls !== 'ir') G.audio?.release(); } return m;
   }
-  sam(site, target) { const w = WEAPONS[site.w || 'sam'], p = V.copy(site.pos); p.y += 7; const dir = W.copy(target.pos).sub(p).normalize(); dir.y = Math.max(dir.y, .55); dir.normalize(); const m = new Missile(w, site, target, p, dir, S.copy(dir).multiplyScalar(120)); G.missiles.push(m); for (let i = 0; i < 14; i++) G.fx.smoke(p, V.set(rand(-16, 16), rand(0, 5), rand(-16, 16)), rand(3, 7), 2.5, rand(10, 17), .62, .52, .40, .6); return m; }
+  sam(site, target) { const w = WEAPONS[site.w || 'sam'], p = V.copy(site.pos); p.y += 7; const dir = W.copy(target.pos).sub(p).normalize(); dir.y = Math.max(dir.y, site.up ? 1.6 : .55); dir.normalize(); const m = new Missile(w, site, target, p, dir, S.copy(dir).multiplyScalar(120)); G.missiles.push(m); for (let i = 0; i < 14; i++) G.fx.smoke(p, V.set(rand(-16, 16), rand(0, 5), rand(-16, 16)), rand(3, 7), 2.5, rand(10, 17), ...(site.up ? [.86, .87, .88] : [.62, .52, .40]), .6); return m; }
   /** One flare press. Mashing the button saturates the air and makes each further flare worth less; one well-timed pair in a hard break is worth more than ten. */
   flare(p) {
     if (p.cmT > 0 || !p.alive || p.dying) return false; p.cmT = .16; const f = G.fx.countermeasures(p, 2 * (p.spec.cmDense || 1)), stale = 1 / (1 + p.sat * (p.isPlayer ? .35 : .85)); p.sat = Math.min(6, p.sat + 1); G.audio?.flare(p.pos); let best = null;
@@ -155,7 +155,7 @@ export class Weapons {
     FRESH[0] = FRESH[1] = false; let n = 0;
     for (let i = 0; i < this.max; i++) {
       const b = this.b[i]; if (!b.on) continue; b.t -= dt; V.copy(b.p); b.v.y -= 9.8 * dt; b.p.addScaledVector(b.v, dt); let dead = b.t <= 0;
-      if (!dead) for (const e of foes(b.o.team ? 1 : 0)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius) continue; if (segDist(V, b.p, e.pos) < (e.kind === 'air' ? (b.o.isPlayer ? 11 + Shield.aim * .03 : 8.5) : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : b.o.isPlayer ? 1.7 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); if (b.o.isPlayer && e.kind !== 'ground') G.audio?.pang(b.p); dead = true; break; } }
+      if (!dead) for (const e of foes(b.o.team ? 1 : 0)) { if (!e.alive || Math.abs(e.pos.x - b.p.x) > 80 + e.radius * (e.ship ? 2 : 1)) continue; if (e.ship ? e.hull.solid(b.p, 1) : segDist(V, b.p, e.pos) < (e.kind === 'air' ? (b.o.isPlayer ? 11 + Shield.aim * .03 : 8.5) : e.kind === 'msl' ? e.radius + 2 : e.radius * .8)) { hurt(e, b.d * (e.kind === 'ground' ? b.o.spec?.gun.armor || .8 : b.o.isPlayer ? 1.7 : 1), b.o); G.fx.sparks(b.p, 4, 40, .6); G.fx.fire(b.p, Z, .1, 1.2, 2.6, 12, 8, 4, 1); if (b.o.isPlayer && e.kind !== 'ground') G.audio?.pang(b.p); dead = true; break; } }
       if (!dead && b.o.team && !b.past && segDist(V, b.p, G.camera.position) < 26) { b.past = true; G.audio?.snap(b.p); }
       if (!dead) { const h = surfaceAt(b.p.x, b.p.z); if (b.p.y < h) { b.p.y = h + .5; const wet = waterAt(b.p.x, b.p.z); if (G.camera.position.distanceToSquared(b.p) < 1.6e7) { G.fx.smoke(b.p, W.set(rand(-3, 3), rand(8, 20) * b.s, rand(-3, 3)), 1.5, 1.5, 7 * b.s, wet ? .7 : .34, wet ? .75 : .29, wet ? .8 : .23, .6); if (!wet) G.fx.fire(b.p, Z, .1, 1.5, 3.5 * b.s, 7, 3.6, 1.2, 1); } dead = true; } else if (b.p.y < 1300 && hitsBuilding(b.p)) { G.fx.sparks(b.p, 2, 30, .8); dead = true; } }
       if (dead) { b.on = false; continue; }

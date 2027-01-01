@@ -4,7 +4,7 @@ import { S, on } from './settings.js';
 /* All sounds are made offline by tools/sfx.py and mixed here. There are no voices: warnings are F/A-18 style tones, with a line of small text at the bottom of the screen.
  * new: a radar has found you.  locked: slow two-tone, a radar is locked on you.  launch: fast two-tone, a missile is on its way, faster as it gets close. */
 const LOOPS = ['engine', 'burner', 'turbine', 'wind', 'buffet', 'rain', 'locked', 'launch', 'growl', 'growl2', 'm61', 'm61b', 'gau22', 'gau8', 'gsh', 'bk27', 'mroar'], PAD = .12, V = new THREE.Vector3();
-const ONES = ['new', 'caution', 'pull', 'stall', 'lock', 'no', 'click', 'whoosh', 'fox2', 'fox3', 'fox4', 'jet1', 'jet2', 'jet3', 'm61t', 'm61bt', 'gau22t', 'gau8t', 'gsht', 'bk27t', 'struck1', 'struck2', 'blast1', 'blast2', 'blast3', 'big1', 'big2', 'big3', 'far1', 'far2', 'cruise', 'rocket1', 'rocket2', 'sam', 'release', 'flares', 'flyby', 'sonic', 'hit1', 'hit2', 'pang1', 'pang2', 'pang3', 'snap1', 'snap2', 'snap3', 'tear', 'thunder1', 'thunder2', 'thunder3', 'thunder4'];
+const ONES = ['new', 'caution', 'pull', 'stall', 'lock', 'no', 'click', 'whoosh', 'fox2', 'fox3', 'fox4', 'jet1', 'jet2', 'jet3', 'm61t', 'm61bt', 'gau22t', 'gau8t', 'gsht', 'bk27t', 'struck1', 'struck2', 'blast1', 'blast2', 'blast3', 'big1', 'big2', 'big3', 'far1', 'far2', 'cruise', 'catapult', 'rocket1', 'rocket2', 'sam', 'release', 'flares', 'flyby', 'sonic', 'hit1', 'hit2', 'pang1', 'pang2', 'pang3', 'snap1', 'snap2', 'snap3', 'tear', 'thunder1', 'thunder2', 'thunder3', 'thunder4'];
 /** Every jet's own cannon: sound, loudness, how far the engine steps back while it fires, rounds a second in the recording. The A-10 is meant to be too loud. */
 const GUN = { f15sa: ['m61', 1.0, .38, 100], f22: ['m61b', .92, .34, 110], f35: ['gau22', 1.25, .46, 55], su35: ['gsh', 1.75, .58, 27.5], su57: ['gsh', 1.75, .58, 27.5], typhoon: ['bk27', 1.5, .52, 28.333], a10: ['gau8', 2.6, .8, 65] };
 const ENG = new Set(['engine', 'burner', 'turbine', 'wind', 'buffet', 'rain']), HOT = new Set([...Object.values(GUN).map(g => g[0]), 'mroar']);
@@ -47,7 +47,7 @@ export class Audio {
   /** Your own gun, and the nearest enemy gun within earshot. */
   cannon(p) {
     const f = G.time - (p.gun.hot ?? -9) < .07, g = GUN[p.id]; if (this.gk && this.gk !== g?.[0]) this.loop(this.gk, 0); if (g && p.spec.gun) { const [k, v, back, r] = g; this.gk = k; this.loop(k, f ? v : 0, clamp(p.spec.gun.rpm / 60 / r, .85, 1.18), f ? .004 : .012); if (f) this.duck(back, .10); else if (this.wasF) this.play(k + 't', v * .62, { hot: true }); this.wasF = f; }
-    let n = null, best = 1700; for (const a of G.aircraft) if (a !== p && a.alive && G.time - (a.gun.hot ?? -9) < .09) { const d = a.pos.distanceTo(G.camera.position); if (d < best) { best = d; n = a; } } const e = n && GUN[n.id]; if (this.ek && this.ek !== e?.[0]) this.loop(this.ek, 0, 1, .03, false, 'far' + this.ek); this.ek = e?.[0]; if (e) this.loop(e[0], e[1] * .62 * Math.pow(1 - best / 1700, 1.3), 1, .02, false, 'far' + e[0], n.pos);
+    let n = null, best = 1700; for (const a of G.aircraft) if (a !== p && a.alive && G.time - (a.gun.hot ?? -9) < .09) { const d = a.pos.distanceTo(G.camera.position); if (d < best) { best = d; n = a; } } for (const s of G.ground) if (s.ship && s.alive && G.time - (s.gunHot ?? -9) < .09) { const d = s.pos.distanceTo(G.camera.position); if (d < best) { best = d; n = s; } } const e = n && GUN[n.ship ? 'f15sa' : n.id]; if (this.ek && this.ek !== e?.[0]) this.loop(this.ek, 0, 1, .03, false, 'far' + this.ek); this.ek = e?.[0]; if (e) this.loop(e[0], e[1] * .62 * Math.pow(1 - best / 1700, 1.3), 1, .02, false, 'far' + e[0], n.pos);
   }
   /** A missile with its motor lit, close by: yours leaving, or one coming for you. */
   motors() { let n = null, best = 1500; for (const m of G.missiles) if (m.alive && m.lit && m.t - m.drop < m.burn) { const d = m.pos.distanceTo(G.camera.position); if (d < best) { best = d; n = m; } } const v = n ? Math.pow(1 - best / 1500, 1.8) * (n.target?.isPlayer ? 1.1 : .6) : 0; this.loop('mroar', v, n?.target?.isPlayer ? 1.12 : .95, .05, false, 'mroar', n ? n.pos : this.l.mroar ? null : V); }
@@ -86,6 +86,7 @@ export class Audio {
   struck() { this.every('struck', .2, () => { this.play('struck' + (Math.random() < .5 ? 1 : 2), 1.3, { rate: rand(.92, 1.06), hot: true }); this.duck(.6, .5); }); }
   clank() { this.every('clank', .09, () => this.play(Math.random() < .5 ? 'hit1' : 'hit2', .95, { rate: rand(.85, 1.15) })); }
   tear() { this.play('tear', 1); }
+  catapult() { this.play('catapult', 1, { dry: true }); }
   whoosh() { this.play('release', .6, { rate: .7 }); }
   sonic(v = 1) { this.play('sonic', v); }
   flyby(p, speed) { this.play('flyby', clamp(speed / 300, .5, 1.1), { rate: clamp(speed / 300, .8, 1.3) }); }

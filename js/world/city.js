@@ -1,3 +1,4 @@
+import { shipTop, hitsShip } from './ships.js';
 import * as THREE from 'three';
 import { G, U, clamp, rand, still } from '../core/state.js';
 import { SKY_GLSL, SKYU } from '../core/sky.js';
@@ -137,8 +138,8 @@ function material(q, far) {
 }
 const cell = (x, z) => hash.get(Math.floor(x / CS) * 4096 + Math.floor(z / CS)), inside = (b, x, z, r) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.c + dz * b.s) < b.w / 2 + r && Math.abs(dz * b.c - dx * b.s) < b.d / 2 + r; };
 /** Highest rooftop within `r` metres. */
-export function roofAt(x, z, r = 0) { const l = cell(x, z); let t = 0; if (l) for (const b of l) if (b.top > t && !b.dead && inside(b, x, z, r)) t = b.top; return t; }
-export function hitsBuilding(p, r = 0) { const l = cell(p.x, p.z); if (l) for (const b of l) if (p.y < b.top + r && p.y > b.y - 3 && !b.dead && inside(b, p.x, p.z, r)) return b; return null; }
+export function roofAt(x, z, r = 0) { const l = cell(x, z); let t = shipTop(x, z, r); if (l) for (const b of l) if (b.top > t && !b.dead && inside(b, x, z, r)) t = b.top; return t; }
+export function hitsBuilding(p, r = 0) { const l = cell(p.x, p.z); if (l) for (const b of l) if (p.y < b.top + r && p.y > b.y - 3 && !b.dead && inside(b, p.x, p.z, r)) return b; return hitsShip(p, r); }
 function setDamage(b, k) { b.g.a[2].array[b.k * 4 + 2] = k; b.g.a[2].needsUpdate = true; if (b.kids && (k === 0 || k > .15)) for (const c of b.kids) { const v = k ? 2 : 0; if (c.g.a[2].array[c.k * 4 + 2] !== v) { c.g.a[2].array[c.k * 4 + 2] = v; c.g.a[2].needsUpdate = true; } } }
 /** Knock a building down: it sinks into its own dust. */
 export function wreck(b) { if (!b || b.dead) return; b.dead = true; falling.push({ b, t: 0 }); }

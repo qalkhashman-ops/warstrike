@@ -79,3 +79,4 @@ input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; hei
 /* the speed test */
 table.speed { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; font-size: 14px; } table.speed td { padding: 5px 0; border-bottom: 1px solid var(--hair); } table.speed td:last-child { text-align: right; white-space: nowrap; }
 .testing #settings > *:not(#opts), .testing #opts > .set:not([data-row=test]), .testing #pause, .testing #ui, .testing #beam { visibility: hidden; } .testing #settings { background: none; } .testing #opts { mask: none; -webkit-mask: none; } /* while it measures, nothing else may cost time */
+.maps { flex: none; align-self: start; margin-bottom: 4px; } .maps button { flex: 1; text-align: center; } .seg button:disabled { opacity: .38; }

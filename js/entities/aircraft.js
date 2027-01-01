@@ -7,6 +7,7 @@ import { Vapor } from './vapor.js';
 import { surfaceAt, heightAt, canopyAt, waterAt } from '../world/terrain.js';
 import { clearAir, bumps, SKY } from '../world/weather.js';
 import { hitsBuilding } from '../world/city.js';
+import { MAP, reach } from '../world/maps.js';
 import { signature, knows } from './sensors.js';
 import { S, buzz } from '../core/settings.js';
 
@@ -41,7 +42,7 @@ export class Aircraft {
   get onGround() { return !!this.rwy; }
   /** Rolling on the wheels. c.steer: nose wheel -1..1, c.pull: stick back 0..1. Fast enough and pulled, or simply fast enough for a while, it flies. */
   taxi(dt) {
-    const r = this.rwy, s = this.spec, c = this.ctl, left = r.len - r.s, need = r.vr * r.vr / (2 * s.ab * PACE.speed * 1.0); c.auto = left < need * 1.15 && r.v < r.vr && r.v > 12; if (c.auto) { c.boost = true; c.brake = false; } // never runs out of runway
+    if (this.rwy.cat) return this.catapult(dt); const r = this.rwy, s = this.spec, c = this.ctl, left = r.len - r.s, need = r.vr * r.vr / (2 * s.ab * PACE.speed * 1.0); c.auto = left < need * 1.15 && r.v < r.vr && r.v > 12; if (c.auto) { c.boost = true; c.brake = false; } // never runs out of runway
     const ab = c.boost && !c.brake, push = c.brake ? 0 : ab ? s.ab * 1.18 : this.mil * (c.thr ?? 0) * 1.05; r.v = Math.max(0, r.v + (push * PACE.speed - (push > .4 ? .3 : 1.2) - (c.brake ? 24 : 0) - r.v * r.v * 2.2e-5 * (1 + r.th * 6)) * dt); this.acc = push * PACE.speed; const fast = r.v > r.vr;
     const steer = clamp(c.steer || 0, -1, 1), grip = 1 / (1 + (r.v / 45) ** 2); let want = steer * (.42 * grip + .035) - (steer ? 0 : clamp(r.q * .012, -.05, .05)); const edge = clamp((Math.abs(r.q) - r.half * .55) / (r.half * .4), 0, 1); if (edge > 0 && Math.sign(want) === Math.sign(r.q)) want *= 1 - edge; if (edge >= 1) want = -Math.sign(r.q) * .06; r.psi += (want - r.psi) * damp(3, dt) * clamp(r.v / 3, 0, 1);
     r.s += Math.cos(r.psi) * r.v * dt; r.q += Math.sin(r.psi) * r.v * dt; r.over = fast ? (r.over || 0) + dt : 0; const pull = Math.max(clamp(c.pull || 0, 0, 1), smooth(1.4, 2.4, r.over)); r.th += ((r.v > r.vr * .86 ? pull * .20 : 0) - r.th) * damp(2.6, dt);
@@ -49,6 +50,15 @@ export class Aircraft {
     D.copy(r.dir).applyAxisAngle(UP, -r.psi); Q.setFromEuler(E.set(r.th - .004 + bump * .12 + (c.brake && r.v > 3 ? -.012 : 0), Math.atan2(-D.x, -D.z), -(steer * grip) * .03 * Math.min(1, r.v / 12), 'YXZ')); this.quat.copy(Q); this.axes(); this.vel.copy(D).multiplyScalar(r.v); this.omega.set(0, 0, 0);
     this.speed = Math.max(r.v, .01); this.aoa = r.th; this.g += (1 - this.g) * damp(6, dt); this.power = push / s.ab; this.heat += ((s.noAB ? .2 + this.power * .35 : ab ? 1 : .10 + this.power * .72) - this.heat) * damp(ab ? 5 : 2.6, dt); this.stall = false; this.shield = 3; this.rolled += r.v * dt; this.model.spin(this.rolled); if (this.isPlayer && r.v > 6) G.shake = Math.max(G.shake, .02 + Math.min(.10, r.v / 1500) + (ab ? .05 : 0));
     if (fast && r.th > .105) { this.rwy = null; this.off = 0; this.vel.copy(this.fwd).multiplyScalar(r.v); this.vel.y = Math.max(this.vel.y, 7); this.shield = 4; if (this.isPlayer) G.onAirborne?.(); }
+  }
+  /** On the carrier: throttle up against the holdback, and a second later the catapult throws the jet off the bow. */
+  catapult(dt) {
+    const r = this.rwy, s = this.spec, c = this.ctl, ab = c.boost, push = ab ? s.ab : this.mil * (c.thr ?? 0), ready = ab || (c.thr ?? 0) > .82; if (!r.go) { r.spool = ready ? (r.spool || 0) + dt : Math.max(0, (r.spool || 0) - dt * 2); if (r.spool > 1.15) { r.go = true; if (this.isPlayer) G.onCatapult?.(); } }
+    const want = r.vr * 1.16; if (r.go) r.v = Math.min(want, r.v + want * want / (2 * (r.len - 14)) * dt); this.acc = r.go ? 90 : 0; r.s += r.v * dt; const sit = r.go ? clamp(r.s / 30, 0, 1) : -Math.min(1, (r.spool || 0)) * .6; r.th = .012 * sit + .10 * smooth(r.len * .80, r.len, r.s); // the nose squats against the holdback, then lifts at the edge
+    this.pos.copy(r.pos).addScaledVector(r.dir, r.s); this.pos.y = r.deck + this.model.feet + Math.sin(r.th) * 2.2 + (r.v > 4 ? Math.sin(r.s * .9) * .02 : 0); Q.setFromEuler(E.set(r.th, Math.atan2(-r.dir.x, -r.dir.z), 0, 'YXZ')); this.quat.copy(Q); this.axes(); this.vel.copy(r.dir).multiplyScalar(r.v); this.omega.set(0, 0, 0);
+    this.speed = Math.max(r.v, .01); this.aoa = r.th; this.g += (1 - this.g) * damp(6, dt); this.power = push / s.ab; this.heat += ((s.noAB ? .2 + this.power * .35 : ab ? 1 : .10 + this.power * .72) - this.heat) * damp(ab ? 5 : 2.6, dt); this.stall = false; this.shield = 3; this.rolled += r.v * dt; this.model.spin(this.rolled); if (this.isPlayer) G.shake = Math.max(G.shake, r.go ? .30 : ready ? .10 : .01);
+    if (r.go && Math.random() < dt * 34) G.fx.smoke(V.copy(this.pos).addScaledVector(r.dir, rand(-14, 2)).setY(r.deck + .3), X.set(rand(-5, 5), rand(.5, 2.5), rand(-5, 5)).addScaledVector(r.dir, r.v * .25), rand(.8, 1.9), .8, rand(2.5, 6), .92, .94, .96, .13, 1.2); // steam from the track
+    if (r.s > r.len - 2) { this.rwy = null; this.off = 0; this.vel.copy(r.dir).multiplyScalar(r.v); this.vel.y = 11; this.shield = 4; if (this.isPlayer) G.onAirborne?.(); }
   }
   axes() { this.fwd.copy(FWD).applyQuaternion(this.quat); this.up.copy(UP).applyQuaternion(this.quat); this.right.copy(RIGHT).applyQuaternion(this.quat); }
   sync() { this.root.position.copy(this.pos); this.root.quaternion.copy(this.quat); }
@@ -201,7 +211,7 @@ export class Aircraft {
   /** Burning and out of control, all the way down. */
   fall(src) { if (this.dying) return; if (src) this.hitBy = src; this.credit(); this.dying = 90; this.spin = rand(-3, 3); this.special = null; this.hovering = false; G.fx.explode(this.pos, 13, { vel: this.vel, debris: 6, jet: true, mine: !!this.hitBy?.isPlayer || this.isPlayer }); if (this.isPlayer) { say('ON FIRE, NO CONTROL', 'bad'); G.shake = 1.6; } }
   credit() { const s = this.hitBy; if (this.credited) return; this.credited = true; if (this.isPlayer) say(`SHOT DOWN BY ${s?.label || 'GROUND FIRE'}`, 'bad'); G.mission?.killed(this, s); }
-  crash(y) { this.pos.y = y + 3; if (this.isPlayer && this.hp > 0) say('IMPACT WITH TERRAIN', 'bad'); if (!this.credited && (this.wasHit || !this.isPlayer)) this.credit(); this.destroy(true); }
+  crash(y) { this.pos.y = y + 3; if (this.isPlayer && this.hp > 0) say(waterAt(this.pos.x, this.pos.z) ? 'CRASHED INTO THE WATER' : 'IMPACT WITH TERRAIN', 'bad'); if (!this.credited && (this.wasHit || !this.isPlayer)) this.credit(); this.destroy(true); }
   destroy(ground = false) {
     if (!this.alive) return; this.alive = false; this.show(false); this.vapor.stop(); if (this.dt) { G.trails.close(this.dt); this.dt = null; } this.hp = 0;
     if (this.isPlayer) buzz([200, 60, 300]); G.fx.explode(this.pos, ground ? 34 : 25, { vel: ground ? null : this.vel, ground, debris: 22, ring: ground, jet: true, mine: !!this.hitBy?.isPlayer || this.isPlayer }); if (ground) G.fx.column(this.pos, 12, 60); if (this.isPlayer) G.onPlayerDown?.();
@@ -219,7 +229,7 @@ export function steer(p, dir, gain = 1, carry = 1) {
   c.over = clamp((el * 3.4 * align * gain - 1.4) / .3, 0, 1); c.pitch = clamp((el * 3.4 * align - p.omega.x * .35) * gain + clamp(N.y / Math.max(p.turnA, 20), -.1, .5), -.65, 1); c.yaw = clamp(Math.atan2(L.x, Math.max(-L.z, .2)) * 2.2, -1, 1) * (1 - agg * .6);
   return off;
 }
-export const outOfBounds = p => Math.max(Math.abs(p.x), Math.abs(p.z)) > WORLD.limit || p.y > WORLD.ceiling;
+export const outOfBounds = p => reach(p) > WORLD.limit || p.y > WORLD.ceiling;
 /** How far away `p` can lock `t` with weapon `w`. Stealth shrinks radar range; infrared seekers see hot, afterburning tails further and cold noses less, and lose reach in bad weather. */
 export function lockRange(p, w, t) {
   if (w.cls === 'ground') return w.laser ? w.range * Math.max(.3, clearAir(p.pos, t.pos)) : w.range; /* a laser spot needs clear air, satellites do not */ if (w.cls === 'ir') { const air = clearAir(p.pos, t.pos); if (!t.fwd) return w.range * (t.strategic ? .8 : .7) * air; const tail = V.copy(t.pos).sub(p.pos).normalize().dot(t.fwd); return w.range * clamp(.5 + t.heat * .4 + tail * .22, .4, 1.15) * air * (t.spec.dark ? .6 : 1) * (t.quietT > 0 ? .5 : 1); } // fog, rain and cloud swallow heat
