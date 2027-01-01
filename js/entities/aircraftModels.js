@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildGear, gearPlan } from './gear.js';
+import { nozzleInside } from './nozzle.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G, U, clamp } from '../core/state.js';
@@ -68,8 +69,8 @@ function surface(id, team, cls, hero, L, extra) {
   const cut = extra?.cut || NOCUT; const band = (r0, r1, m0, m1) => s => { torn(s, cut); s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(${r0}, ${r1}, smoothstep(.05, .95, roughnessFactor));`).replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n metalnessFactor = mix(${m0}, ${m1}, metalnessFactor);`); };
   let m;
   if (cls === 'glass') { m = lit(new THREE.MeshPhysicalMaterial({ color: c.glass?.[0] ?? 0x4a3512, transparent: true, opacity: c.glass?.[1] ?? .66, roughness: .06, metalness: .1, clearcoat: 1, clearcoatRoughness: .03, reflectivity: 1, envMapIntensity: .6, depthWrite: false }), 'canopy', s => mirror(s, m)); m.userData.glass = true; return mats[key] = m; }
-  if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4); });
-  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : '') + (hero && c.le ? 'y' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1); if (hero && c.le) edges(s, m); });
+  if (cls === 'metal') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a948e, envMapIntensity: 1 }), 'ac-metal' + (hero ? 'h' : ''), s => { band('.27', '.46', '.78', '.92')(s); if (hero) glow(s, m, exits, 2.4, c.burner.r); });
+  else if (cls === 'skin') m = lit(new THREE.MeshStandardMaterial({ ...base, color: new THREE.Color(...c.tint).multiplyScalar(team ? .74 : 1), envMapIntensity: 1.25, normalScale: new THREE.Vector2(.9, .9) }), 'ac-skin' + (hero ? 'h' : '') + (hero && c.le ? 'y' : ''), s => { band('.50', '.74', '.03', '.16')(s); if (hero) glow(s, m, exits, 1, c.burner.r * (c.noAB ? 0 : 1) + 1e-3); if (hero && c.le) edges(s, m); });
   else if (cls === 'store') m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0xffffff, envMapIntensity: .9 }), 'ac-store', band('.5', '.75', '.1', '.3'));
   else m = lit(new THREE.MeshStandardMaterial({ ...base, color: 0x9a9a9a, envMapIntensity: .5 }), 'ac-dark', band('.5', '.85', '.05', '.5'));
   return mats[key] = m;
@@ -87,44 +88,54 @@ function edges(s, m) {
     if (uHyp > .002) { float x = abs(cP.x), le = x < 3.3 ? -12. + 3.18 * x + smoothstep(2.6, 3.4, x) * 2.0 : 1.5 + (x - 3.3) * 1.55, d = cP.z - le, q = exp(-max(d, 0.) * mix(3.2, 1.15, uHyp)) * smoothstep(-1.2, .0, d + .6), tip = exp(-max(cP.z + 12., 0.) * .55); float k = clamp(q * .9 + tip, 0., 1.4) * uHyp; totalEmissiveRadiance += mix(vec3(2.1, .30, .04), vec3(5.2, 2.5, .95), clamp(k * 1.1 - .25, 0., 1.)) * k * k * 1.6; }`);
 }
 /** Afterburner light spilling onto the tail surfaces. Only the player's jet has it, so its materials are separate instances. */
-function glow(s, m, exits, gain) {
+const BAYS = { rect: [0, 1, 2].map(() => new THREE.Vector4()), top: { value: new THREE.Vector3() }, open: { value: 0 } }; // where the belly of the jet you fly is open for its wheels
+function glow(s, m, exits, gain, noz = .5) {
+  s.uniforms.uNoz = { value: noz }; s.uniforms.uBay = { value: BAYS.rect }; s.uniforms.uBayY = BAYS.top; s.uniforms.uBayK = BAYS.open;
   s.uniforms.uHeat = m.userData.heat ??= { value: 0 }; const half = exits.length >> 1, mid = l => l.reduce((v, e) => v.add(e), new THREE.Vector3()).divideScalar(l.length), a = (exits.length > 2 ? [mid(exits.slice(0, half)), mid(exits.slice(half))] : exits).map(e => new THREE.Vector3(e.x, e.y, e.z + .7)); /* four engines glow as two pairs */ s.uniforms.uEx = { value: [a[0], a[1] || a[0]] }; s.uniforms.uTwo = { value: a.length > 1 ? 1 : 0 };
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 gP, gN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n gP = (modelMatrix * vec4(position, 1.)).xyz; gN = mat3(modelMatrix) * normal;');
   s.uniforms.uInv = m.userData.inv ??= { value: new THREE.Matrix4() };
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 gP, gN; uniform float uHeat, uTwo; uniform vec3 uEx[2]; uniform mat4 uInv;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 gP, gN; uniform float uHeat, uTwo, uBayK, uNoz; uniform vec3 uEx[2], uBayY; uniform vec4 uBay[3]; uniform mat4 uInv;
+    vec3 petal(vec3 p, vec3 e){ float a = e.z - .7 - p.z, r = length(p.xy - e.xy) / uNoz, w = smoothstep(1.55, 1.25, r) * smoothstep(1.35, .0, a) * smoothstep(-.5, -.1, a); return mix(vec3(.55, .05, .0), vec3(3.0, 1.0, .13), w * w) * w * w; } // the nozzle's own metal, red to orange hot towards its rim
     float burn(vec3 p, vec3 n, vec3 e){ vec3 d = e - p; float l = dot(d, d); return max(dot(n, d) / sqrt(l) * .75 + .25, 0.) / (1. + l * .55) * smoothstep(-6., 1.5, p.z - e.z + 5.); }`)
-    .replace('#include <emissivemap_fragment>', `{ vec3 p = (uInv * vec4(gP, 1.)).xyz, n = normalize(mat3(uInv) * gN); float b = burn(p, n, uEx[0]) + burn(p, n, uEx[1]) * uTwo; totalEmissiveRadiance += vec3(1., .36, .1) * b * uHeat * ${gain.toFixed(1)} * 2.2 * (diffuseColor.rgb * 1.6 + .08); }`);
+    .replace('#include <emissivemap_fragment>', `{ vec3 p = (uInv * vec4(gP, 1.)).xyz; if (uBayK > .5) for (int i = 0; i < 3; i++) { vec2 e = abs(p.xz - uBay[i].xy) - uBay[i].zw; if (max(e.x, e.y) < 0. && p.y < uBayY[i]) discard; } vec3 n = normalize(mat3(uInv) * gN); float b = burn(p, n, uEx[0]) + burn(p, n, uEx[1]) * uTwo; totalEmissiveRadiance += vec3(1., .36, .1) * b * uHeat * ${gain.toFixed(1)} * 1.35 * (diffuseColor.rgb * 1.6 + .08); totalEmissiveRadiance += (petal(p, uEx[0]) + petal(p, uEx[1]) * uTwo) * uHeat * uHeat * (.55 + 1.3 * diffuseColor.rgb); }`);
 }
 
 // ---------- afterburner ----------
-/* A volume of burning gas behind each nozzle, added up along every line of sight in a few steps: white-hot core, orange body that tears into tongues, standing shock diamonds.
- * It hides part of what is behind it, like real fire does, so it stays orange in front of a bright sky instead of washing out. */
+/* A volume of burning gas behind each nozzle, added up along every line of sight in a few steps. A real burner flame is long, slim and half transparent: violet and pink,
+ * with a row of shock diamonds where the jet of gas bounces between squeezing and spreading, a pale sheath around it, and a tail that thins out to grey haze. */
 const FLAME_VS = /* glsl */`varying vec3 vP; varying vec3 vC; void main(){ vP = position; vC = (inverse(modelViewMatrix) * vec4(0., 0., 0., 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
-const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform float k, uT, uSeed, uDia, uDen, uG, uV; uniform vec3 uS; const float HULL = 1.75, N = 11.;
+const FLAME_FS = /* glsl */`varying vec3 vP, vC; uniform sampler2D t; uniform float k, uT, uSeed, uDia, uDen, uG, uV, uLip; uniform vec3 uS; const float HULL = 1.25, N = 13.;
   void main(){ // local space: across in nozzle radii, along 0-1
     vec3 d = normalize(vP - vC); float A = dot(d.xy, d.xy), B = dot(vP.xy, d.xy), C = dot(vP.xy, vP.xy) - HULL * HULL, far = A > 1e-6 ? (-B + sqrt(max(B * B - A * C, 0.))) / A : 9.;
     if (d.z > 1e-5) far = min(far, (1. - vP.z) / d.z); else if (d.z < -1e-5) far = min(far, -vP.z / d.z); far = max(far, 0.); float ds = length(d * uS) * far / N; // metres per step
+    float sharp = 1. - smoothstep(.30, .85, abs(d.z) * uS.z * far / N / uDia); // bands finer than one step would only flicker
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + uT * 7.3), tr = 1.; vec3 sum = vec3(0.);
-    for (float i = 0.; i < N; i++) { vec3 p = vP + d * far * (i + j) / N; float z = p.z, m = z * uS.z, r = length(p.xy);
-      vec2 q = vec2(m * .085 - uT * 2.9 + uSeed, p.x * .13 + p.y * .17 + uSeed * 1.7); float n = textureLod(t, q, 0.).b, n2 = textureLod(t, vec2(m * .21 - uT * 5.3, p.y * .24 - p.x * .19 + uSeed), 0.).g;
-      float R = (.90 + .20 * smoothstep(0., .10, z)) * (1. - .62 * pow(z, 1.25)), e = R - r + (n - .47) * (.25 + z * 1.9) + (n2 - .45) * (.12 + z * .9);
-      float body = smoothstep(0., .42, e) * smoothstep(1., .52, z + (n - .47) * .7); if (body < .004) continue;
-      float core = smoothstep(.95, .1, r / R) * exp(-z * 3.4), dia = pow(.5 + .5 * cos(m / uDia * 6.2831), 7.) * exp(-r * r * 7.) * exp(-z * 3.2) * smoothstep(.02, .06, z), heat = clamp(1. - z * 1.05 + (n2 - .45) * .8 - r * .22, 0., 1.);
-      vec3 c = mix(vec3(1.5, .20, .02), vec3(3.1, 1.02, .16), heat) + vec3(7., 4.1, 1.7) * core + vec3(8.5, 5.6, 3.6) * dia + vec3(.10, .22, .85) * smoothstep(.22, 0., z) * smoothstep(.4, 1., r);
-      c = mix(c, c.bgr * vec3(.62, .55, 1.25) + vec3(.55, .08, .75) * (1. - z), uV * (.35 + .65 * z)); // a scramjet burns violet
-      float a = 1. - exp(-body * ds * uDen * (.75 + core)); sum += c * a * tr; tr *= 1. - a * .86; if (tr < .03) break; }
-    float o = smoothstep(0., .35, k); gl_FragColor = vec4(sum * o * uG, (1. - tr) * o); }`;
-let plumeG, discG, seeds = 0;
-function flames(b, exits, noAB) {
-  if (!plumeG) { plumeG = new THREE.CylinderGeometry(1.75, 1.75, 1, 20, 1, false); plumeG.rotateX(Math.PI / 2); plumeG.translate(0, 0, .5); discG = new THREE.CircleGeometry(1, 28); }
-  const size = new THREE.Vector3(1, 1, 1), sh = { k: { value: 0 }, uT: U.time, t: { value: TEX.noise }, uS: { value: size }, uDia: { value: b.r * 2.7 }, uDen: { value: 1.05 / b.r }, uG: { value: 1 }, uV: { value: 0 } }, md = new THREE.MeshBasicMaterial({ color: 0 }), list = [], plumes = [];
-  for (const e of exits) {
-    const g = new THREE.Group(); g.position.copy(e); const d = new THREE.Mesh(discG, md); d.scale.set(b.r * .92, b.r * b.flat * .92, 1); d.position.z = -.55; g.add(d); list.push(g); if (noAB) continue;
-    const o = new THREE.Mesh(plumeG, new THREE.ShaderMaterial({ uniforms: { ...sh, uSeed: { value: (seeds++ * .37) % 7 } }, vertexShader: FLAME_VS, fragmentShader: FLAME_FS, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); o.position.z = -.25; o.renderOrder = 8; o.frustumCulled = true; g.add(o); plumes.push(o);
-  }
+    for (float i = 0.; i < N; i++) { vec3 p = vP + d * far * (i + j) / N; float z = p.z, l = max(z - uLip, 0.) / (1. - uLip), m = (z - uLip) * uS.z, r = length(p.xy);
+      if (z < uLip) { if (d.z > -1e-4) continue; vec2 w = p.xy + d.xy * ((uLip - z) / d.z); if (dot(w, w) > .94) continue; } // fire still inside the nozzle only shows through its opening
+      float n = textureLod(t, vec2(m * .060 - uT * 3.4 + uSeed, atan(p.y, p.x) * .32 + uSeed), 0.).b, n2 = textureLod(t, vec2(m * .16 - uT * 6.1, p.y * .19 - p.x * .15 + uSeed * 1.7), 0.).g;
+      float R = mix(.97, .50, pow(l, .80)) * (1. + .05 * cos(m / uDia * 6.2831) * exp(-l * 3.)), q = r / R + (n - .47) * l * 1.1; if (q > 1.12) continue;
+      float body = smoothstep(1.1, .72, q) * smoothstep(1., .30, l + (n2 - .45) * .30), cell = fract(m / uDia + .5) * 2. - 1., tri = 1. - abs(cell);
+      float dia = smoothstep(-.05, .42, tri - q * .78) * exp(-l * 2.3) * sharp, gap = (1. - tri) * exp(-l * 2.0) * sharp, sheath = exp(-pow((q - .84) / .13, 2.)) * exp(-l * 1.9), fade = exp(-l * 1.55);
+      vec3 c = mix(vec3(.98, .27, .40), vec3(.56, .38, .98), clamp(q * .70 + (n - .47) * 1.3 + l * .10, 0., 1.)) * (.50 + .95 * n2); // pink inside, violet outside
+      c *= 1. - .80 * gap; c += vec3(1.30, .96, 1.42) * dia + vec3(.58, .46, .92) * sheath * (.45 + .55 * tri); c += vec3(1.5, .48, .10) * exp(-m / uDia * 1.9) * (1. - q * .5) * step(0., m); // the first hand's breadth is still orange from the nozzle
+      c = mix(c * fade * 1.25, vec3(.30, .23, .25) * (.5 + .6 * n), smoothstep(.28, .90, l)); // a thin greyish tail
+      c = mix(c, c * vec3(.55, .62, 1.75) + vec3(.30, .25, 1.1) * fade, uV); // a scramjet burns blue-violet
+      float a = 1. - exp(-body * ds * uDen * (.13 + .30 * fade + .62 * dia + .30 * sheath)); sum += c * a * tr; tr *= 1. - a * .72; if (tr < .04) break; }
+    float o = smoothstep(0., .35, k); gl_FragColor = vec4(sum * o * uG, (1. - tr) * o * .72); }`;
+let plumeG, seeds = 0; const DEEP = .55;
+/** One fire per exhaust. Each hangs on its own nozzle (see pose), so it turns with the nozzle around the nozzle's hinge and can never slide out of it. */
+function flames(id, b, exits, noAB) {
+  if (!plumeG) { plumeG = new THREE.CylinderGeometry(1.25, 1.25, 1, 20, 1, false); plumeG.rotateX(Math.PI / 2); plumeG.translate(0, 0, .5); }
+  const hot = { uHeat: { value: 0 }, uBurn: { value: 0 } }, sh = { k: { value: 0 }, uT: U.time, t: { value: TEX.noise }, uDia: { value: b.r * 1.5 }, uDen: { value: 1.5 / b.r }, uG: { value: 1 }, uV: { value: 0 } }, list = [], plumes = [];
+  exits.forEach((e, i) => {
+    const g = new THREE.Group(), at = e.clone(); g.position.copy(e); g.userData.at = at; list.push(g); const n = nozzleInside(id, i, hot); if (n) g.add(n.mesh); if (noAB) return;
+    const rx = n ? n.b.r[0] * .97 : b.r, ry = n ? n.b.r[1] * .97 : b.r * b.flat, lip = n ? n.b.at : 0, size = new THREE.Vector3(rx, ry, 1), uLip = { value: 0 };
+    const o = new THREE.Mesh(plumeG, new THREE.ShaderMaterial({ uniforms: { ...sh, uS: { value: size }, uLip, uSeed: { value: (seeds++ * .37) % 7 } }, vertexShader: FLAME_VS, fragmentShader: FLAME_FS, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); if (n) o.position.set(n.b.c[0], n.b.c[1], 0); o.position.z = -lip - DEEP; o.renderOrder = 8; o.frustumCulled = true; g.add(o); plumes.push({ o, rx, ry, size, uLip });
+  });
   return { list, set(heat, hyp = 0) {
-    const h = clamp((heat - .55) / .45, 0, 1), t = U.time.value, L = b.r * (5 + h * 14 + hyp * 20) * (1 + .05 * Math.sin(t * 61) + .05 * Math.sin(t * 37 + 1)); sh.k.value = h; sh.uV.value = Math.min(1, hyp * 2.2); sh.uG.value = 1 - .42 * SKY.t.night; /* eyes used to the dark need less */ size.set(b.r, b.r * b.flat, L).multiplyScalar(WORLD.visScale); for (const o of plumes) { o.visible = h > .01; o.scale.set(b.r, b.r * b.flat, L); }
-    md.color.setRGB(.05 + heat * .55 + h * 5.2, .02 + heat * .16 + h * 2.4, .01 + heat * .04 + h * .9); } };
+    const h = clamp((heat - .55) / .45, 0, 1), t = U.time.value, L = DEEP + b.r * (6 + h * 15 + hyp * 20) * (1 + .025 * Math.sin(t * 61) + .025 * Math.sin(t * 37 + 1)); sh.k.value = h; sh.uV.value = Math.min(1, hyp * 2.2); sh.uG.value = 1 - .42 * SKY.t.night; /* eyes used to the dark need less */
+    for (const p of plumes) { p.o.visible = h > .01; p.o.scale.set(p.rx, p.ry, L); p.size.set(p.rx, p.ry, L).multiplyScalar(WORLD.visScale); p.uLip.value = DEEP / L; }
+    hot.uHeat.value = noAB ? heat * .35 : Math.min(1, heat / .6); hot.uBurn.value = noAB ? 0 : h * Math.sqrt(h) * (.92 + .08 * Math.sin(t * 47)) * (1 - .5 * SKY.t.night); } };
 }
 let tears = 0;
 /** The door over the lift fan. Only the STOVL jet has one. */
@@ -143,7 +154,7 @@ export function aircraftModel(id, team = 0, hero = false) {
     if (p.name === 'lod1') { far.add(k); continue; } near.add(k); if (p.name !== 'body') moving.push([k, p.name, p.axis, p.name.endsWith('L') ? 1 : -1]); else bodies.push([k, p.cls]);
   }
   const kit = L.c.vtol ? hoverKit(L.c.vtol) : null; if (kit) near.add(kit.root);
-  const fl = flames(L.c.burner, L.exits, L.c.noAB); fl.list.forEach(f => root.add(f));
+  const fl = flames(id, L.c.burner, L.exits, L.c.noAB); fl.list.forEach(f => { root.add(f); const at = f.position, p = L.parts.find(q => q.exit && q.exit.distanceToSquared(at) < 1e-6); f.userData.noz = p && moving.find(([, n]) => n === p.name)?.[0]; });
   const lamp = new THREE.SphereGeometry(.075, 8, 6); L.tips.forEach(t => { const l = new THREE.Mesh(lamp, new THREE.MeshBasicMaterial({ color: t.x > 0 ? new THREE.Color(.15, 2.6, .7) : new THREE.Color(3, .16, .1) })); const arm = moving.find(([, n]) => n === (t.x > 0 ? 'wingR' : 'wingL')); if (arm) { l.position.copy(t).sub(arm[0].position); arm[0].add(l); } else { l.position.copy(t); near.add(l); } });
   const s = WORLD.visScale, up = a => a.map(v => v.clone().multiplyScalar(s)), tv = hero ? 1 : 1; root.scale.setScalar(s); let flap = 0, tvp = 0, tvy = 0, swept = 0; const tips = up(L.tips);
   let wheels = null; const plan = L.c.gear ? gearPlan(id, L.c, L.parts.filter(p => p.name !== 'lod1')) : null;
@@ -151,7 +162,7 @@ export function aircraftModel(id, team = 0, hero = false) {
     /** From the model's origin down to the tyres. */
     feet: plan ? plan.foot * s : 0,
     /** Landing gear, 0 up to 1 down. Built the first time a jet needs it. */
-    gear(k, night = 0) { if (!plan || (k <= 0 && !wheels)) return; (wheels ??= buildGear(id, L.c, L.parts, near)).set(k, night); }, spin(m) { wheels?.roll(m / s); },
+    gear(k, night = 0) { if (!plan || (k <= 0 && !wheels)) return; (wheels ??= buildGear(id, L.c, L.parts.filter(p => p.name !== 'lod1'), near, hero, surface(id, team ? 1 : 0, 'skin', false, L), hero ? BAYS : null)).set(k, night); }, spin(m) { wheels?.roll(m / s); },
     root, far, near, wing: L.c.wing, tips, lex: up(L.lex), exits: up(L.exits), gun: new THREE.Vector3(...L.c.gun).multiplyScalar(s), length: L.c.length * s,
     /** Tears off the wing on one side (-1 left, 1 right). Returns the loose wing as an object of its own. */
     tear(side) {
@@ -174,7 +185,7 @@ export function aircraftModel(id, team = 0, hero = false) {
         else if (n.startsWith('noz')) { k.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(QY.setFromAxisAngle(Y, tvy)); const o = L.c.noAB ? 1 : .96 + heat * .08; if (id !== 'f22') k.scale.set(o, o, 1); }
       }
       if (sweep !== swept) { swept = sweep; for (const [k, n] of moving) if (n.startsWith('wing')) L.tips.forEach((t, i) => { if (t.x > 0 === (n === 'wingR')) tips[i].copy(t).sub(k.position).applyQuaternion(k.quaternion).add(k.position).multiplyScalar(s); }); } // the wing tips move with the wings
-      for (const f of fl.list) { f.position.copy(f.userData.at ??= f.position.clone()); if (hover > .01) { f.position.y -= hover * 1.25; f.position.z -= hover * 1.35; } f.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(Q.setFromAxisAngle(Y, tvy)); } fl.set(heat, this.hypK || 0);
+      for (const f of fl.list) { const n = f.userData.noz; if (n) { f.position.copy(f.userData.at).sub(n.position).multiply(n.scale).applyQuaternion(n.quaternion).add(n.position); f.quaternion.copy(n.quaternion); f.scale.copy(n.scale); } } /* the fire goes wherever its nozzle goes */ fl.set(heat, this.hypK || 0);
       if (hero) { root.updateMatrixWorld(); for (const m of heats) if (m.userData.heat) { m.userData.heat.value = L.c.noAB ? 0 : clamp((heat - .45) / .55, 0, 1); m.userData.inv.value.copy(root.matrixWorld).invert(); } }
     },
     /** 0 to 1: how hard the air is burning on the leading edges. */

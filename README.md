@@ -66,6 +66,10 @@ Radar missiles are beaten by flying at right angles to them for a few seconds (n
 
 **Warnings:** no voices, only F/A-18 style tones and a line of small text at the bottom of the screen.
 
+## Flight
+
+Lift, weight, thrust and drag act on each jet in real units, so turn rates, G and the speed lost in a turn are close to the real aircraft: about 23 degrees a second sustained for an F-22 at sea level, 16 for an F-15EX, 5 for a B-1B, and a little more for a moment at the best turning speed. Keep hauling and the speed runs out, then the wing stalls. Only the world is stretched: everything covers ground 1.53 times quicker. `tools/fit.py` works out lift and drag from published turn rates. The automatic pull-up (Settings) plays the rescue through for your jet, speed and bank, and takes over at the last moment.
+
 ## Take-off
 
 Choose between the runway of Greenfield Air Base and a start in the air. On the runway the war waits: throttle up, steer with a sideways swipe, swipe up when the bar is full. The landing gear looks after itself. There is no landing afterwards, except for the F-35B, which can set down vertically.
@@ -95,6 +99,7 @@ One file per jet in `js/aircraft/`. Copy one, put its `.glb` and `.lite.glb` in 
 - `js/core`: settings, sky and haze, shadows, post-processing, input, audio
 - `js/world`: terrain, woods, buildings, weather, clouds, ground units
 - `js/entities`: flight model, weapons, AI, launchers, effects, trails, condensation, rain and lightning
+- `js/entities/gear.js`, `js/entities/nozzle.js`: landing gear with wheel bays cut into the belly, and the inside of the engines. Exhaust openings are measured by `tools/bore.py`
 - `js/game`: missions and career
 - `js/world/maps.js`, `js/world/ships.js`, `js/entities/navy.js`: the two theaters, the ships and what they do in a fight. The ship models, paint and baked shade are made by `tools/ships.py`
 - `world/`, `sound/`: generated data. The generators are in `tools/` (Python: mountains and river erosion, lakes, coast, woods, farmland, roads, cities with their street plans, lamps and traffic routes, texture compression, the newer jets in `tools/jets/`, baked sunlight, atmosphere, clouds, trees, explosions, every sound). The game never runs them.

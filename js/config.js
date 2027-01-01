@@ -1,9 +1,9 @@
 // Gameplay numbers live here and in js/aircraft/. Distances in metres, speeds in m/s, angles in radians.
 export const WORLD = { limit: 28500, ceiling: 15500, visScale: 1.25 };
 export const FRIEND = 0, HOSTILE = 1;
-/** How much faster than the real jet everything flies, and how much harder it turns. The numbers in js/aircraft/ stay the real ones; these make it quick.
- * bleed: drag from turning, so that the quick turns cost speed. weight: how hard gravity pulls, so that it still counts next to lift that is several times stronger than life. */
-export const PACE = { speed: 1.53, turn: 5.4, heft: .84, slow: .6, bleed: 3.7, weight: 2.4 };
+/** speed: everything covers ground this much quicker than the real jet. Lift, weight, thrust and drag are real, so turn rates in degrees per second, G and the speed lost in a turn are the real ones too.
+ * missile: how hard missiles turn compared with real ones. */
+export const PACE = { speed: 1.53, missile: 2 };
 export const MACH = 330; // near sea level; used for display and for supersonic effects
 
 /* cls: ir | radar | ground.  range: reach against a head-on target.  accel, burn: motor.  speed: top speed.  g: sideways pull at full speed; a coasting missile slows down and loses it.

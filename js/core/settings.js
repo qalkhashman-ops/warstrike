@@ -31,7 +31,7 @@ export const GROUPS = [
     { id: 'hold', name: 'Keep turning after letting go', type: 'toggle', def: false },
     { id: 'aim', name: 'Gun aim assist', type: 'range', def: 100, min: 0, max: 150, step: 10, unit: '%', note: 'Moves the nose onto the gun circle for you. Steer firmly away to break off.' },
     { id: 'autogun', name: 'Fire the gun automatically on target', type: 'toggle', def: false },
-    { id: 'gcas', name: 'Automatic pull-up', type: 'toggle', def: false, note: 'Takes over just before you hit the ground.' },
+    { id: 'gcas', name: 'Automatic pull-up', type: 'toggle', def: true, note: 'Takes over at the very last moment before you would hit the ground.' },
     { id: 'lefty', name: 'Left-handed buttons', type: 'toggle', def: false },
     { id: 'btn', name: 'Button size', type: 'range', def: 100, min: 75, max: 140, step: 5, unit: '%' },
     { id: 'btna', name: 'Button visibility', type: 'range', def: 100, min: 20, max: 100, step: 5, unit: '%' },

@@ -64,7 +64,7 @@ class Pilot {
       const b = this.boss, s = this.slot || 1; this.lock = 0; W.copy(b.pos).addScaledVector(b.right, s * 42).addScaledVector(b.up, 7).addScaledVector(b.fwd, 74).addScaledVector(b.vel, .9); const gap = V.copy(b.pos).addScaledVector(b.right, s * 42).addScaledVector(b.fwd, 74).sub(p.pos).dot(b.fwd), d = W.distanceTo(p.pos); dir.copy(W).sub(p.pos).normalize().lerp(b.fwd, clamp(1 - d / 900, 0, .82)).normalize(); c.speed = b.ias + clamp(gap * .22, -60, 170); c.boost = gap > 320 || b.ias > p.spec.vmil * .97; c.brake = gap < -140;
     } else { this.lock = 0; this.wayT -= dt; if (this.wayT < 0 || p.pos.distanceTo(this.way) < 900) this.pickWay(); dir.copy(this.way).sub(p.pos).normalize(); c.boost = false; }
     if (reach(p.pos) > WORLD.limit) dir.set(MAP.x - p.pos.x, 0, MAP.z - p.pos.z).normalize(); if (p.pos.y > 9000) dir.y = Math.min(dir.y, -.15);
-    let need = -1e9; const far = clamp(1.25 / (p.bend || 1.25), 1, 1.8); for (const k of [1, 2.4, 4.4, 7]) { W.copy(p.pos).addScaledVector(p.vel, k * far); need = Math.max(need, Math.max(surfaceAt(W.x, W.z), roofAt(W.x, W.z, 40)) + 150 + k * 14 - W.y); } // the ground always gets the last word
+    let need = -1e9; const far = clamp(.85 / (p.bend || .85), 1, 3); for (const k of [1, 2.4, 4.4, 7]) { W.copy(p.pos).addScaledVector(p.vel, k * far); need = Math.max(need, Math.max(surfaceAt(W.x, W.z), roofAt(W.x, W.z, 40)) + 150 + k * 14 - W.y); } // the ground always gets the last word
     if (need > 0) { const k = clamp(need / 260, .15, 1); W.copy(p.fwd); W.y = 0; W.normalize(); dir.lerp(W, k * .6); dir.y = Math.max(dir.y, .25 + k * .9); dir.normalize(); gain = 1.3; c.brake = false; if (k > .6) c.boost = true; }
     steer(p, dir, gain); if (c.pitch > .9 && this.skill < .85) c.pitch = .9;
   }
