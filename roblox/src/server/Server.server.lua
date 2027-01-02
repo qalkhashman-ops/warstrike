@@ -1,6 +1,6 @@
 -- Loads the uploaded models once for everybody, and keeps each player's rank, credits, jets and weapons.
 local InsertService, DataStoreService, Players, RS = game:GetService("InsertService"), game:GetService("DataStoreService"), game:GetService("Players"), game:GetService("ReplicatedStorage")
-local WS = RS:WaitForChild("WS"); local Meta, Data, Career, Missions = require(WS.Meta), require(WS.Data), require(WS.Career), { intercept = true, ballistic = true, raid = true, sweep = true, strike = true, hunt = true, fleet = true, ffa = true, open = true }
+local WS = RS:WaitForChild("WS"); local Meta, Data, Career = require(WS.Meta), require(WS.Data), require(WS.Career)
 local folder = RS:WaitForChild("Imported"); local remote = Instance.new("RemoteFunction"); remote.Name = "CareerCall"; remote.Parent = RS
 -- ---------- models ----------
 local want, done, loaded = 0, 0, 0; for name in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" and string.sub(name, 1, 4) ~= "img_" then want = want + 1 end end; folder:SetAttribute("Want", want); folder:SetAttribute("Done", 0)
@@ -14,7 +14,7 @@ for name, id in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" and st
 end) end end
 -- ---------- careers ----------
 local store; do local ok, s = pcall(function() return DataStoreService:GetDataStore("WarstrikeCareer1") end); if ok then store = s end end
-local careers, safe, flying = {}, {}, {} -- safe: this career was really read, so it may be written back
+local careers, safe = {}, {} -- safe: this career was really read, so it may be written back
 local function load(player)
 	if careers[player] then return careers[player] end; local d, ok = nil, false
 	if store then for try = 1, 3 do ok, d = pcall(function() return store:GetAsync("p" .. player.UserId) end); if ok then break end; task.wait(try) end end
@@ -37,17 +37,18 @@ local function passes(player, only)
 end
 Market.PromptGamePassPurchaseFinished:Connect(function(player, pass, bought) if bought then for id, p in pairs(Data.PASS or {}) do if p == pass then load(player); passes(player, id) end end end end)
 local function number(v, top) return type(v) == "number" and v == v and math.clamp(math.floor(v), 0, top) or 0 end
-remote.OnServerInvoke = function(player, op, a, b, c)
+-- ---------- online battles ----------
+local event = Instance.new("RemoteEvent"); event.Name = "Battle"; event.Parent = RS; local fast = Instance.new("UnreliableRemoteEvent"); fast.Name = "BattleFast"; fast.Parent = RS
+local Battle = require(script.Parent:WaitForChild("Battle")); Battle.start({ event = event, fast = fast, career = load, save = function(p) task.spawn(save, p) end }); game:GetService("RunService").Heartbeat:Connect(function(dt) Battle.update(dt) end)
+remote.OnServerInvoke = function(player, op, a)
 	local d = load(player); if not d.passes then passes(player) end
 	if op == "pass" and Data.PASS and Data.PASS[a] and os.clock() > (asked[player] or 0) then asked[player] = os.clock() + .8; passes(player, a)
 	elseif op == "jet" and type(a) == "string" then if Career.buyJet(d, a) then task.spawn(save, player) end
 	elseif op == "weapon" and type(a) == "string" then if Career.buyWeapon(d, a) then task.spawn(save, player) end
-	elseif op == "fly" and Missions[a] then flying[player] = { jet = type(c) == "string" and Data.AIRCRAFT[c] and Career.hasJet(d, c) and c or nil, id = a, tier = math.clamp(number(b, 6), 1, Career.maxTier(d)), at = os.clock() }
-	elseif op == "land" and flying[player] and type(a) == "table" then -- the flight itself runs on the player's device, so the server only accepts what is possible in that time
-		local f = flying[player]; flying[player] = nil; local secs, k = os.clock() - f.at, 1 + .24 * (f.tier - 1); local credits, xp = number(a.credits, 3000 + secs * 130 * k), number(a.xp, 1000 + secs * 42 * k); local most = math.floor(5 + secs / 2); Career.finish(d, f.id, f.tier, a.win == true and secs > 20, xp, credits, number(a.kills, most)); if f.jet then Career.add(d, f.jet, a.tally, most) end; task.spawn(save, player)
-	end
+	elseif op == "online" then Battle.join(player) elseif op == "offline" then Battle.leave(player)
+	elseif op == "taught" then d.taught = true; task.spawn(save, player) end
 	return d, safe[player]
 end
 Players.PlayerAdded:Connect(load); for _, p in ipairs(Players:GetPlayers()) do task.spawn(load, p) end
-Players.PlayerRemoving:Connect(function(p) save(p); careers[p] = nil; safe[p] = nil; flying[p] = nil; asked[p] = nil end)
+Players.PlayerRemoving:Connect(function(p) Battle.leave(p); save(p); careers[p] = nil; safe[p] = nil; asked[p] = nil end)
 game:BindToClose(function() local left = 0; for p in pairs(careers) do left = left + 1; task.spawn(function() save(p); left = left - 1 end) end; local t = os.clock(); while left > 0 and os.clock() - t < 20 do task.wait(.1) end end)

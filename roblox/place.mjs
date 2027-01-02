@@ -1,0 +1,4 @@
+// Sets the size of a server to ten pilots. Needs the key permission universe.place:write; without it the number has to be set by hand in the Creator Dashboard.
+const { ROBLOX_API_KEY: KEY, ROBLOX_UNIVERSE_ID: U, ROBLOX_PLACE_ID: P } = process.env, url = `https://apis.roblox.com/cloud/v2/universes/${U}/places/${P}`;
+const r = await fetch(url + '?updateMask=serverSize', { method: 'PATCH', headers: { 'x-api-key': KEY, 'content-type': 'application/json' }, body: JSON.stringify({ serverSize: 10 }) }), t = await r.text(); console.log('PLACE', r.status, t.slice(0, 700));
+if (!r.ok) { console.log('::warning::The server size was not changed. Set it by hand: Creator Dashboard > Warstrike > Places > start place > Access > Maximum visitors: 10'); const g = await fetch(url, { headers: { 'x-api-key': KEY } }); console.log('PLACE now', g.status, (await g.text()).slice(0, 500)); }

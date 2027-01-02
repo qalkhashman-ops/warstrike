@@ -76,7 +76,7 @@ function A:useAbility()
 		for _, g in ipairs(G.ground) do if g.target == self then g.lock = 0; g.target = nil end end
 		for _, m in ipairs(G.missiles) do if m.alive and m.target == self and m.w.cls == "radar" then m:lose("MISSILE LOST YOU") end end; self.known = {}
 	elseif id == "drones" then local r = G.drones and G.drones(self, a.n); if r then return r end
-	elseif id == "jammer" then self:blackout(a.t or 9) elseif id == "aesa" then self.scanT = 12 elseif id == "curtain" then G.weapons.curtain(self) end
+	elseif id == "jammer" then self:blackout(a.t or 9) elseif id == "aesa" then self.scanT = 12 elseif id == "curtain" then G.weapons.curtain(self) end; if G.net and self.isPlayer and not ({ snap = 1, dash = 1, vtol = 1, curtain = 1 })[id] then G.net.send("ability") end
 	self.abilityCd = a.cd; return nil
 end
 --- Electronic attack: every radar lock on this jet breaks and radar missiles on their way go blind.
@@ -84,14 +84,14 @@ function A:blackout(t)
 	self.jamT = t; for _, e in ipairs(G.aircraft) do if e.pilot and e.pilot.tgt == self then e.pilot.lock = 0; e.pilot.fireT = max(e.pilot.fireT, 3) end end
 	for _, g in ipairs(G.ground) do if g.target == self then g.lock = 0; g.cool = max(g.cool or 0, 4) end end; local n = 0
 	for _, m in ipairs(G.missiles) do if m.alive and m.target == self and m.w.cls == "radar" and not m.decoy and math.random() < .9 then m:lose(); n = n + 1 end end
-	if n > 0 and self.isPlayer then say(n > 1 and n .. " MISSILES JAMMED" or "MISSILE JAMMED", "good"); if G.mission then G.mission:pay("msl", n) end end
+	if n > 0 and self.isPlayer then say(n > 1 and n .. " MISSILES JAMMED" or "MISSILE JAMMED", "good", self); if G.mission then G.mission:pay("msl", n, nil, self.entry) end end
 end
 --- Thrust vectoring's stall dodge: the nose goes past the vertical, the belly becomes an air brake, and whatever was about to hit flies past.
 function A:dodge()
 	local s = self.spec; if not self.alive or self.dying > 0 or s.tvc <= .5 then return "" end; if self.dodgeCd > 0 then return "NOZZLES RESETTING" end; if self.special and self.special.id == "dodge" then return "" end; if self:ias() < 78 then return "TOO SLOW TO DODGE" end
 	self.special = { id = "dodge", t = 4, phase = 0, pt = 0, w = 0, top = 1.9, rate = 3.5, dir = unit(self.vel) }; self.dodgeCd = 7
 	for _, m in ipairs(G.missiles) do if m.alive and m.target == self and not m.strategic then local r = self.pos - m.pos; local d = r.Magnitude; local tti = d / max(80, (m.vel - self.vel):Dot(r / max(d, 1))); if tti < 3.4 then m.slip = max(.12, tti - .5); m.past = self end end end
-	self.slip = 1.5 -- no fuse can judge a target that stops like this
+	if G.net and self.isPlayer then G.net.send("dodge") end; self.slip = 1.5 -- no fuse can judge a target that stops like this
 	for _, a in ipairs(G.aircraft) do if a ~= self and a.alive and a.team ~= self.team and a.pilot and a.pilot.tgt == self then local r = self.pos - a.pos; local d = r.Magnitude; if d < 2200 and r:Dot(a.fwd) > d * .7 then a.pilot.over = 2.6; a.pilot.lock = 0; a.pilot.fireT = max(a.pilot.fireT, 3.5) end end end
 	return nil
 end

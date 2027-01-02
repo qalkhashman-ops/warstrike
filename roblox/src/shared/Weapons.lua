@@ -26,26 +26,28 @@ local function power(w, e) if not w.arm then return 1 end; if e.type == "sam" or
 local function hurt(e, n, owner) if owner and e.kind == "ground" and e.hard and n < 60 then n = n * .12 end; if e:damage(n, owner) and owner and owner.isPlayer then G.hitMark = .25 end end
 --- A missile against a jet. One hit usually ends it, two always do.
 local function strike(e, m)
+	if e.remote then return e:struckBy(m) end -- online: the pilot's own device decides what the hit does to his jet
 	local o, tier, you = m.owner, G.mission and G.mission.tier or 3, e.isPlayer; local dir = unit(m.vel); local v = m.prev + dir * (e.pos - m.prev):Dot(dir) - e.pos; local miss, side = v.Magnitude, v:Dot(e.right) + rand(-3, 3) < 0 and -1 or 1
-	if e.shield > 0 then return end; if o and o.isPlayer then G.hitMark = .3 end; if o then e.hitBy = o end; if e.dying > 0 then e.hp = 0; e:destroy(); return end
+	if e.shield > 0 then return end; if you and G.god then e:hurtBy(m.w.dmg * .3, o); return end; if o and o.isPlayer then G.hitMark = .3 end; if o then e.hitBy = o end; if e.dying > 0 then e.hp = 0; e:destroy(); return end
 	e.struck = e.struck + 1; local first = you and .22 + .05 * tier or (m.w.heavy or m.w.dmg > 110) and 1 or (e.ace and .45 or .68) + (miss < 5 and .2 or 0)
 	if e.struck < 2 and math.random() > first then e.hp = min(e.hp, e.maxHp * .5 * .7); e:hurtBy(m.w.dmg, o); return end
 	local r = math.random(); e.hp = min(e.hp, 1)
-	if (miss < 5 and r < .6) or (miss >= 5 and r < .25) then e.hp = 0; e:credit(); if o and o.isPlayer then say("DIRECT HIT", "good") end; if you then e:hurtBy(1, o) end; e:destroy()
-	elseif r < .8 then if e:loseWing(side, o) and o and o.isPlayer then say("WING OFF, HE IS GOING DOWN", "good") end else e:fall(o) end
+	if (miss < 5 and r < .6) or (miss >= 5 and r < .25) then e.hp = 0; e:credit(); if o and o.isPlayer then say("DIRECT HIT", "good", o) end; if you then e:hurtBy(1, o) end; e:destroy()
+	elseif r < .8 then if e:loseWing(side, o) and o and o.isPlayer then say("WING OFF, HE IS GOING DOWN", "good", o) end else e:fall(o) end
 end
+W.strike = strike
 -- ---------- blasts ----------
 W.waves = {}; local SPEED = 480 -- metres a second: how fast a pressure wave spreads
 --- Every explosion goes through here: the fireball, and a pressure wave that travels outwards and throws about whatever it reaches.
 --- o: reach (metres), power (metres a second at the centre), flatten (buildings fall inside this radius), ground, vel, mine, hit, big
 function W.blast(pos, size, o)
-	o = o or {}; G.fx.explode(pos, size, o); if size < 12 then return end; local reach, power = o.reach or size * 11, o.power or size * 1.05; local w = { pos = pos, r = 0, reach = reach, power = power, done = {}, mine = o.mine, size = size }
+	o = o or {}; if G.onBlast then G.onBlast(pos, size, o) end; G.fx.explode(pos, size, o); if size < 12 then return end; local reach, power = o.reach or size * 11, o.power or size * 1.05; local w = { pos = pos, r = 0, reach = reach, power = power, done = {}, mine = o.mine, size = size }
 	if o.flatten then local l = {}; for _, b in ipairs(World.buildings) do if not b.dead then local d = sqrt((b.x - pos.X) ^ 2 + (b.z - pos.Z) ^ 2); if d < o.flatten and math.random() > (d / o.flatten) ^ 3 * .8 then l[#l + 1] = { b = b, d = d } end end end; table.sort(l, function(x, y) return x.d < y.d end); w.fall = l; w.next = 1 end
 	table.insert(W.waves, w); if G.fx.shock then G.fx.shock(pos, reach, SPEED, power, o.ground) end
 end
 G.blast = W.blast
 local function shove(a, w, d) -- d: how far the jet is from the centre
-	local k = (1 - d / w.reach) ^ 1.5; local push = w.power * k; if push < .6 or a.rwy or a.shield > 0 then return end
+	local k = (1 - d / w.reach) ^ 1.5; local push = w.power * k; if push < .6 or a.rwy or a.shield > 0 or a.remote then return end
 	local dir = d > 1 and (a.pos - w.pos) / d or UP; a.vel = a.vel + dir * push; local L = a.rot:VectorToObjectSpace(dir); local spin = min(push * .045, 2.6); a.omega = a.omega + V3(L.Y * spin * .5, -L.X * spin * .4, (L.X + rand(-.35, .35)) * spin * 1.3) -- it pushes, and it rolls you away from the blast
 	if a.isPlayer then G.shake = max(G.shake, min(2.8, push / 17)); if G.audio.shock then G.audio.shock(clamp(push / 45, .12, 1)) end; if push > 34 then a:damage((push - 34) * 1.1, nil); say("SHOCKWAVE", "bad") end elseif push > 55 and a.dying <= 0 then a:damage((push - 55) * 1.2, nil) end
 end
@@ -103,7 +105,7 @@ function Mi:guide(dt)
 		end
 		self.los = self.los - dt; if self.los < 0 then self.los = .4; if d > 600 and not World.lineOfSight(self.pos, t.pos) then self.blind = (self.blind or 0) + .4; if self.blind > 1.1 then return self:lose("MISSILE LOST YOU BEHIND TERRAIN", "MISSILE LOST SIGHT OF TARGET") end else self.blind = 0 end end
 		local c = t.rwy and 0 or W.cover(t); self.low = self.low == nil and c or self.low + (c - self.low) * damp(1.6, dt) -- the last second and a half decides: does it still see the jet, or a tree beside it?
-		if not self.sure and d / cs < 1.5 then self.sure = true; if math.random() < self.low * COVER then self.past = t; self.miss = unit(V3(rand(-1, 1), rand(-.5, .2), rand(-1, 1))) * rand(38, 70); if t.isPlayer then say("GROUND HID YOU FROM THE MISSILE", "good"); mission("dodged", self) elseif self.owner.isPlayer then say("TARGET TOO LOW, MISSILE LOST IT", "warn") end end end
+		if not self.sure and d / cs < 1.5 then self.sure = true; if math.random() < self.low * COVER then self.past = t; self.miss = unit(V3(rand(-1, 1), rand(-.5, .2), rand(-1, 1))) * rand(38, 70); if t.isPlayer then say("GROUND HID YOU FROM THE MISSILE", "good", t); mission("dodged", self, nil, t) elseif self.owner.isPlayer then say("TARGET TOO LOW, MISSILE LOST IT", "warn", self.owner) end end end
 	end
 	local tv = self.decoy and self.decoy.vel or t and t.vel; local aim = tg + (self.miss or V3()); if tv then aim = aim + tv * clamp(d / cs, 0, w.kind == "air" and 9 or 5) end; local y = 0
 	if w.loft and d > 3500 then y = y + min(d * w.loft, 9000) end; if w.cls == "radar" and d > 5000 then y = y + min(d * .10, 1500) end -- long shots climb for reach
@@ -119,7 +121,7 @@ end
 --- What the newest jets do to a radar missile on its way in: fill its seeker with noise. Once per missile.
 function Mi:jam(t, d) local j = t.spec.jam; if not j or self.jammed or d > 7500 or self.w.cls ~= "radar" then return false end; if ((self.pos - t.pos) / d):Dot(t.fwd) < j.cone then return false end; self.jammed = true; if math.random() > j.p then return false end; self:lose("MISSILE JAMMED", "MISSILE JAMMED"); return true end
 --- The seeker lets go. First message for a player who was the target, second for a player who fired it.
-function Mi:lose(victim, shooter) if victim and self.target and self.target.isPlayer then say(victim, "good"); mission("dodged", self) elseif shooter and self.owner.isPlayer then say(shooter, "warn") end; self.target = nil; self.decoy = nil end
+function Mi:lose(victim, shooter) if victim and self.target and self.target.isPlayer then say(victim, "good", self.target); mission("dodged", self, nil, self.target) elseif shooter and self.owner.isPlayer then say(shooter, "warn", self.owner) end; self.target = nil; self.decoy = nil end
 function Mi:detonate(direct, ground)
 	local w = self.w; local r = w.blast; W.blast(self.pos, w.kind == "air" and (w.heavy and 17 or 14) or clamp(r * .5, 15, 74), { ground = ground, mine = self.owner.isPlayer, hit = direct ~= nil or ground and self.owner.isPlayer }); if ground and r > 40 then G.fx.column(self.pos, clamp(r * .1, 4, 12), 18) end
 	if direct and direct.fwd then strike(direct, self) elseif direct then hurt(direct, w.dmg * power(w, direct), self.owner) end
@@ -127,7 +129,7 @@ function Mi:detonate(direct, ground)
 	self.alive = false
 end
 --- Missiles are targets too: a gun burst or another missile can stop one.
-function Mi:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; W.blast(self.pos, 12, { vel = self.vel, mine = src and src.isPlayer, hit = true }); if src and src.isPlayer then say("MISSILE INTERCEPTED", "good"); mission("dodged", self, true) end; self.alive = false; return true end
+function Mi:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; W.blast(self.pos, 12, { vel = self.vel, mine = src and src.isPlayer, hit = true }); if src and src.isPlayer then say("MISSILE INTERCEPTED", "good", src); mission("dodged", self, true, src) end; self.alive = false; return true end
 -- ---------- guns ----------
 function W.bullet(pos, vel, dmg, owner, size) if #W.bullets < 600 then table.insert(W.bullets, { p = pos, v = vel, t = 2.1, d = dmg, o = owner, s = size }) end end
 local foeList, foeTime = {}, {}
@@ -144,10 +146,10 @@ function W.gun(p, dt, aim)
 end
 --- A beam instead of bullets: it arrives at once, without drop or lead. Too long, and the laser has to cool down.
 function W.laser(p, dt, aim)
-	local s, g, you = p.spec.gun, p.gun, p.isPlayer; g.firing = true; g.idle = 0; g.ammo = g.ammo - s.cap / s.run * dt; if g.ammo <= 0 then g.ammo = 0; g.jam = true; if you then say("LASER TOO HOT", "warn") end end
+	local s, g, you = p.spec.gun, p.gun, p.isPlayer; g.firing = true; g.idle = 0; g.ammo = g.ammo - s.cap / s.run * dt; if g.ammo <= 0 then g.ammo = 0; g.jam = true; if you then say("LASER TOO HOT", "warn", p) end end
 	local m, d = p.pos + p.rot:VectorToWorldSpace(p.spec.muzzle), unit(aim or p.fwd); local far, hit = s.reach, nil
 	for _, e in ipairs(foes(p.team)) do if e.alive then local v = e.pos - m; local a = v:Dot(d); if a > 5 and a < far + e.radius then local fat = e.ship and 40 or e.kind == "air" and (you and 9 + a * .006 or 5) or e.kind == "msl" and 10 + a * .006 or e.radius * .8; if (v - d * a).Magnitude < fat then far = a; hit = e end end end end
-	table.insert(W.beams, { a = m, b = hit and hit.kind ~= "ground" and hit.pos or m + d * far }); if hit and hit:damage(s.dps * dt * (hit.kind == "ground" and (hit.hard and .5 or .9) or 1), p) and you then G.hitMark = .12 end; return true
+	table.insert(W.beams, { a = m, b = hit and hit.kind ~= "ground" and hit.pos or m + d * far }); if hit and not (G.net and not you) and hit:damage(s.dps * dt * (hit.kind == "ground" and (hit.hard and .5 or .9) or 1), p) and you then G.hitMark = .12 end; return true
 end
 --- Close defence of the sixth-generation jets, without a button.
 function W.guard(p, dt)
@@ -157,7 +159,7 @@ function W.guard(p, dt)
 	for _, m in ipairs(G.missiles) do if m.alive and m.target == p and not m.decoy and not m.strategic and m.w.kind == "air" then
 		local d = (m.pos - p.pos).Magnitude
 		if s.swat and not b and p.swatT <= 0 and d < s.swat.range then p.swatT = s.swat.cd; b = { m = m, t = .30 }; p.burnAt = b
-		elseif p.auto and d < 4200 and not (m.hunter and m.hunter.alive) and (m.tried or 0) < 2 and W.ready(p, p.auto) then local i = W.fire(p, p.auto, m); if i then m.hunter = i; m.tried = (m.tried or 0) + 1; if math.random() < .22 then i.past = m end; if p.isPlayer then say("INTERCEPTOR AWAY", "good") end end end
+		elseif p.auto and d < 4200 and not (m.hunter and m.hunter.alive) and (m.tried or 0) < 2 and W.ready(p, p.auto) then local i = W.fire(p, p.auto, m); if i and i ~= true then m.hunter = i; m.tried = (m.tried or 0) + 1; if math.random() < .22 then i.past = m end; if p.isPlayer then say("INTERCEPTOR AWAY", "good", p) end end end
 	end end
 end
 function W.cool(p, dt) local g, s = p.gun, p.spec.gun; if not s then return end; if not g.firing then g.idle = g.idle + dt; if g.jam or g.idle > (s.laser and .18 or .9) then g.ammo = min(s.cap, g.ammo + s.cap / s.cool * dt) end; if g.jam and g.ammo >= s.cap then g.jam = false end end; g.firing = false end
@@ -166,6 +168,7 @@ function W.reload(p, dt) for _, w in ipairs(p.weapons) do local d = WEAPONS[w.id
 function W.ready(p, slot) local w = p.weapons[slot]; return p.alive and p.dying <= 0 and w ~= nil and w.n > 0 and w.gap <= 0 end
 function W.fire(p, slot, target)
 	if not W.ready(p, slot) then return nil end; local w = p.weapons[slot]; local d = WEAPONS[w.id]; w.n = w.n - 1; w.gap = d.gap; w.idle = 0; w.t = 0; w.side = 1 - w.side
+	if G.net and p.isPlayer then return G.net.fire(p, slot, target, d) end -- online: the server flies every missile
 	local pos = p.pos + p.rot:VectorToWorldSpace(V3((w.side == 1 and 1 or -1) * (d.type == "rocket" and 5.6 or d.cls == "ir" and 3 or 1.4), -1.8, 0)); local vel = p.vel
 	if d.type == "rocket" then vel = vel + (p.fwd + p.right * rand(-.008, .008) + p.up * rand(-.006, .01)) * 300 else vel = vel - p.up * 7 end
 	local m = newMissile(d, p, target, pos, vel); table.insert(G.missiles, m); if not d.quiet then p.bayT = 2.4; Sensors.reveal(p, target) end; if p.isPlayer and d.type ~= "rocket" then G.shake = max(G.shake, .16); if not m.powered then G.audio.release() end end; return m
@@ -175,16 +178,17 @@ function W.sam(site, target)
 end
 --- One flare press. Mashing the button makes each further flare worth less.
 function W.flare(p)
+	if G.net and p.isPlayer then if p.cmT > 0 or not p.alive or p.dying > 0 then return false end; p.cmT = .16; p.sat = min(6, p.sat + 1); W.decoy(p, 2); G.audio.flare(p.pos); G.net.send("flare"); return false end
 	if p.cmT > 0 or not p.alive or p.dying > 0 then return false end; p.cmT = .16; local f = W.decoy(p, 2); local stale = 1 / (1 + p.sat * (p.isPlayer and .35 or .85)); p.sat = min(6, p.sat + 1); G.audio.flare(p.pos); local best
 	for _, m in ipairs(G.missiles) do if m.alive and m.target == p and not m.decoy and not m.strategic and m.w.kind == "air" and (m.pos - p.pos).Magnitude < 6000 then
 		local o = W.flareOdds(p, m); if m.w.cls == "radar" then local cs = abs(p.fwd:Dot(unit(m.pos - p.pos))); o.odds = o.odds * (p.isPlayer and .45 + .45 * smooth(.9, .3, cs) or .55 * smooth(.6, .15, cs)); o.chaff = true end
-		o.odds = o.odds * stale; o.stale = stale; o.hit = math.random() < o.odds; if o.hit then m.decoy = f; if p.isPlayer then mission("dodged", m) end end; if not best or o.tti < best.tti then best = o end
+		o.odds = o.odds * stale; o.stale = stale; o.hit = math.random() < o.odds; if o.hit then m.decoy = f; if p.isPlayer then mission("dodged", m, nil, p) end end; if not best or o.tti < best.tti then best = o end
 	end end; return best or true
 end
-function W.decoy(p, n) local first; for i = 1, n do local f = { pos = p.pos - p.up * 2, vel = p.vel * .8 + p.right * ((i % 2 == 0 and 1 or -1) * rand(14, 30)) - p.up * rand(10, 26), t = rand(3.2, 4.4) }; table.insert(W.flares, f); first = first or f end; return first end
+function W.decoy(p, n) if G.onDecoy then G.onDecoy(p, n) end; local first; for i = 1, n do local f = { pos = p.pos - p.up * 2, vel = p.vel * .8 + p.right * ((i % 2 == 0 and 1 or -1) * rand(14, 30)) - p.up * rand(10, 26), t = rand(3.2, 4.4) }; table.insert(W.flares, f); first = first or f end; return first end
 --- A wall of flares and chaff that breaks most locks.
 function W.curtain(p, n)
-	n = n or 20; local f = W.decoy(p, n); G.audio.flare(p.pos); for _, m in ipairs(G.missiles) do if m.alive and m.target == p and not m.strategic and math.random() < .85 then m.decoy = f end end
+	n = n or 20; local f = W.decoy(p, n); G.audio.flare(p.pos); if G.net then if p.isPlayer then G.net.send("curtain", n) end; return end; for _, m in ipairs(G.missiles) do if m.alive and m.target == p and not m.strategic and math.random() < .85 then m.decoy = f end end
 	for _, a in ipairs(G.aircraft) do if a.pilot and a.pilot.tgt == p then a.pilot.lock = 0; a.pilot.fireT = max(a.pilot.fireT, 5) end end; for _, g in ipairs(G.ground) do if g.target == p then g.lock = 0; g.cool = max(g.cool, 5) end end
 end
 function W.update(dt)
@@ -196,7 +200,7 @@ function W.update(dt)
 		local b = B[i]; b.t = b.t - dt; local from = b.p; b.v = b.v - UP * (9.8 * dt); b.p = from + b.v * dt; local dead, you = b.t <= 0, b.o.isPlayer
 		if not dead then for _, e in ipairs(foes(b.o.team)) do if e.alive and abs(e.pos.X - b.p.X) < 80 + e.radius * (e.ship and 2 or 1) then
 			local hit; if e.ship then hit = e:solid(b.p, 1) else hit = segDist(from, b.p, e.pos) < (e.kind == "air" and (you and 13 or 8.5) or e.kind == "msl" and e.radius + 2 or e.radius * .8) end
-			if hit then hurt(e, b.d * (e.kind == "ground" and (b.o.spec and b.o.spec.gun.armor or .8) or you and 1.7 or 1), b.o); G.fx.spark(b.p); if b.o.isPlayer then G.audio.pang(b.p) end; dead = true; break end
+			if hit then if not G.net or you then hurt(e, b.d * (e.kind == "ground" and (b.o.spec and b.o.spec.gun.armor or .8) or you and 1.7 or 1), b.o) end; G.fx.spark(b.p); if b.o.isPlayer then G.audio.pang(b.p) end; dead = true; break end
 		end end end
 		if not dead then local h = surfaceAt(b.p.X, b.p.Z); if b.p.Y < h then G.fx.spark(V3(b.p.X, h, b.p.Z), true); dead = true elseif b.p.Y < 1300 and World.hitsBuilding(b.p) then G.fx.spark(b.p); dead = true end end
 		if not dead then n = n + 1; B[n] = b end

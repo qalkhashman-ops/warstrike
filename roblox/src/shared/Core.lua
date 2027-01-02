@@ -20,7 +20,8 @@ function M.unit(v) local m = v.Magnitude; if m < 1e-9 then return Vector3.new(0,
 function M.angle(a, b) local m = a.Magnitude * b.Magnitude; if m < 1e-9 then return 0 end return math.acos(M.clamp(a:Dot(b) / m, -1, 1)) end
 function M.toward(a, b, t) return M.unit(a + (b - a) * t) end
 function M.randDir() return M.unit(Vector3.new(math.random() - .5, math.random() - .5, math.random() - .5)) end
-function M.say(text, cls) table.insert(G.feed, { text = text, cls = cls or "", t = G.time }); if #G.feed > 5 then table.remove(G.feed, 1) end end
+--- who: the jet this message is for. Online, the server passes it on to that pilot; without who, everybody hears it.
+function M.say(text, cls, who) if G.onSay then return G.onSay(text, cls, who) end; table.insert(G.feed, { text = text, cls = cls or "", t = G.time }); if #G.feed > 5 then table.remove(G.feed, 1) end end
 --- Every living thing that `team` can shoot at. kind: "air", "ground" or nil for both.
 function M.enemiesOf(team, kind)
 	local out = {}

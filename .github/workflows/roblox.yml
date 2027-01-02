@@ -49,7 +49,14 @@ jobs:
           ROBLOX_USER_ID: '1193269217'
           ROBLOX_PLACE_ID: '110840960585884' # everything in this game is replaced
         run: node roblox/publish.mjs
-      - name: Let the game play its sounds
+      - name: Ten pilots on a server
+        continue-on-error: true
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY || secrets.AZ }}
+          ROBLOX_UNIVERSE_ID: '7390636924'
+          ROBLOX_PLACE_ID: '110840960585884'
+        run: node roblox/place.mjs
+      - name: Let the game use its files
         continue-on-error: true
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY || secrets.AZ }}

@@ -20,10 +20,11 @@ for _, id in ipairs({ "a10", "f22", "b1b" }) do
 end
 -- 3. every mission with a simple robot at the controls
 local wins, clock = {}, os.clock(); local frames, respawns = 0, 0
-for _, d in ipairs(Missions.LIST) do for _, tier in ipairs({ 1, 4, 6 }) do
+local Maps = M "Maps"; local onlyMap, onlyMode, tiers = arg and arg[2], arg and arg[3], arg and arg[4] and { tonumber(arg[4]) } or { 1, 4, 6 }
+for _, map in ipairs(Maps.LIST) do if not onlyMap or onlyMap == "all" or onlyMap == map.id then for _, d in ipairs(Missions.on(map, "solo")) do if not onlyMode or onlyMode == "all" or onlyMode == d.id then for _, tier in ipairs(tiers) do
 	local id = d.needs == "ground" and ({ "f35", "b1b", "f15ex" })[tier > 4 and 3 or tier > 1 and 2 or 1] or ({ "f22", "ngf", "f15ex" })[tier > 4 and 3 or tier > 1 and 2 or 1]
-	G.aircraft = {}; Weapons.clear(); G.kills = 0; G.time = G.time + 100; local pl = Player.new(); local m = Missions.start(d.id, tier, false, not Data.AIRCRAFT[id].air); pl:deploy(id, nil, m.at); local lives, n = 40, 0
-	local wantKind = d.needs; while m.over == nil and n < 20 * 60 * 9 do
+	G.aircraft = {}; Weapons.clear(); G.kills = 0; G.time = G.time + 100; local pl = Player.new(); local m = Missions.start(d.id, tier, false, { alone = not Data.AIRCRAFT[id].air, map = map }); pl:deploy(id, nil, m.at); local lives, n = 40, 0
+	local wantKind = d.needs; while m.over == nil and n < 20 * (tonumber(os.getenv('SECS')) or 540) do
 		n = n + 1; frames = frames + 1; local dt = 1 / 20; G.dt = dt; G.time = G.time + dt; local p = pl.p
 		if not p.alive then respawns = respawns + 1; lives = lives - 1; if lives < 0 then break end; pl:deploy(id, nil, m:back()); p = pl.p end
 		local a = read({ thrSet = 1, boost = true }); if not p.rwy and p.dying <= 0 then
@@ -33,8 +34,8 @@ for _, d in ipairs(Missions.LIST) do for _, tier in ipairs({ 1, 4, 6 }) do
 		end
 		Ground.update(dt); pl:update(dt, a); AI.update(dt); Weapons.update(dt); m:update(dt); pl:cam(dt); m:goals(); Weapons.beams = {}; assert(finite(pl.cf.Position), "camera"); for _, q in ipairs(G.aircraft) do assert(finite(q.pos), q.label) end
 	end
-	wins[#wins + 1] = ("%-10s level %d %-6s %-9s after %3.0f s  kills %2d  credits %5d  lost %d jets"):format(d.id, tier, id, m.over == true and "won" or m.over == false and "lost" or "open", n / 20, G.kills, m.credits, 40 - lives)
-end end
+	wins[#wins + 1] = map.id .. " " .. ("%-10s level %d %-6s %-9s after %3.0f s  kills %2d  credits %5d  lost %d jets  city %d"):format(d.id, tier, id, m.over == true and "won" or m.over == false and "lost" or "open", n / 20, G.kills, m.credits, 40 - lives, math.floor(m.city))
+end end end end end
 for _, w in ipairs(wins) do print(w) end; local spent = os.clock() - clock; print(("%.2f ms per step in plain Lua"):format(spent / frames * 1000))
 -- 4. career
 local d = Career.fresh(); assert(Career.maxTier(d) == 1 and not Career.buyJet(d, "f22")); Career.finish(d, "sweep", 1, true, 20000, 20000, 5); d.credits = 95000; assert(Career.rank(d) == 5 and not Career.buyJet(d, "f22")); Career.add(d, "f35", { air = 10 }, 50); assert(Career.buyJet(d, "f22") and d.credits == 5000 and not Career.buyJet(d, "f22") and Career.buyWeapon(d, "aim9x") and not Career.buyWeapon(d, "nonsense")); print("career ok")

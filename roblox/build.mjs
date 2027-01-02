@@ -41,7 +41,7 @@ function rbxl(roots) {
   out.push(chunk('PRNT', Buffer.concat([Buffer.from([0]), u32(all.length), refs(child), refs(parent)])), chunk('END\0', Buffer.from('</roblox>'))); return Buffer.concat(out); // nothing may follow the last word: Roblox checks it
 }
 const dir = d => fs.readdirSync(path.join(HERE, 'src', d)).filter(f => f.endsWith('.lua')).sort().map(f => [f.replace(/(\.(client|server))?\.lua$/, ''), fs.readFileSync(path.join(HERE, 'src', d, f), 'utf8')]);
-const shared = [...dir('shared'), ...Object.entries(gen)].map(([k, s]) => item('ModuleScript', k, src(s))), client = dir('client').map(([k, s]) => item(k === 'Main' ? 'LocalScript' : 'ModuleScript', k, src(s))), server = dir('server').map(([k, s]) => item('Script', k, src(s)));
+const shared = [...dir('shared'), ...Object.entries(gen)].map(([k, s]) => item('ModuleScript', k, src(s))), client = dir('client').map(([k, s]) => item(k === 'Main' ? 'LocalScript' : 'ModuleScript', k, src(s))), server = dir('server').map(([k, s]) => item(k === 'Server' ? 'Script' : 'ModuleScript', k, src(s)));
 const place = rbxl([
   item('Workspace', 'Workspace', { StreamingEnabled: P.bool(false), Gravity: P.num(196.2) }),
   item('Lighting', 'Lighting', { Technology: P.tok(4), LightingStyle: P.tok(0), PrioritizeLightingQuality: P.bool(false), ShadowSoftness: P.num(.25), Ambient: P.col(.27, .30, .36), OutdoorAmbient: P.col(.42, .46, .54), Brightness: P.num(3), EnvironmentDiffuseScale: P.num(1), EnvironmentSpecularScale: P.num(1), GlobalShadows: P.bool(true), TimeOfDay: P.str('10:30:00') }),

@@ -11,26 +11,37 @@ local surfaceAt, knows = World.surfaceAt, Sensors.knows
 local P = {}; P.__index = P; local M = {}
 --- Skill (0-1) decides how well a pilot times flares, cools his engine, notches radar missiles, manages speed and aims.
 local function pilot(p, o)
-	local q = setmetatable({ p = p, skill = clamp(o.skill or .6, .15, 1), home = o.home or V3(), range = o.range or 6000, reach = o.reach or 24000, slot = o.slot, of = o.lead, think = rand(.5), lock = 0, fireT = rand(3, 9), evade = 0, burst = 0, flareT = 0, over = 0, crank = 0, dgT = 0, abT = 0, wayT = 0 }, P); p.pilot = q; q:pickWay(); return q
+	local q = setmetatable({ p = p, skill = clamp(o.skill or .6, .15, 1), home = o.home or V3(), range = o.range or 6000, reach = o.reach or 24000, slot = o.slot, of = o.lead, bomber = o.bomber or false, hunter = o.hunter or false, think = rand(.5), lock = 0, fireT = rand(3, 9), evade = 0, burst = 0, flareT = 0, over = 0, crank = 0, dgT = 0, abT = 0, wayT = 0 }, P); p.pilot = q; q:pickWay(); return q
 end
 function P:pickWay() local a, r = rand(6.283), rand(.2, 1) * self.range; local x, z = self.home.X + cos(a) * r, self.home.Z + sin(a) * r; self.way = V3(x, surfaceAt(x, z) + rand(1300, 3200), z); self.wayT = rand(20, 40) end
 --- A drone's leader: whoever launched it, or the jet you fly now.
-function P:boss() local l = self.of; if not l then return nil end; if l.isPlayer then return G.player end; return l.alive and l or nil end
+function P:boss() local l = self.of; if not l then return nil end; if l.isPlayer then return l.remote and (l.alive and l or nil) or G.player end; return l.alive and l or nil end
 function P:near() -- the missile that will be here first
 	local p, near = self.p, 9000; self.inbound = nil; for _, m in ipairs(G.missiles) do if m.alive and m.target == p and not m.decoy and not m.strategic then local d = (m.pos - p.pos).Magnitude; if d < near then near = d; self.inbound = m end end end
 end
 function P:choose()
 	local p, b = self.p, self:boss(); self:near()
-	if b and b.alive then self.home = b.pos; local t; if b.isPlayer then t = G.pl and G.pl.target else t = b.pilot and b.pilot.tgt end; if t and t.alive and t.kind ~= "ground" and t.team ~= p.team and knows(p.team, t) and (t.pos - p.pos).Magnitude < 20000 then self.tgt = t; return end end
-	self.tgt = nil; local best = 1e9
-	for _, e in ipairs(enemiesOf(p.team, "air")) do
+	if b and b.alive then self.home = b.pos; local t; if b.remote then t = b.tgt elseif b.isPlayer then t = G.pl and G.pl.target else t = b.pilot and b.pilot.tgt end; if t and t.alive and t.kind ~= "ground" and t.team ~= p.team and knows(p.team, t) and (t.pos - p.pos).Magnitude < 20000 then self.tgt = t; return end end
+	self.tgt = nil; local best = 1e9; if self.bomber then self:pickGround() end
+	local most = self.bomber and 7000 or self.reach; for _, e in ipairs(enemiesOf(p.team, "air")) do
 		local c = (e.pos - p.pos).Magnitude
-		if c <= self.reach and knows(p.team, e) and not (b and b.alive and (e.pos - b.pos).Magnitude > 9000) and not (e.strategic and (p.team == 1 or e.type == "ballistic")) then
+		if c <= most and knows(p.team, e) and not (b and b.alive and (e.pos - b.pos).Magnitude > 9000) and not (e.strategic and (p.team == 1 or e.type == "ballistic" and not self.hunter)) then
 			if e.strategic then c = c * .8 + 800 end
 			if e.fwd then local n = 0; for _, a in ipairs(G.aircraft) do if a.alive and a ~= p and a.pilot and a.pilot.tgt == e then n = n + 1 end end; c = c + n * (e.isPlayer and 3800 - (G.mission and G.mission.salvo or 1) * 700 or 2600); if e.isPlayer and e.age < 6 then c = c + 9000 end; if e.dying > 0 then c = c + 9000 end end
 			c = c * (1.35 - unit(e.pos - p.pos):Dot(p.fwd) * .35); if c < best then best = c; self.tgt = e end
 		end
 	end
+end
+--- Bots with bombs: the nearest enemy vehicle, building or ship, and a weapon that can hit it.
+function P:pickGround()
+	local p = self.p; self.gt = nil; local slot; for i, w in ipairs(p.weapons) do local q = Data.WEAPONS[w.id]; if q.kind == "ground" and q.lock > 0 and not q.dumb and Weapons.ready(p, i) then slot = i; break end end; if not slot then return end
+	local b = 30000; for _, e in ipairs(enemiesOf(p.team, "ground")) do local d = (e.pos - p.pos).Magnitude * ((e.type == "sam" or e.type == "sam2") and .7 or 1); if d < b then b = d; self.gt = e end end; self.gslot = slot
+end
+function P:bomb(dt, c)
+	local p, t = self.p, self.gt; local v = t.pos - p.pos; local d = v.Magnitude; local w = Data.WEAPONS[p.weapons[self.gslot].id]; local over = surfaceAt(p.pos.X, p.pos.Z)
+	if (self.away or 0) > 0 then self.away = self.away - dt; self.glock = 0; local f = unit(V3(-v.X, 0, -v.Z)); return unit(f + V3(-f.Z, 0, f.X) * .4 + UP * .12) end
+	if d < 2300 then self.away = 9 end; local reach = min(w.range, 15000) * .75; local top = w.skim and 350 or 1500; local dir = unit(V3(v.X, 0, v.Z)); if d < reach and angle(p.fwd, v) < w.cone * .7 and World.lineOfSight(p.pos, t.pos, 20) then self.glock = (self.glock or 0) + dt / 2.2; if self.glock >= 1 and self.fireT < 0 then Weapons.fire(p, self.gslot, t); self.glock = 0; self.fireT = rand(4, 8); self.salvo = (self.salvo or 0) + 1; if self.salvo % 2 == 0 then self.away = 8 end end end
+	c.boost = d > 9000; return unit(V3(dir.X, clamp((max(over, t.pos.Y) + top - p.pos.Y) / 2500, -.3, .35), dir.Z))
 end
 --- Beam it, cool the engine, wait for the right moment, then flare. Poor pilots panic early with the burner lit.
 function P:defend(m, dt, c)
@@ -49,6 +60,7 @@ function P:update(dt)
 	local t = self.tgt
 	if self.over > 0 then self.over = self.over - dt; self.lock = 0; dir = unit(p.fwd + UP * .02); c.boost = true -- he stopped in front of us and we shot past
 	elseif m and m.alive and m.target == p then dir = self:defend(m, dt, c)
+	elseif self.gt and self.gt.alive and not (t and t.alive and (t.pos - p.pos).Magnitude < 4500) then dir = self:bomb(dt, c)
 	elseif t and t.alive then
 		local v = t.pos - p.pos; local d = max(v.Magnitude, 1); v = v / d; local nose = p.fwd:Dot(v); dir = unit(t.pos + t.vel * clamp(d / (d < 1300 and p.spec.gun and p.spec.gun.speed or 900), 0, 4) - p.pos)
 		if self.crank > 0 then self.crank = self.crank - dt; dir = unit(dir * .62 + v:Cross(UP) * (self.side * .7)) -- turn away from the return shot while the missile flies
