@@ -1,0 +1,145 @@
+--------- beginning of main
+01-02 17:55:22.072  3643  3643 I WARSTRIKE: screen mode 60 Hz
+01-02 17:55:22.431  3643  3672 I chromium: [0102/175522.430822:INFO:variations_seed_loader.cc(66)] Failed to open file for reading.: No such file or directory (2)
+01-02 17:55:22.437  3643  3672 I chromium: [0102/175522.437261:INFO:variations_seed_loader.cc(66)] Failed to open file for reading.: No such file or directory (2)
+01-02 17:55:23.000  3643  3688 W chromium: [WARNING:dns_config_service_android.cc(81)] Failed to read DnsConfig.
+01-02 17:55:23.165  3643  3695 E chromium: [ERROR:simple_file_enumerator.cc(21)] opendir /data/user/0/com.warstrike.game/cache/WebView/Default/HTTP Cache/Code Cache/js: No such file or directory (2)
+01-02 17:55:23.167  3643  3695 E chromium: [ERROR:simple_index_file.cc(614)] Could not reconstruct index from disk
+01-02 17:55:23.167  3643  3699 E chromium: [ERROR:simple_backend_impl.cc(79)] Failed to create directory: /data/user/0/com.warstrike.game/cache/WebView/Default/HTTP Cache/Code Cache/wasm
+01-02 17:55:23.607  3677  3707 W chromium: [WARNING:runtime_features.cc(694)] SharedStorage for M118+ cannot be enabled in this configuration. Use --enable-features=SharedStorageAPI,SharedStorageAPIM118 in addition.
+01-02 17:55:23.607  3677  3707 W chromium: [WARNING:runtime_features.cc(730)] AttributionReportingCrossAppWeb cannot be enabled in this configuration. Use --enable-features=ConversionMeasurement,AttributionReportingCrossAppWeb in addition.
+01-02 17:55:24.022  3677  3707 I chromium: [INFO:viewport_data.cc(133)] E2E_Used ViewportFitCover
+01-02 17:55:24.251  3677  3707 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+01-02 17:55:25.259  3677  3707 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+01-02 17:55:25.285  3677  3707 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+01-02 17:55:26.387  3643  3643 I WARSTRIKE: LOG STEP STARTING RENDERER @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:26.408  3643  3643 I WARSTRIKE: LOG CHIP etc2 @https://appassets.androidplatform.net/js/world/data.js:18
+01-02 17:55:30.204  3643  3643 I WARSTRIKE: LOG STEP LOADING THE THEATER @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:30.882   158   158 I lowmemorykiller: Kill 'com.android.keychain' (1643), uid 1000, oom_score_adj 999 to free 84124kB rss, 20864kB swap; reason: low watermark is breached
+01-02 17:55:30.891   158   158 I lowmemorykiller: Kill 'com.google.android.googlesdksetup' (1631), uid 10170, oom_score_adj 999 to free 95088kB rss, 24960kB swap; reason: low watermark is breached
+01-02 17:55:30.915   158   167 W lowmemorykiller: Failed to open /proc/1643/task; errno=2: process pid(1643) might have died
+01-02 17:55:30.915   158   166 E lowmemorykiller: process_mrelease 1631 failed: No such process
+01-02 17:55:30.915   158   167 E lowmemorykiller: process_mrelease 1643 failed: No such process
+01-02 17:55:31.954  3643  3643 I WARSTRIKE: LOG STEP LOADING AIRCRAFT @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:32.952  3643  3643 I WARSTRIKE: LOG STEP MAKING MATERIALS @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:33.088  3643  3643 I WARSTRIKE: LOG STEP SCATTERING SUNLIGHT @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:33.891  3643  3643 I WARSTRIKE: LOG STEP RAISING MOUNTAINS @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:34.228  3643  3643 I WARSTRIKE: LOG STEP PLANTING FORESTS @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:35.523  3643  3643 I WARSTRIKE: LOG STEP BUILDING CITIES @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:35.900  3643  3643 I WARSTRIKE: LOG STEP STARTING TRAFFIC @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:36.057  3643  3643 I WARSTRIKE: LOG STEP GATHERING CLOUDS @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:36.441  3643  3643 I WARSTRIKE: LOG STEP ARMING @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:36.632  3677  3707 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+01-02 17:55:36.682  3677  3707 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+01-02 17:55:36.687  3643  3643 I WARSTRIKE: LOG MODE menu @https://appassets.androidplatform.net/js/main.js:81
+01-02 17:55:36.893  3643  3643 I WARSTRIKE: frame limit 0, screen mode 60 Hz
+01-02 17:55:36.895  3677  3707 I chromium: [INFO:document_style_environment_variables.cc(104)] E2E_Used SafeAreaInsetBottom
+01-02 17:55:36.897  3643  3643 I WARSTRIKE: LOG STEP CHECKING SYSTEMS @https://appassets.androidplatform.net/js/main.js:56
+--------- beginning of system
+01-02 17:55:38.208   580   639 E ActivityManager: Unable to freeze binder for 3365: -11
+01-02 17:55:39.269  3643  3643 I WARSTRIKE: LOG DRAW 1 @https://appassets.androidplatform.net/js/main.js:151
+01-02 17:55:44.955   158   158 I lowmemorykiller: lmkd data connection established
+01-02 17:55:45.014   158   158 I lowmemorykiller: Using psi monitors for memory pressure detection
+01-02 17:55:45.014   158   158 I lowmemorykiller: Properties reinitilized
+01-02 17:55:45.014  4196  4196 I lowmemorykiller: lmkd updated properties successfully
+01-02 17:55:45.014   158   158 I lowmemorykiller: lmkd data connection dropped
+01-02 17:55:45.014   158   158 I lowmemorykiller: closing lmkd data connection
+01-02 17:55:48.298  3643  3643 I WARSTRIKE: WARNING THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported. @https://appassets.androidplatform.net/lib/three/three.module.min.js:6
+01-02 17:55:49.266   158   158 I lowmemorykiller: lmkd data connection established
+01-02 17:55:49.298   158   158 I lowmemorykiller: Using psi monitors for memory pressure detection
+01-02 17:55:49.298   158   158 I lowmemorykiller: Properties reinitilized
+01-02 17:55:49.298  4231  4231 I lowmemorykiller: lmkd updated properties successfully
+01-02 17:55:49.298   158   158 I lowmemorykiller: lmkd data connection dropped
+01-02 17:55:49.298   158   158 I lowmemorykiller: closing lmkd data connection
+01-02 17:55:58.643  3643  3643 I WARSTRIKE: LOG STEP WARMING UP THE ENGINES @https://appassets.androidplatform.net/js/main.js:56
+01-02 17:55:58.643  3643  3643 I WARSTRIKE: LOG READY low @https://appassets.androidplatform.net/js/main.js:74
+01-02 17:55:58.677  3643  3643 I WARSTRIKE: LOG DRAW 2 @https://appassets.androidplatform.net/js/main.js:151
+01-02 17:56:02.688  3643  3643 I WARSTRIKE: LOG DRAW 3 @https://appassets.androidplatform.net/js/main.js:151
+01-02 17:56:03.686  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.7 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:04.254  3643  3643 I WARSTRIKE: LOG FRAME menu fps=1.0 hz=60 size=960x432 light=17 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:05.717  3643  3643 I WARSTRIKE: LOG FRAME menu fps=2.6 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:07.567  3643  3643 I WARSTRIKE: LOG FRAME menu fps=2.0 hz=60 size=960x432 light=13 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:07.650  3677  3707 I chromium: [INFO:audio_latency.cc(179)] audioHardwareBufferSize = 4360
+01-02 17:56:08.214  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.8 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:08.243  3643  3643 I WARSTRIKE: LOG MODE play @https://appassets.androidplatform.net/js/main.js:81
+01-02 17:56:10.236  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.7 hz=60 size=960x432 light=10 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:11.153  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.6 hz=60 size=960x432 light=9 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:12.197  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.0 hz=60 size=960x432 light=9 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:13.136  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.9 hz=60 size=960x432 light=8 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:14.282  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.6 hz=60 size=960x432 light=10 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:15.570  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.3 hz=60 size=960x432 light=12 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:16.937  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.4 hz=60 size=960x432 light=13 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:17.848  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.8 hz=60 size=960x432 light=14 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:19.258  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.3 hz=60 size=960x432 light=14 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:20.549  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.2 hz=60 size=960x432 light=15 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:21.872  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.2 hz=60 size=960x432 light=22 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:23.161  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.4 hz=60 size=960x432 light=19 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:25.161  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.7 hz=60 size=960x432 light=25 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:26.423  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.7 hz=60 size=960x432 light=24 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:27.416  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.7 hz=60 size=960x432 light=27 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:28.809  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.7 hz=60 size=960x432 light=27 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:29.959  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.6 hz=60 size=960x432 light=30 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:31.032  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.8 hz=60 size=960x432 light=31 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:32.318  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.6 hz=60 size=960x432 light=23 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:32.323  3643  3643 I WARSTRIKE: LOG MODE pause @https://appassets.androidplatform.net/js/main.js:81
+01-02 17:56:34.687  3643  3643 I WARSTRIKE: LOG FRAME pause fps=2.3 hz=60 size=960x432 light=23 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:35.269  3643  3643 I WARSTRIKE: LOG FRAME pause fps=0.6 hz=60 size=960x432 light=23 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:36.883  3643  3643 I WARSTRIKE: LOG FRAME pause fps=2.8 hz=60 size=960x432 light=23 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:37.485  3643  3643 I WARSTRIKE: LOG FRAME pause fps=0.9 hz=60 size=960x432 light=23 gl=0 speed=0 alt=140 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:37.488  3643  3643 I WARSTRIKE: LOG MODE menu @https://appassets.androidplatform.net/js/main.js:81
+01-02 17:56:40.814  3643  3643 I WARSTRIKE: LOG FRAME menu fps=1.7 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:42.004  3643  3643 I WARSTRIKE: LOG FRAME menu fps=1.7 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:43.859  3643  3643 I WARSTRIKE: LOG FRAME menu fps=4.5 hz=60 size=960x432 light=9 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:44.270  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.9 hz=60 size=960x432 light=9 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:46.127  3643  3643 I WARSTRIKE: LOG FRAME menu fps=4.3 hz=60 size=960x432 light=8 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:46.516  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.9 hz=60 size=960x432 light=8 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:48.692  3643  3643 I WARSTRIKE: LOG FRAME menu fps=5.5 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:49.084  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.7 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:50.940  3643  3643 I WARSTRIKE: LOG FRAME menu fps=3.7 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:52.067  3643  3643 I WARSTRIKE: LOG FRAME menu fps=2.9 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:53.193  3643  3643 I WARSTRIKE: LOG FRAME menu fps=3.0 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:53.624  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.9 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:55.552  3643  3643 I WARSTRIKE: LOG FRAME menu fps=4.3 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:55.940  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.8 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:58.309  3643  3643 I WARSTRIKE: LOG FRAME menu fps=3.5 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:56:58.759  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.8 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:01.810  3643  3643 I WARSTRIKE: LOG FRAME menu fps=3.2 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:01.817  3643  3643 I WARSTRIKE: LOG START air @https://appassets.androidplatform.net/js/ui/menu.js:52
+01-02 17:57:02.278  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.6 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:04.450  3643  3643 I WARSTRIKE: LOG FRAME menu fps=4.8 hz=60 size=960x432 light=10 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:04.860  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.6 hz=60 size=960x432 light=11 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:06.794  3643  3643 I WARSTRIKE: LOG FRAME menu fps=3.4 hz=60 size=960x432 light=13 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:10.463  3643  3643 I WARSTRIKE: LOG FRAME menu fps=4.0 hz=60 size=960x432 light=15 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:11.168  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.4 hz=60 size=960x432 light=14 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:13.651  3643  3643 I WARSTRIKE: LOG FRAME menu fps=3.1 hz=60 size=960x432 light=14 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:14.292  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.5 hz=60 size=960x432 light=16 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:17.677  3643  3643 I WARSTRIKE: LOG FRAME menu fps=1.9 hz=60 size=960x432 light=12 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:18.370  3643  3643 I WARSTRIKE: LOG FRAME menu fps=0.7 hz=60 size=960x432 light=13 gl=0  @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:20.306  3643  3643 I WARSTRIKE: LOG MODE play @https://appassets.androidplatform.net/js/main.js:81
+01-02 17:57:21.449  3643  3643 I WARSTRIKE: LOG FRAME play fps=1.9 hz=60 size=960x432 light=12 gl=0 speed=341 alt=399 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:21.895  3643  3643 I WARSTRIKE: LOG FRAME play fps=0.9 hz=60 size=960x432 light=11 gl=0 speed=341 alt=401 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:23.091  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.9 hz=60 size=960x432 light=12 gl=0 speed=341 alt=406 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:24.216  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.4 hz=60 size=960x432 light=11 gl=0 speed=341 alt=412 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:25.303  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.7 hz=60 size=960x432 light=11 gl=0 speed=341 alt=418 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:26.416  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.5 hz=60 size=960x432 light=11 gl=0 speed=340 alt=424 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:27.554  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.7 hz=60 size=960x432 light=11 gl=0 speed=340 alt=430 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:28.809  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.3 hz=60 size=960x432 light=10 gl=0 speed=340 alt=436 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:29.935  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.3 hz=60 size=960x432 light=11 gl=0 speed=340 alt=442 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:31.111  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.4 hz=60 size=960x432 light=14 gl=0 speed=340 alt=447 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:32.340  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.3 hz=60 size=960x432 light=16 gl=0 speed=340 alt=452 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:33.791  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.5 hz=60 size=960x432 light=18 gl=0 speed=339 alt=457 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:34.664  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.6 hz=60 size=960x432 light=19 gl=0 speed=339 alt=462 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:35.782  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.5 hz=60 size=960x432 light=19 gl=0 speed=339 alt=467 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:36.954  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.4 hz=60 size=960x432 light=19 gl=0 speed=339 alt=472 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:38.798  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.4 hz=60 size=960x432 light=19 gl=0 speed=339 alt=480 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:39.713  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.4 hz=60 size=960x432 light=19 gl=0 speed=339 alt=484 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:40.962  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.3 hz=60 size=960x432 light=19 gl=0 speed=339 alt=489 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:42.277  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.1 hz=60 size=960x432 light=19 gl=0 speed=339 alt=494 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:43.601  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.2 hz=60 size=960x432 light=19 gl=0 speed=338 alt=499 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:44.877  3643  3643 I WARSTRIKE: LOG FRAME play fps=2.9 hz=60 size=960x432 light=19 gl=0 speed=338 alt=504 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:46.114  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.2 hz=60 size=960x432 light=19 gl=0 speed=338 alt=509 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:47.340  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.2 hz=60 size=960x432 light=20 gl=0 speed=338 alt=514 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:48.600  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.4 hz=60 size=960x432 light=19 gl=0 speed=338 alt=520 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:49.722  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.4 hz=60 size=960x432 light=19 gl=0 speed=338 alt=525 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:50.945  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.1 hz=60 size=960x432 light=19 gl=0 speed=338 alt=531 alive=true @https://appassets.androidplatform.net/js/main.js:141
+01-02 17:57:52.151  3643  3643 I WARSTRIKE: LOG FRAME play fps=3.5 hz=60 size=960x432 light=19 gl=0 speed=338 alt=537 alive=true @https://appassets.androidplatform.net/js/main.js:141
