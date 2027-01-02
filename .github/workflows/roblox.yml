@@ -31,7 +31,7 @@ jobs:
           python3 roblox/tools/fx.py
           python3 roblox/tools/sky.py
       - run: python3 roblox/tools/raid.py # the ballistic missile: quick, so always
-      - run: python3 roblox/tools/gear.py && python3 roblox/tools/f22.py # landing gear of every jet, and the F-22 this game has of its own: quick
+      - run: python3 roblox/tools/gear.py && python3 roblox/tools/jets.py && python3 roblox/tools/f22.py # landing gear, the finish of every jet, and the F-22 this game has of its own: about three minutes
       - run: python3 roblox/tools/skies.py # computed daylight skies: about a minute
       - run: python3 roblox/tools/grain.py # the fine layer on the land: quick too
       - name: Check that the jets fly exactly like the web game

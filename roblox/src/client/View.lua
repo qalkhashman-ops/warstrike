@@ -43,8 +43,8 @@ end
 local J = {}; J.__index = J
 function V.jet(id, hero)
 	local spec = Data.AIRCRAFT[id]; local k = spec.meshScale * S; local j = setmetatable({ spec = spec, hero = hero, list = {}, flames = {}, flap = 0, tvp = 0, tvy = 0, shown = true, t = math.random() * 9 }, J); local f = Instance.new("Folder"); f.Name = id; j.folder = f
-	local model = V.imported:FindFirstChild("jet_" .. spec.mesh); local by, base; if model then by, base = measure(model) end
-	if by then for name, info in pairs(Meta.jets[spec.mesh]) do
+	local sheet = Meta.hero and Meta.hero[spec.mesh]; local model = hero and sheet and V.imported:FindFirstChild("hero_" .. spec.mesh); if not model then sheet = Meta.jets[spec.mesh]; model = V.imported:FindFirstChild("jet_" .. spec.mesh) end; local by, base; if model then by, base = measure(model) end -- your own jet comes from the full model, everybody else's from the small one
+	if by then for name, info in pairs(sheet) do
 		local p, turn = take(by, base, name, info, k); if p then
 			if info.g then p.Material = Enum.Material.Glass; p.Color = info.g == 2 and Color3.fromRGB(214, 142, 52) or Color3.fromRGB(38, 34, 28); p.Transparency = info.g == 2 and .55 or .25; p.Reflectance = .25 end; -- 2: a gold canopy you can see the pilot through
 			if info.n == "body" and not info.g and not j.paint then j.paint = p:FindFirstChildOfClass("SurfaceAppearance") end; p.CastShadow = not info.g; p.Parent = f; local hinge = info.p and v(info.p) or nil
