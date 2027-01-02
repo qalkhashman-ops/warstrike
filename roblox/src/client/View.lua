@@ -124,21 +124,31 @@ end
 local quilt, lookT, NEAR, WHITE, FARTHER = nil, 0, 9500, Color3.new(1, 1, 1), Color3.fromRGB(236, 236, 236) -- the layer darkens what it covers a little, so the land without it is toned down as much
 local function picture(kind) return V.img(kind == "open" and (season == "snow" and "grain_snow" or "grain_field") or "grain_" .. kind) end
 local function tone(id, near) local t = sets[season] and sets[season]:FindFirstChild("t" .. id); if not t then return end; local skin = t:FindFirstChildOfClass("SurfaceAppearance"); if skin then skin.Color = near and WHITE or FARTHER end; t.RenderFidelity = near and Enum.RenderFidelity.Precise or Enum.RenderFidelity.Automatic end -- both layers need the same shape, or one pokes through the other
+--- Without its picture the layer would be a grey sheet over the land, so it waits until all four have really arrived.
+local arrived = false; task.spawn(function()
+	local CP, l, ids = game:GetService("ContentProvider"), {}, {}; for _, n in ipairs({ "grain_rock", "grain_wood", "grain_field", "grain_snow" }) do if V.img(n) == "" then return end; local d = Instance.new("Decal"); d.Texture = V.img(n); l[#l + 1] = d; ids[#ids + 1] = string.match(V.img(n), "%d+") end
+	for try = 1, 20 do
+		local got = {}; pcall(function() CP:PreloadAsync(l, function(id, status) local n = string.match(tostring(id), "%d+"); if n and status == Enum.AssetFetchStatus.Success then got[n] = true end end) end)
+		local all = true; for _, n in ipairs(ids) do all = all and got[n] or false end; if all then arrived = true; return end; task.wait(try < 5 and 4 or 30)
+	end
+end)
 local function sew()
-	quilt = {}; if V.img("grain_rock") == "" then return end; local wide = World.SIZE / 16
+	quilt = {}; local wide = World.SIZE / 16
 	for key, l in pairs(Meta.grain or {}) do local model = V.imported:FindFirstChild(key); local by, base; if model then by, base = measure(model) end
 		if by then for name, info in pairs(l) do local id, kind = string.match(name, "^g(%d%d%d%d)_(%a+)"); local q = quilt[id]; if not q then q = { x = -World.HALF + (tonumber(string.sub(id, 1, 2)) + .5) * wide, z = -World.HALF + (tonumber(string.sub(id, 3, 4)) + .5) * wide, half = wide / 2, l = {} }; quilt[id] = q end; table.insert(q.l, { by = by, base = base, name = name, info = info, kind = kind }) end end
 	end
 end
-dressLandLater = function() if not quilt or not next(quilt) then return end; for id, q in pairs(quilt) do tone(id, q.on); for _, e in ipairs(q.l) do if e.part then e.part.TextureID = picture(e.kind) end end end end
+dressLandLater = function() if not quilt or not next(quilt) then return end; for id, q in pairs(quilt) do tone(id, q.on and not q.rise); for _, e in ipairs(q.l) do if e.part then e.part.TextureID = picture(e.kind) end end end end
+local function unroll(q, id) q.on = false; q.rise = nil; for _, e in ipairs(q.l) do if e.part then e.part.Parent = nil end end; tone(id, false) end
 function V.detail(cam)
-	if not quilt then if not season then return end; sew(); dressLandLater() end; local now_ = os.clock(); if now_ < lookT then return end; lookT = now_ + .1; local high = cam.Y - World.surfaceAt(cam.X, cam.Z) > 8000; local made = 0
+	if G.settings.fine == false then if quilt then for id, q in pairs(quilt) do if q.on then unroll(q, id) end end; for _, t in ipairs(sets[season] and sets[season]:GetChildren() or {}) do local skin = t:FindFirstChildOfClass("SurfaceAppearance"); if skin then skin.Color = WHITE end end; quilt = nil end; return end
+	if not arrived then return end; if not quilt then if not season then return end; sew(); dressLandLater() end; local now_ = os.clock(); if now_ < lookT then return end; lookT = now_ + .1; local high = cam.Y - World.surfaceAt(cam.X, cam.Z) > 8000; local made = 0
 	for id, q in pairs(quilt) do
 		local far = math.max(math.abs(cam.X - q.x), math.abs(cam.Z - q.z)) - q.half; local want = not high and far < (q.on and NEAR + 1500 or NEAR)
 		if want and not q.on then
-			local ready = true; for _, e in ipairs(q.l) do if not e.part then if made < 2 then made = made + 1; local p, turn = take(e.by, e.base, e.name, e.info, 16 * K * S, KV / K); for _, c in ipairs(p:GetChildren()) do c:Destroy() end; p.Name = "Grain"; p.Material = Enum.Material.SmoothPlastic; p.CastShadow = false; p.Transparency = .02; p.RenderFidelity = Enum.RenderFidelity.Precise; p.TextureID = picture(e.kind); p.CFrame = CFrame.new(v(e.info.c) * V3(1, KV / K, 1) * 16 * K * S) * turn; e.part = p else ready = false end end end
-			if ready then q.on = true; for _, e in ipairs(q.l) do e.part.Parent = root end; tone(id, true) end
-		elseif q.on and not want then q.on = false; for _, e in ipairs(q.l) do e.part.Parent = nil end; tone(id, false) end
+			local ready = true; for _, e in ipairs(q.l) do if not e.part then if made < 2 then made = made + 1; local p, turn = take(e.by, e.base, e.name, e.info, 16 * K * S, KV / K); for _, c in ipairs(p:GetChildren()) do c:Destroy() end; p.Name = "Grain"; p.Material = Enum.Material.SmoothPlastic; p.CastShadow = false; p.Transparency = .02; p.RenderFidelity = Enum.RenderFidelity.Precise; p.TextureID = picture(e.kind); e.at = CFrame.new(v(e.info.c) * V3(1, KV / K, 1) * 16 * K * S) * turn; e.part = p else ready = false end end end
+			if ready then q.on = true; q.rise = now_ + 1; for _, e in ipairs(q.l) do e.part.CFrame = e.at - V3(0, 6, 0); e.part.Parent = root end end -- the first second it lies under the ground, while the phone gets it ready
+		elseif q.on and not want then unroll(q, id) elseif q.rise and now_ > q.rise then q.rise = nil; for _, e in ipairs(q.l) do e.part.CFrame = e.at end; tone(id, true) end
 	end
 end
 function V.land(which, tick)
