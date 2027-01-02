@@ -125,7 +125,7 @@ Android: every push to `main` builds the app, starts it on an emulator, flies it
 Aircraft models from Sketchfab, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 
 - [F-15EX Eagle II with AIM-9M and AIM-120C](https://sketchfab.com/3d-models/f-15ex-eagle-ii-with-aim-9m-and-aim-120c-f4fdc58333bd4fddbc8dcf999005d750) by Jeyhun1985, more missiles hung on it, drop tanks removed
-- [F22 Raptor FREE](https://sketchfab.com/3d-models/f22-raptor-free-2a64abf0866a405c865466c7642ca689) by NLM
+- F-22 Raptor: made for WARSTRIKE (`tools/jets/f22new.mjs` and `f22tex.py` turn it into the game files)
 - [su57](https://sketchfab.com/3d-models/su57-469b7d36d6254c30b96d78563a054977) by Collaro_Show
 - [F-35A Lightning II](https://sketchfab.com/3d-models/f-35a-lightning-ii-a06d6113cfb44a0aa7b8f17106aca9c4) by shangus930, flown here as an F-35B with a lift-fan door and simple landing gear added in code
 - [A10 Thunderbolt II](https://sketchfab.com/3d-models/a10-thunderbolt-ii-77f1687fbdf3413aad9557233bb23ade) by blarg
