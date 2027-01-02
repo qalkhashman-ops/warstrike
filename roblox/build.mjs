@@ -9,11 +9,11 @@ const NONCOMMERCIAL = new Set(['typhoon', 'su35', 'f18']); // CC BY-NC-SA models
 const key = k => /^[A-Za-z_]\w*$/.test(k) && !/^(and|break|do|else|elseif|end|false|for|function|if|in|local|nil|not|or|repeat|return|then|true|until|while)$/.test(k) ? k : `[${JSON.stringify(k)}]`;
 const lua = v => v === null || v === undefined ? 'nil' : typeof v === 'number' ? String(Number.isInteger(v) ? v : +v.toPrecision(7)) : typeof v === 'boolean' ? String(v) : typeof v === 'string' ? JSON.stringify(v) : v.V3 ? `Vector3.new(${v.V3.map(x => +x.toFixed(4)).join(', ')})` : Array.isArray(v) ? `{${v.map(lua).join(',')}}` : `{${Object.entries(v).filter(([, x]) => x !== null && x !== undefined).map(([k, x]) => `${key(k)}=${lua(x)}`).join(',')}}`;
 const S = C.WORLD.visScale, v3 = (a, s = S) => ({ V3: a.map(x => x * s) }), both = l => l.flatMap(p => [v3(p), v3([-p[0], p[1], p[2]])]);
-const jets = {}, order = [];
+const jets = {}, order = [], UNLOCK = JSON.parse(fs.readFileSync(HERE + '/unlocks.json')); // harder to earn here than in the web game: price, rank, and a task to finish with another jet
 for (const [id, a] of Object.entries(A)) {
   if (NONCOMMERCIAL.has(id)) continue; const { model: m, ...s } = a, file = id === 'ucav' ? 'j36' : id, parts = meta.jets[file], body = Object.entries(parts).filter(([n]) => n.startsWith('body')).map(([, p]) => p), k = id === 'ucav' ? m.length / A.j36.model.length : 1, belly = -Math.min(...body.map(p => p.c[1] - p.s[1] / 2)) * k;
   const found = Object.values(parts).filter(p => p.e).map(p => p.e), exits = m.exits || [...new Map(found.map(e => [e.join(), e])).values()]; s.mesh = file; s.meshScale = S * k; s.length = m.length * S; s.muzzle = v3(m.gun); s.exits = exits.map(e => v3(e)); s.tips = both(m.tips); s.burner = { r: m.burner.r * S, flat: m.burner.flat }; s.gear = m.gear || null; s.belly = belly * S; s.feet = m.gear ? (belly + Math.max(.55, m.gear.stand * .55)) * S : belly * S + .5;
-  s.ability ??= { id: 'none', name: '', cd: 0 }; jets[id] = s; if (!s.hidden) order.push(id);
+  s.ability ??= { id: 'none', name: '', cd: 0 }; const u = UNLOCK[id]; if (u) { if (!A[u.need[0]] || !['air', 'ground', 'cruise', 'ballistic'].includes(u.need[1])) throw new Error('bad task for ' + id); s.price = u.price; s.rank = u.rank; s.need = { jet: u.need[0], what: u.need[1], n: u.need[2] }; } jets[id] = s; if (!s.hidden) order.push(id);
 }
 order.sort((a, b) => jets[a].price - jets[b].price);
 const chunk = (s, n, sep) => { const o = []; while (s.length > n) { let c = n; if (sep) c = s.lastIndexOf(sep, n); o.push(s.slice(0, c)); s = s.slice(c + (sep ? 1 : 0)); } o.push(s); return o; };

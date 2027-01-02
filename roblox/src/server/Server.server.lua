@@ -42,9 +42,9 @@ remote.OnServerInvoke = function(player, op, a, b, c)
 	if op == "pass" and Data.PASS and Data.PASS[a] and os.clock() > (asked[player] or 0) then asked[player] = os.clock() + .8; passes(player, a)
 	elseif op == "jet" and type(a) == "string" then if Career.buyJet(d, a) then task.spawn(save, player) end
 	elseif op == "weapon" and type(a) == "string" then if Career.buyWeapon(d, a) then task.spawn(save, player) end
-	elseif op == "fly" and Missions[a] then flying[player] = { id = a, tier = math.clamp(number(b, 6), 1, Career.maxTier(d)), at = os.clock() }
+	elseif op == "fly" and Missions[a] then flying[player] = { jet = type(c) == "string" and Data.AIRCRAFT[c] and Career.hasJet(d, c) and c or nil, id = a, tier = math.clamp(number(b, 6), 1, Career.maxTier(d)), at = os.clock() }
 	elseif op == "land" and flying[player] and type(a) == "table" then -- the flight itself runs on the player's device, so the server only accepts what is possible in that time
-		local f = flying[player]; flying[player] = nil; local secs, k = os.clock() - f.at, 1 + .24 * (f.tier - 1); local credits, xp = number(a.credits, 3000 + secs * 130 * k), number(a.xp, 1000 + secs * 42 * k); Career.finish(d, f.id, f.tier, a.win == true and secs > 20, xp, credits, number(a.kills, 5 + secs / 2)); task.spawn(save, player)
+		local f = flying[player]; flying[player] = nil; local secs, k = os.clock() - f.at, 1 + .24 * (f.tier - 1); local credits, xp = number(a.credits, 3000 + secs * 130 * k), number(a.xp, 1000 + secs * 42 * k); local most = math.floor(5 + secs / 2); Career.finish(d, f.id, f.tier, a.win == true and secs > 20, xp, credits, number(a.kills, most)); if f.jet then Career.add(d, f.jet, a.tally, most) end; task.spawn(save, player)
 	end
 	return d, safe[player]
 end

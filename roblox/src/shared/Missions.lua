@@ -22,7 +22,7 @@ function Base:back() local p = self.air.pos; return { pos = V3(p.X, max(p.Y, sur
 function Base:pay(kind, n, text) local p = PAY[kind] or { 100, 30 }; n = n or 1; local c, x = round(p[1] * self.k * n), round(p[2] * self.k * n); self.credits = self.credits + c; self.xp = self.xp + x; G.score = G.score + x * 4; if text then say(text .. "  +" .. c, "good") end end
 --- Anything destroyed ends up here. `src` is who did it.
 function Base:killed(e, src)
-	if e.isPlayer then return end; if src and src.isPlayer then G.kills = G.kills + 1; if e.kind == "air" then self:pay("air", e.ace and 2.5 or 1, "SPLASH " .. e.label) elseif e.kind == "msl" then self:pay(e.type, e.rv and .5 or 1, e.label .. " INTERCEPTED") else self:pay(e.type, (e.what == "command bunker" or e.what == "fuel farm") and 1.5 or 1, e.label .. (e.ship and " SUNK" or " DESTROYED")) end end
+	if e.isPlayer then return end; if src and src.isPlayer then G.kills = G.kills + 1; if e.team ~= 0 then local what = e.kind == "air" and "air" or e.kind == "msl" and (e.type == "ballistic" and "ballistic" or "cruise") or "ground"; self.tally[what] = (self.tally[what] or 0) + 1 end; if e.kind == "air" then self:pay("air", e.ace and 2.5 or 1, "SPLASH " .. e.label) elseif e.kind == "msl" then self:pay(e.type, e.rv and .5 or 1, e.label .. " INTERCEPTED") else self:pay(e.type, (e.what == "command bunker" or e.what == "fuel farm") and 1.5 or 1, e.label .. (e.ship and " SUNK" or " DESTROYED")) end end
 	if self.lost then self:lost(e, src) end
 end
 function Base:dodged(_, shot) self:pay("msl", shot and 1.5 or 1) end
@@ -178,6 +178,6 @@ M.LIST = {
 function M.byId(id) for _, d in ipairs(M.LIST) do if d.id == id then return d end end return M.LIST[1] end
 --- alone: this jet cannot defend itself in the air, so two fighters come along.
 function M.start(id, tier, onRunway, alone)
-	local d = M.byId(id); local m = setmetatable({ def = d, tier = tier, k = 1 + .24 * (tier - 1), t = 0, over = nil, credits = 0, xp = 0, city = 100, salvo = 1 + floor((tier - 1) / 2), skill = clamp(.19 + tier * .1, .28, .9), rwy = onRunway or false, escort = alone and id ~= "ffa" }, d.cls); G.mission = m; m:start(); return m
+	local d = M.byId(id); local m = setmetatable({ def = d, tier = tier, k = 1 + .24 * (tier - 1), t = 0, over = nil, credits = 0, xp = 0, tally = {}, city = 100, salvo = 1 + floor((tier - 1) / 2), skill = clamp(.19 + tier * .1, .28, .9), rwy = onRunway or false, escort = alone and id ~= "ffa" }, d.cls); G.mission = m; m:start(); return m
 end
 return M
