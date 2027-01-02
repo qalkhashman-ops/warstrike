@@ -1,6 +1,6 @@
 # WARSTRIKE on Roblox
 
-The solo game, rebuilt in Luau. GitHub builds and publishes it, so no computer and no Roblox Studio is needed.
+The game rebuilt in Luau, with online battles for ten pilots. GitHub builds and publishes it, so no computer and no Roblox Studio is needed.
 
 ## Setting it up, from a phone or tablet
 
@@ -21,4 +21,6 @@ The solo game, rebuilt in Luau. GitHub builds and publishes it, so no computer a
 
 Typhoon, Su-35S and F/A-18F (their models may not be used commercially), the open ocean map, rain and lightning, trees and traffic, wings that visibly tear off.
 
-Each flight runs on the player's own device. That is right for solo play. Online play needs the server to decide hits, so `src/server` has to grow before PvP.
+## Online battles
+
+`src/server/Battle.lua` runs the round: map vote, mode vote, battle, result. The server flies the bots, missiles, ships and launchers and hands out credits. Each player's device flies his own jet and reports where it is, and decides what a hit does to it. `src/shared/Net.lua` packs positions into small packets. `test/online.lua` plays whole rounds with simulated players. Sandbox and the tutorial run on the player's own device and pay nothing.
