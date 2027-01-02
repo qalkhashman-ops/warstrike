@@ -91,7 +91,22 @@
   "img_sun": 133057010837711,
   "img_tarmac": 136527439196452,
   "raid": 82824978952400,
-  "snd_raid": 125051496856990
+  "snd_raid": 125051496856990,
+  "img_card_a10": 107906133975365,
+  "img_card_b1b": 105080353092728,
+  "img_card_f117": 98461277084267,
+  "img_card_f15ex": 138339443080364,
+  "img_card_f22": 74762340299481,
+  "img_card_f35": 118971765928576,
+  "img_card_j20": 109881486822160,
+  "img_card_j36": 111587829603544,
+  "img_card_ngf": 133752672519577,
+  "img_card_sr72": 78478973959006,
+  "img_card_su57": 79687382775510,
+  "img_map_alder": 81200658446481,
+  "img_map_iron": 77301477499530,
+  "img_map_north": 91886160536930,
+  "img_map_sea": 136693763851931
  },
  "made": {
   "jet_a10": "2ef068bd4bde2f0bc9a90f86391b685f66225cd3",
@@ -185,7 +200,22 @@
   "img_sun": "2baaac727f04f9cec18e94f192c52dfa37c2e96d",
   "img_tarmac": "2baaac727f04f9cec18e94f192c52dfa37c2e96d",
   "raid": "43441916ccf87d379dd8b71a8187648d1d70e262",
-  "snd_raid": "9c7b6e55c6dfd641e1968389b5f25ccaefe4ef3c"
+  "snd_raid": "9c7b6e55c6dfd641e1968389b5f25ccaefe4ef3c",
+  "img_card_a10": "773ef934cbfe11a0338a8c718879a1387474020f",
+  "img_card_b1b": "6cfae38c0e960610683a071e13bff4732408549d",
+  "img_card_f117": "8152d5a300451356776d68a3872981e81cc6eaf7",
+  "img_card_f15ex": "c01e202ad745996f06bd57a13656866eeec32287",
+  "img_card_f22": "2c092fc6bd5dfb540a4ebc8094ffa32730b37dc7",
+  "img_card_f35": "909ceecfb453817d4dab39dd8c503ba12e70d191",
+  "img_card_j20": "ecf3a55031d6f6a02f30674757eb0aa5a3435dd4",
+  "img_card_j36": "056634371631dd6c7d3c8b6071ab854f1e4f12c4",
+  "img_card_ngf": "d0c847b5c0b01241634f81a27dd399ae3af76303",
+  "img_card_sr72": "f6a515d571cc03b0da8c48af5fa15b829e06a0e9",
+  "img_card_su57": "d82a22796f123ddfa25d7767c1a3f54ebf7cf399",
+  "img_map_alder": "e6cd4045e3e865565dd88cc11abc5b7e915e169f",
+  "img_map_iron": "e2aa6ab67197739719b0838b75ea366f8df2da17",
+  "img_map_north": "e49f50f0cdd5865991b1a982b65daac14bc3a8de",
+  "img_map_sea": "8117aea89850d0c5522ed757a4df91b8a2956e24"
  },
  "passes": {
   "b1b": {
