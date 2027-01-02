@@ -54,7 +54,7 @@ function A:taxi(dt)
 	if edge > 0 and Core.sign(want) == Core.sign(r.q) then want = want * (1 - edge) end; if edge >= 1 then want = -Core.sign(r.q) * .06 end
 	r.psi = r.psi + (want - r.psi) * damp(3, dt) * clamp(r.v / 3, 0, 1); r.s = r.s + cos(r.psi) * r.v * dt; r.q = r.q + sin(r.psi) * r.v * dt; r.over = fast and r.over + dt or 0
 	local pull = max(clamp(c.pull or 0, 0, 1), smooth(1.4, 2.4, r.over)); r.th = r.th + ((r.v > r.vr * .86 and pull * .20 or 0) - r.th) * damp(2.6, dt)
-	local side = V3(-r.dir.Z, 0, r.dir.X); local p = r.pos + r.dir * r.s + side * r.q; self.pos = V3(p.X, surfaceAt(p.X, p.Z) + self.feet + sin(r.th) * 2.2, p.Z)
+	local side = V3(-r.dir.Z, 0, r.dir.X); local p = r.pos + r.dir * r.s + side * r.q; self.pos = V3(p.X, World.deckAt(p.X, p.Z) + self.feet + sin(r.th) * 2.2, p.Z)
 	local d = CFrame.fromAxisAngle(UP, -r.psi):VectorToWorldSpace(r.dir); self.rot = CFrame.fromEulerAnglesYXZ(r.th - .004, atan2(-d.X, -d.Z), -(steer * grip) * .03 * min(1, r.v / 12)); self:axes(); self.vel = d * r.v; self.omega = ZERO
 	self.speed = max(r.v, .01); self.aoa = r.th; self.g = self.g + (1 - self.g) * damp(6, dt); self.power = push / s.ab; self:burnHeat(ab, dt); self.stall = false; self.shield = 3
 	if self.isPlayer and r.v > 6 then G.shake = max(G.shake, .02 + min(.10, r.v / 1500) + (ab and .05 or 0)) end
@@ -168,7 +168,7 @@ function A:physics(dt)
 end
 --- Vertical flight on the lift fan. c.hv: turn, move (forward +) and climb, each -1 to 1.
 function A:hoverFlight(dt)
-	local c, v = self.ctl, self.vel; local h = c.hv or { turn = 0, move = 0, climb = 0 }; local floor_ = surfaceAt(self.pos.X, self.pos.Z); local feet = self.feet; local agl = self.pos.Y - floor_ - feet
+	local c, v = self.ctl, self.vel; local h = c.hv or { turn = 0, move = 0, climb = 0 }; local floor_ = World.deckAt(self.pos.X, self.pos.Z); local feet = self.feet; local agl = self.pos.Y - floor_ - feet
 	self.hoverHead = self.hoverHead - h.turn * .85 * dt; local sn, cs = sin(self.hoverHead), cos(self.hoverHead); local d, x = V3(-sn, 0, -cs), V3(cs, 0, -sn); local out, vf, vsd = not self.hovering, v:Dot(d), v:Dot(x); local want = out and 130 * PS or h.move > 0 and h.move * 62 or h.move * 16
 	local af, as = clamp((want - vf) * .7, -7.5 - max(0, vf - 60) * .16, out and 24 or 9), clamp(-vsd * .9, -6, 6); local climb = out and 5 or h.climb > 0 and h.climb * 22 or h.climb * max(3, min(16, agl * .35 + 1.5)); local av = clamp((climb - v.Y) * 1.8, -7, 8); local p = self.pos
 	if self.landed and h.climb < .15 and not out then v = ZERO; p = V3(p.X, floor_ + feet, p.Z) else self.landed = false; v = v + d * (af * dt) + x * (as * dt) + UP * (av * dt); p = p + v * dt end

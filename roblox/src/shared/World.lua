@@ -38,6 +38,8 @@ end
 local heightAt = W.heightAt
 function W.surfaceAt(x, z) local h = heightAt(x, z); return h > 0 and h or 0 end
 local surfaceAt = W.surfaceAt
+--- Where wheels stand: the ground, or the top of the tarmac. strip: the runway (Missions sets it), rise: how far its slab stands out of the ground.
+function W.deckAt(x, z) local h, r = surfaceAt(x, z), W.strip; if r and r.rise > 0 then local dx, dz = x - r.pos.X, z - r.pos.Z; local a, q = dx * r.dir.X + dz * r.dir.Z, dz * r.dir.X - dx * r.dir.Z; if a > -62 and a < r.len + 180 and math.abs(q) < r.half then h = h + r.rise end end; return h end
 function W.waterAt(x, z) return heightAt(x, z) < .5 end
 --- Is the straight line between two points clear of terrain?
 function W.lineOfSight(a, b, margin)

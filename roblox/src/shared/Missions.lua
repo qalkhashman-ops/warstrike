@@ -14,7 +14,7 @@ local function round(x) return floor(x + .5) end
 local function clock(t) t = max(t, 0); return string.format("%d:%02d", floor(t / 60), floor(t % 60)) end
 local PAY = { air = { 420, 130 }, cruise = { 260, 80 }, ballistic = { 700, 220 }, sam = { 320, 90 }, sam2 = { 520, 150 }, tel = { 600, 180 }, radar = { 380, 110 }, building = { 340, 100 }, msl = { 45, 18 }, carrier = { 2600, 850 }, warship = { 620, 190 } }
 --- The home base, looking along the runway.
-local function runway() local b, at = siteById("saqr"), 1080; local x, z = World.siteWorld(b, at, -260); local x1, z1 = World.siteWorld(b, at - 1000, -260); return { pos = V3(x, surfaceAt(x, z), z), dir = unit(V3(x1 - x, 0, z1 - z)), len = (at + 1830) * World.K, half = World.K > 1 and 46 or 29 } end
+local function runway() local b, at = siteById("saqr"), 1080; local x, z = World.siteWorld(b, at, -260); local x1, z1 = World.siteWorld(b, at - 1000, -260); return { pos = V3(x, surfaceAt(x, z), z), dir = unit(V3(x1 - x, 0, z1 - z)), len = (at + 1830) * World.K, half = World.K > 1 and 46 or 29, rise = World.K > 1 and .8 or 0 } end; World.strip = runway()
 local Base = {}; Base.__index = Base
 local function class() local c = setmetatable({}, { __index = Base }); c.__index = c; return c end
 function Base:start() AI.clear(); Ground.clear(); World.restore(); G.fx.restore(); if self.map.group then local g = self.map.group; Ground.battleGroup(g.x, g.z, 2.5, 1, 2, 0) end; self:begin(); self.air = self.at; if self.rwy then self.at = { rwy = runway() } end; if self.escort then local p = self.rwy and self.at.rwy.pos or self.at.pos; self:wingmen(2, p.X, p.Z, self.rwy and 700 or 1500); say("TWO FIGHTERS ARE COVERING YOU", "good") end end

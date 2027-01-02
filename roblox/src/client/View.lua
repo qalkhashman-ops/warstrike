@@ -276,44 +276,26 @@ function V.trees(cam)
 end
 --- A clean runway on top of the photo, which is too coarse to roll on.
 function V.runway(r)
-	local len = r.len + 120; local mid = r.pos + r.dir * (r.len / 2 - 60); local y = -1e9; for d = -60, r.len, 60 do local q = r.pos + r.dir * d; y = math.max(y, World.surfaceAt(q.X, q.Z)) end; local M = Enum.Material.SmoothPlastic; local pic = V.img("tarmac"); local white = Color3.fromRGB(206, 206, 200)
+	local top = r.rise * S; local len = r.len + 120; local mid = r.pos + r.dir * (r.len / 2 - 60); local y = -1e9; for d = -60, r.len, 60 do local q = r.pos + r.dir * d; y = math.max(y, World.surfaceAt(q.X, q.Z)) end; local M = Enum.Material.SmoothPlastic; local pic = V.img("tarmac"); local white = Color3.fromRGB(206, 206, 200)
 	for d = -60, r.len - 60, 240 do
 		local a, b = r.pos + r.dir * d, r.pos + r.dir * (d + 240); a = V3(a.X, World.surfaceAt(a.X, a.Z), a.Z); b = V3(b.X, World.surfaceAt(b.X, b.Z), b.Z); local cf = CFrame.lookAt((a + b) / 2 * S, b * S); local L = (b - a).Magnitude * S + .1
-		local slab = V.part({ Name = "Runway", Size = V3(r.half * 2 * S, .1, L), CFrame = cf * CFrame.new(0, .03, 0), Color = Color3.fromRGB(56, 57, 60), Material = M }); if pic ~= "" then local t = Instance.new("Texture"); t.Face = Enum.NormalId.Top; t.Texture = pic; t.StudsPerTileU = r.half * 2 * S; t.StudsPerTileV = r.half * 2 * S; t.Parent = slab end
-		V.part({ Size = V3(.55 * S, .1, 66 * S), CFrame = cf * CFrame.new(0, .045, -L * .25), Color = white, Material = M }); V.part({ Size = V3(.55 * S, .1, 66 * S), CFrame = cf * CFrame.new(0, .045, L * .25), Color = white, Material = M })
-		if d < 700 or d > r.len - 700 then for q = -1, 1, 2 do V.part({ Size = V3(3.4 * S, .1, L), CFrame = cf * CFrame.new(q * 3.6 * S, .038, 0), Color = Color3.fromRGB(16, 16, 18), Transparency = .62, Material = M }) end end -- rubber
-		for q = -1, 1, 2 do V.part({ Size = V3(.7 * S, .1, L), CFrame = cf * CFrame.new(q * (r.half - 2) * S, .045, 0), Color = white, Material = M }); for e = 0, 1 do V.part({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = V3(.55, .55, .55) * S, CFrame = cf * CFrame.new(q * (r.half + 1.5) * S, .07, (e - .25) * L * .5), Color = Color3.fromRGB(226, 190, 128), Material = Enum.Material.Neon }) end end
+		local slab = V.part({ Name = "Runway", Size = V3(r.half * 2 * S, .1, L), CFrame = cf * CFrame.new(0, top - .05, 0), Color = Color3.fromRGB(56, 57, 60), Material = M }); if pic ~= "" then local t = Instance.new("Texture"); t.Face = Enum.NormalId.Top; t.Texture = pic; t.StudsPerTileU = r.half * 2 * S; t.StudsPerTileV = r.half * 2 * S; t.Parent = slab end
+		V.part({ Size = V3(.55 * S, .1, 66 * S), CFrame = cf * CFrame.new(0, top - .046, -L * .25), Color = white, Material = M }); V.part({ Size = V3(.55 * S, .1, 66 * S), CFrame = cf * CFrame.new(0, top - .046, L * .25), Color = white, Material = M })
+		if d < 700 or d > r.len - 700 then for q = -1, 1, 2 do V.part({ Size = V3(3.4 * S, .1, L), CFrame = cf * CFrame.new(q * 3.6 * S, top - .048, 0), Color = Color3.fromRGB(16, 16, 18), Transparency = .62, Material = M }) end end -- rubber
+		for q = -1, 1, 2 do V.part({ Size = V3(.7 * S, .1, L), CFrame = cf * CFrame.new(q * (r.half - 2) * S, top - .046, 0), Color = white, Material = M }); for e = 0, 1 do V.part({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = V3(.55, .55, .55) * S, CFrame = cf * CFrame.new(q * (r.half + 1.5) * S, top + .01, (e - .25) * L * .5), Color = Color3.fromRGB(226, 190, 128), Material = Enum.Material.Neon }) end end
 	end
-	for _, d in ipairs({ 8, r.len - 90 }) do local a = r.pos + r.dir * d; a = V3(a.X, World.surfaceAt(a.X, a.Z), a.Z); local cf = CFrame.lookAt(a * S, (a + r.dir) * S); for q = -5.5, 5.5 do V.part({ Size = V3(1.9 * S, .1, 30 * S), CFrame = cf * CFrame.new(q * 4 * S, .046, -15 * S), Color = white, Material = M }) end end -- the piano keys at both ends
+	for _, d in ipairs({ 8, r.len - 90 }) do local a = r.pos + r.dir * d; a = V3(a.X, World.surfaceAt(a.X, a.Z), a.Z); local cf = CFrame.lookAt(a * S, (a + r.dir) * S); for q = -5.5, 5.5 do V.part({ Size = V3(1.9 * S, .1, 30 * S), CFrame = cf * CFrame.new(q * 4 * S, top - .046, -15 * S), Color = white, Material = M }) end end -- the piano keys at both ends
 	return len, mid, y
 end
--- ---------- light ----------
-local Lighting = game:GetService("Lighting"); local function effect(class, props) local e = Instance.new(class); for k, x in pairs(props) do e[k] = x end; e.Parent = Lighting; return e end
-local air = effect("Atmosphere", { Density = .28, Offset = .2, Color = Color3.fromRGB(190, 208, 230), Decay = Color3.fromRGB(110, 130, 160), Glare = .2, Haze = 1.4 }); local bloom = effect("BloomEffect", { Intensity = .28, Size = 20, Threshold = 2.3 }); local rays = effect("SunRaysEffect", { Intensity = .035, Spread = .55 }); V.grade = effect("ColorCorrectionEffect", { Contrast = .1, Saturation = 0 }); V.blur = effect("BlurEffect", { Size = 0 }); local mood = effect("ColorCorrectionEffect", { Contrast = .05 }); local lens = effect("DepthOfFieldEffect", { Enabled = false, FarIntensity = .35, NearIntensity = 0, InFocusRadius = 14 })
+-- ---------- light: LightingController does the work, this ties it to the map ----------
+local Light = require(script.Parent:WaitForChild("LightingController")); V.light = Light; Light.start({ image = V.img }); local now = Light.state; local wet, seen = 0, 0
+do local Lighting = game:GetService("Lighting"); local function effect(class) local e = Instance.new(class); e.Parent = Lighting; return e end; V.grade = effect("ColorCorrectionEffect"); V.blur = effect("BlurEffect"); V.blur.Size = 0 end -- these two belong to the pilot: blackout, hits, fast turns
 --- Blurs what lies behind the jet in the hangar. d: distance to the jet in studs, or nothing to switch it off.
-function V.focus(d) lens.Enabled = d ~= nil; if d then lens.FocusDistance = d end end
-local clouds = Instance.new("Clouds"); clouds.Cover = .9; clouds.Density = .6; clouds.Enabled = false; clouds.Parent = workspace:FindFirstChildOfClass("Terrain")
-local RGB = Color3.fromRGB; local domes = {}
--- sun: how high it stands, in degrees. near, far, glow: the clouds close by, at the horizon, and in front of the sun
-local SKY = {
-	sunset = { sun = 8.5, clock = 17.35, bright = 2.5, expose = .02, density = .255, haze = 1.05, glare = .08, air = RGB(226, 190, 186), decay = RGB(108, 102, 132), shade = RGB(84, 84, 108), top = RGB(34, 15, 5), tint = RGB(255, 250, 246), color = -.02, contrast = .1, near = RGB(248, 222, 212), far = RGB(226, 184, 184), glow = RGB(255, 240, 220), many = .75, sea = RGB(20, 54, 68), shine = .2, disc = 13, night = .12 },
-	day = { sun = 34, clock = 9.1, bright = 2.8, expose = .04, density = .235, haze = .55, glare = 0, air = RGB(198, 218, 236), decay = RGB(96, 126, 166), shade = RGB(58, 74, 102), top = RGB(26, 16, 2), tint = RGB(255, 252, 246), color = .02, contrast = .1, near = RGB(255, 255, 255), far = RGB(206, 228, 244), glow = RGB(255, 252, 240), many = 1, sea = RGB(18, 92, 122), shine = .16, disc = 11, night = 0 },
-	dawn = { sun = 9, clock = 17.35, bright = 2.6, expose = .02, density = .27, haze = 1.2, glare = .12, air = RGB(230, 204, 168), decay = RGB(112, 120, 142), shade = RGB(82, 90, 108), top = RGB(32, 18, 3), tint = RGB(255, 251, 242), color = 0, contrast = .1, near = RGB(255, 226, 190), far = RGB(246, 200, 160), glow = RGB(255, 240, 196), many = .7, sea = RGB(28, 74, 92), shine = .2, disc = 14, night = 0 },
-	night = { clock = .5, bright = 2, expose = .3, density = .28, haze = 1, glare = 0, air = RGB(40, 76, 98), decay = RGB(14, 28, 46), shade = RGB(30, 48, 66), top = RGB(0, 10, 8), tint = RGB(214, 236, 250), color = .05, contrast = .1, near = RGB(58, 84, 100), far = RGB(34, 62, 78), glow = RGB(90, 120, 130), many = .35, sea = RGB(8, 26, 36), shine = .32, disc = 11, night = 1 },
-	storm = { clock = 13, bright = 1.1, expose = .05, density = .46, haze = 2.3, glare = 0, air = RGB(112, 122, 133), decay = RGB(52, 59, 69), shade = RGB(84, 94, 108), top = RGB(0, 0, 0), tint = RGB(226, 236, 246), color = -.14, contrast = .1, near = RGB(112, 119, 130), far = RGB(96, 105, 116), glow = RGB(120, 126, 136), many = 1, sea = RGB(26, 44, 54), shine = .16, disc = 11, night = .3 } }
-for name, q in pairs(SKY) do if V.img(name .. "_side") ~= "" then local k, a, u, d = Instance.new("Sky"), V.img(name .. "_side"), V.img(name .. "_up"), V.img(name .. "_down"); k.Name = name; k.SkyboxBk = a; k.SkyboxFt = a; k.SkyboxLf = a; k.SkyboxRt = a; k.SkyboxUp = u; k.SkyboxDn = d; k.StarCount = name == "night" and 3000 or 0; k.SunAngularSize = q.disc; if V.img("sun") ~= "" then k.SunTextureId = V.img("sun") end; domes[name] = k end end
-local now, sunDir = SKY.day, V3(-.8, .15, .58).Unit
---- Turns the clock in the afternoon until the sun stands at the wanted height.
-local function raise(deg, clock)
-	Lighting.GeographicLatitude = 35; local want, lo, hi = math.sin(math.rad(deg)), 12, 18.4; for _ = 1, 14 do local m = (lo + hi) / 2; Lighting.ClockTime = m; if Lighting:GetSunDirection().Y > want then lo = m else hi = m end end; if math.abs(Lighting:GetSunDirection().Y - want) > .04 then Lighting.ClockTime = clock end
-end
-function V.sky(name)
-	local s = SKY[name] or SKY.day; now = s; if s.sun then raise(s.sun, s.clock) else Lighting.ClockTime = s.clock end; local d = Lighting:GetSunDirection(); if d.Magnitude > .5 then sunDir = d end
-	Lighting.Brightness = s.bright; Lighting.ExposureCompensation = s.expose; Lighting.OutdoorAmbient = s.shade; Lighting.Ambient = RGB(14, 17, 24); Lighting.ColorShift_Top = s.top; Lighting.EnvironmentDiffuseScale = .85; Lighting.EnvironmentSpecularScale = 1; air.Density = s.density; air.Haze = s.haze; air.Glare = s.glare; air.Color = s.air; air.Decay = s.decay; air.Offset = .15; pcall(function() air.StartDistance = 60 end)
-	mood.TintColor = s.tint; mood.Saturation = s.color; mood.Contrast = s.contrast; clouds.Enabled = name == "storm" and not domes.storm; clouds.Color = RGB(112, 117, 124); G.night = s.night; V.weather = name; for k, q in pairs(domes) do q.Parent = k == name and Lighting or nil end; for _, t in ipairs(sea) do t[1].Color = s.sea; t[1].Reflectance = s.shine end
-end
+V.focus = Light.focus
+--- Once per frame: moves light and weather on, and gives the water its colour.
+function V.air(dt) Light.step(dt); wet = wet - dt; if now.version ~= seen and wet <= 0 then wet = .1; seen = now.version; G.night = now.night; for _, t in ipairs(sea) do t[1].Color = now.sea; t[1].Reflectance = now.shine end end end
 -- ---------- clouds: drawn pictures that always turn towards you ----------
-local puffs, WIDE = {}, 130000 -- metres; they come round again after this
+local puffs, sunDir, WIDE = {}, V3(-.8952, .3986, .1994), 130000 -- metres; they come round again after this
 function V.clouds()
 	if V.img("cloud0") == "" then return end; local r = Random.new(11)
 	for i = 1, 96 do
@@ -323,11 +305,11 @@ function V.clouds()
 end
 local wind = 0
 function V.driftClouds(eye, dt)
-	wind = (wind + dt * 14 * S) % (WIDE * S); local wide = WIDE * S; local e = eye * S
+	local d_ = game:GetService("Lighting"):GetSunDirection(); if d_.Magnitude > .5 then sunDir = d_ end; wind = (wind + dt * now.wind * 2 * S) % (WIDE * S); local wide = WIDE * S; local e = eye * S
 	for _, c in ipairs(puffs) do
 		local x = (c.at.X + wind - e.X + wide / 2) % wide - wide / 2 + e.X; local z = (c.at.Z - e.Z + wide / 2) % wide - wide / 2 + e.Z; local pos = V3(x, c.at.Y, z); local to = e - pos; local d = to.Magnitude; local flat = V3(to.X, math.clamp(to.Y, -d * .45, d * .45), to.Z)
 		if flat.Magnitude > .1 and math.abs(flat.X) + math.abs(flat.Z) > .01 then V.move(c.p, CFrame.lookAt(pos, pos + flat)) end
-		local far = math.clamp(d / (wide * .5), 0, 1); local hide = c.rank > now.many and 1 or math.max(1 - math.clamp((d / c.w - .12) / .5, 0, 1), math.clamp((far - .72) / .26, 0, 1)); if c.hide ~= hide then c.hide = hide; c.im.ImageTransparency = hide end
+		local far = math.clamp(d / (wide * .5), 0, 1); local hide = math.max(math.clamp((c.rank - now.cards) / .06 + .5, 0, 1), 1 - math.clamp((d / c.w - .12) / .5, 0, 1), math.clamp((far - .72) / .26, 0, 1)); if c.hide ~= hide then c.hide = hide; c.im.ImageTransparency = hide end
 		local front = math.max(0, -to.Unit:Dot(sunDir)) ^ 4; c.im.ImageColor3 = now.near:Lerp(now.far, math.clamp(far * 1.05, 0, .85)):Lerp(now.glow, front * .8)
 	end
 end

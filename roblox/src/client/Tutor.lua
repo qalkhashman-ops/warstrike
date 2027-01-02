@@ -22,7 +22,8 @@ local function plan()
 	for _, d in ipairs(Missions.on(Maps.LIST[1], "online")) do add({ part = 4, page = "mode", map = "alder", card = "Mode_" .. d.id, head = d.name, say = d.text .. "\n\nTip: " .. (TIPS[d.id] or "") }) end
 	add({ part = 4, page = "mode", map = "alder", head = "Three more in Sandbox", say = "Last One Flying: you against four waves. Test Range: targets that never shoot back. Open Theater: the whole war without an end." })
 	add({ part = 5, page = "setup", map = "alder", spot = "level", head = "Level", say = "Level 1 is easy, level 6 is hard: more enemies, better pilots, more missiles at once. Online, the level follows the rank of the players." })
-	add({ part = 5, page = "setup", map = "alder", spot = "sky", skies = true, head = "Skies", say = "Five skies: sunrise, day, sunset, northern lights and a thunderstorm. Watch them change. At night and in rain it is harder to be seen." })
+	add({ part = 5, page = "setup", map = "alder", spot = "sky", skies = true, head = "Time of day", say = "Golden hour, sunrise, day, sunset, or a night with northern lights. Watch them change. At night it is harder to be seen." })
+	add({ part = 5, page = "setup", map = "alder", spot = "weather", rains = true, head = "Weather", say = "Clear, cloudy, haze, fog, rain and thunderstorms. On CHANGING it turns by itself every few minutes, as it does online, where everybody on the server gets the same weather." })
 	add({ part = 5, page = "setup", map = "alder", spot = "season", head = "Seasons", say = "Summer or winter. In winter there is snow on the land and ice on the water." })
 	add({ part = 5, page = "setup", map = "alder", spot = "tools", head = "Test tools", say = "In Sandbox you can switch off damage, get endless weapons, or start on the runway." })
 	add({ part = 5, page = "home", spot = "settings", head = "Settings", say = "Swipe sensitivity, music, fine ground and motion blur. Change the sensitivity first if the jet feels too slow or too nervous under your finger. It does not make any jet turn faster." })
@@ -73,7 +74,7 @@ local function place(s)
 end
 -- ---------- going through it ----------
 local function enter()
-	local s = steps[at]; t = 0; skyT = 0; state.sky = 0; if T.flying then if s.start then s.start(G.pl) end else local M = api.menu; M.tour = true; if s.map then M.map = s.map; M.sky = nil; M.season = nil end; if s.tab then M.tab = s.tab; M.look = s.look or M.jet end; M.go(s.page) end; fill(s, place(s)); place(s)
+	local s = steps[at]; t = 0; skyT = 0; state.sky = 0; if T.flying then if s.start then s.start(G.pl) end else local M = api.menu; M.tour = true; if s.map then M.map = s.map; M.sky = nil; M.season = nil ; M.weather = "changing" end; if s.tab then M.tab = s.tab; M.look = s.look or M.jet end; M.go(s.page) end; fill(s, place(s)); place(s)
 end
 function T.to(i) at = math.max(1, math.min(i, #steps)); enter() end
 function T.next() G.audio.swish(1.5, .2); if at < #steps then at = at + 1; enter() elseif not T.flying then T.take() else T.stop(true) end end
@@ -89,7 +90,7 @@ end
 function T.fly(dt, pl) local s = steps[at]; t = t + dt; if s.done and t > .6 and pl.p and pl.p.alive and s.done(dt, pl.p, pl) then G.audio.fitted(); T.next(); return end; if T.body and type(s.say) == "function" then local q = s.say(); if T.body.Text ~= q then T.body.Text = q end end end
 function T.update(dt)
 	if not T.on then return end; ring.Transparency = .15 + .25 * math.sin(os.clock() * 5); if T.flying then return end; local s = steps[at]; t = t + dt; if t < .4 then place(s) end -- the screen needs a moment to settle
-	if s.skies then skyT = skyT + dt; local l = { "dawn", "day", "sunset", "night", "storm" }; local i = math.floor(skyT / 1.7) % 5 + 1; if state.sky ~= i then state.sky = i; api.menu.sky = l[i]; api.look(Maps.LIST[1], l[i]); api.menu.refresh(); place(s) end end
+	if s.skies or s.rains then skyT = skyT + dt; local l = s.skies and { "golden", "dawn", "day", "sunset", "night" } or { "Clear", "Cloudy", "Haze", "Foggy", "Rainy", "Thunderstorm" }; local i = math.floor(skyT / (s.skies and 2 or 3.6)) % #l + 1; if state.sky ~= i then state.sky = i; local M = api.menu; if s.skies then M.sky = l[i] else M.weather = l[i] end; api.look(Maps.LIST[1], M.sky, nil, s.rains and l[i] or "Clear"); M.refresh(); place(s) end end
 end
 function T.setup(a) api = a end
 return T
