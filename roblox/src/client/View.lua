@@ -1,7 +1,8 @@
 -- Turns metres into studs and builds jets, ships, land, sea and cities out of the imported models.
 local RS = game:GetService("ReplicatedStorage"); local WS = RS:WaitForChild("WS"); local Core, Data, World, Meta = require(WS.Core), require(WS.Data), require(WS.World), require(WS.Meta)
-local S = .25 -- studs per metre. The whole map is 15,360 studs wide
-local G, clamp, V3 = Core.G, Core.clamp, Vector3.new; local V = { S = S, imported = RS:WaitForChild("Imported"), root = nil }
+local S, Q = .1, .4 -- studs per metre. The map is 153 km and 15,360 studs wide: Roblox stops drawing after a number of studs, so small studs let you see further. Q: the size of small things, which were first made for .25
+local K, KV = World.K, World.KV
+local G, clamp, V3 = Core.G, Core.clamp, Vector3.new; local V = { S = S, Q = Q, imported = RS:WaitForChild("Imported"), root = nil }
 local root = Instance.new("Folder"); root.Name = "Warstrike"; root.Parent = workspace; V.root = root
 function V.part(props) local p = Instance.new("Part"); p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false; p.CastShadow = false; p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth; for k, v in pairs(props) do p[k] = v end; if not props.Parent then p.Parent = root end; return p end
 function V.cf(c, pos) return c.Rotation + (pos or c.Position) * S end
@@ -16,8 +17,8 @@ local function measure(model)
 end
 local function absV(v) return V3(math.abs(v.X), math.abs(v.Y), math.abs(v.Z)) end
 --- One part of an imported file, at its true size. Returns the part and how it is turned inside the model.
-local function take(by, base, name, info, scale)
-	local p = by[name]; if not p then return nil end; local turn = (base:Inverse() * p.CFrame).Rotation; local s = info.s; local q = p:Clone(); q.Size = absV(turn:VectorToObjectSpace(V3(s[1], s[2], s[3]))) * scale; q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false; return q, turn
+local function take(by, base, name, info, scale, up) -- up: how much taller it gets than wide
+	local p = by[name]; if not p then return nil end; local turn = (base:Inverse() * p.CFrame).Rotation; local s = info.s; local q = p:Clone(); q.Size = absV(turn:VectorToObjectSpace(V3(s[1], s[2] * (up or 1), s[3]))) * scale; q.Anchored = true; q.CanCollide = false; q.CanQuery = false; q.CanTouch = false; return q, turn
 end
 --- The address of an uploaded picture.
 function V.img(name) local id = Meta.assets["img_" .. name]; return id and "rbxassetid://" .. string.format("%.0f", id) or "" end
@@ -35,7 +36,7 @@ local function beam(hub, a0, a1, w0, w1, c, t) local b = Instance.new("Beam"); b
 --- Lays the drawn exhaust flame over a beam.
 function V.flame(b, pic) local id = V.img(pic or "flame"); if id ~= "" then b.Texture = id; b.TextureMode = Enum.TextureMode.Stretch; b.TextureLength = 1; b.TextureSpeed = 0 end; return b end
 local function attach(hub, pos) local a = Instance.new("Attachment"); a.Position = pos; a.Parent = hub; return a end
-function V.trail(hub, a, b, life, color, t0, grow) local t = Instance.new("Trail"); t.Attachment0 = a; t.Attachment1 = b; t.Lifetime = life; t.FaceCamera = true; t.LightInfluence = 1; t.LightEmission = .15; t.Color = ColorSequence.new(color); t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, t0), NumberSequenceKeypoint.new(.6, t0 + (1 - t0) * .5), NumberSequenceKeypoint.new(1, 1) }); t.WidthScale = NumberSequence.new(1, grow or 1); t.MinLength = .4; t.Enabled = false; t.Parent = hub; return t end
+function V.trail(hub, a, b, life, color, t0, grow) local t = Instance.new("Trail"); t.Attachment0 = a; t.Attachment1 = b; t.Lifetime = life; t.FaceCamera = true; t.LightInfluence = 1; t.LightEmission = .15; t.Color = ColorSequence.new(color); t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, t0), NumberSequenceKeypoint.new(.6, t0 + (1 - t0) * .5), NumberSequenceKeypoint.new(1, 1) }); t.WidthScale = NumberSequence.new(1, grow or 1); t.MinLength = .4 * Q; t.Enabled = false; t.Parent = hub; return t end
 local function simple(add, spec) -- a plain jet out of blocks, until the real model has loaded
 	local L = spec.length; local c = Color3.fromRGB(120, 128, 136); local w = spec.tips[1].X; add(V3(1.6, 1.3, L * .8), V3(0, 0, L * .05), c); add(V3(.8, .8, L * .2), V3(0, 0, -L * .42), c); add(V3(w * 2, .18, L * .25), V3(0, 0, L * .1), c); add(V3(w * .9, .15, L * .12), V3(0, 0, L * .42), c); add(V3(.15, 2.6, L * .14), V3(1.3, 1.5, L * .36), c); add(V3(.15, 2.6, L * .14), V3(-1.3, 1.5, L * .36), c)
 end
@@ -51,12 +52,12 @@ function V.jet(id, hero)
 	end end
 	if #j.list == 0 then simple(function(size, at, c) local p = V.part({ Size = size * S, Color = c, Material = Enum.Material.Metal, CastShadow = true, Parent = f }); table.insert(j.list, { part = p, name = "body", at = CFrame.new(at * S), side = 1 }) end, spec) end
 	local hub = V.part({ Name = "Hub", Size = V3(.1, .1, .1), Transparency = 1, Parent = f }); j.hub = hub; local r = spec.burner.r * S
-	j.rings = {}; for _, e in ipairs(spec.exits) do table.insert(j.rings, { at = CFrame.new(e * S - V3(0, 0, r * .5)) * CFrame.Angles(0, math.pi / 2, 0), part = V.part({ Name = "Nozzle", Shape = Enum.PartType.Cylinder, Size = V3(.03, r * 1.5, r * 1.5), Color = Color3.fromRGB(255, 120, 60), Material = Enum.Material.Neon, Transparency = 1, Parent = f }) }) end
+	j.rings = {}; for _, e in ipairs(spec.exits) do table.insert(j.rings, { at = CFrame.new(e * S - V3(0, 0, r * .5)) * CFrame.Angles(0, math.pi / 2, 0), part = V.part({ Name = "Nozzle", Shape = Enum.PartType.Cylinder, Size = V3(.03 * Q, r * 1.5, r * 1.5), Color = Color3.fromRGB(255, 120, 60), Material = Enum.Material.Neon, Transparency = 1, Parent = f }) }) end
 	if not spec.noAB then
 		local hot = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 190)), ColorSequenceKeypoint.new(.25, Color3.fromRGB(255, 130, 110)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 80, 220)) }); local cool = ColorSequence.new(Color3.fromRGB(255, 120, 70), Color3.fromRGB(110, 90, 230)); local seq = function(a, b) return NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(.5, b), NumberSequenceKeypoint.new(1, 1) }) end
 		for _, e in ipairs(spec.exits) do local a, b, c = attach(hub, e * S - V3(0, 0, r)), attach(hub, e * S), attach(hub, e * S); table.insert(j.flames, { at = e * S, r = r, a = a, core = V.flame(beam(hub, a, b, r * 2.5, r * 1.7, V.img("burner") ~= "" and ColorSequence.new(Color3.new(1, 1, 1)) or hot, NumberSequence.new(.05, .25)), "burner"), sheath = beam(hub, a, c, r * 2.0, r * .9, cool, seq(.82, .93)), b = b, c = c }); local fl = j.flames[#j.flames]; fl.core.Brightness = 1.15; fl.core.LightEmission = .75; fl.sheath.Brightness = .8; fl.sheath.LightEmission = .6 end
 	end
-	local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 150, 90); light.Range = 7; light.Brightness = 0; light.Parent = attach(hub, (spec.exits[1] or V3()) * S * V3(0, 1, 1) + V3(0, 0, 1)); j.light = light; if hero and spec.gear then j:buildGear() end; f.Parent = root; if V.jetFx then j.fx = V.jetFx.new(j) end; return j
+	local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 150, 90); light.Range = 7 * Q; light.Brightness = 0; light.Parent = attach(hub, (spec.exits[1] or V3()) * S * V3(0, 1, 1) + V3(0, 0, Q)); j.light = light; if hero and spec.gear then j:buildGear() end; f.Parent = root; if V.jetFx then j.fx = V.jetFx.new(j) end; return j
 end
 function J:buildGear() -- three legs with wheels; they fold by shrinking into the belly
 	local g, s = self.spec.gear, 1.25; self.gear = {}; local foot = -self.spec.feet; local function leg(x, z, r) local rad = r * s; local top = -self.spec.belly * .45; table.insert(self.gear, { x = x * s, z = z * s, top = top, foot = foot, r = rad, strut = V.part({ Size = V3(.16, 1, .16) * S, Color = Color3.fromRGB(200, 203, 205), Material = Enum.Material.Metal, CastShadow = true, Parent = self.folder }), wheel = V.part({ Shape = Enum.PartType.Cylinder, Size = V3(.32, rad * 2, rad * 2) * S, Color = Color3.fromRGB(24, 24, 26), CastShadow = true, Parent = self.folder }) }) end
@@ -90,7 +91,7 @@ function V.ship(u)
 	local f = Instance.new("Folder"); local list = {}; local k = 1.2 * S; local model = V.imported:FindFirstChild("ships"); local by, base; if model then by, base = measure(model) end
 	if by then for name, info in pairs(Meta.ships[u.hull]) do local p, turn = take(by, base, name, info, k); if p then p.CastShadow = true; p.Parent = f; table.insert(list, { p, CFrame.new(v(info.c) * k) * turn }) end end end
 	if #list == 0 then local c = u.c; local function b(size, at) table.insert(list, { V.part({ Size = size * k, Color = Color3.fromRGB(96, 104, 110), Material = Enum.Material.Metal, CastShadow = true, Parent = f }), CFrame.new(at * k) }) end; b(V3(c.half * 2, c.deck, c.z1 - c.z0), V3(0, c.deck / 2, 0)); b(V3(c.half * .6, 14, 40), V3(c.type == "carrier" and c.half * .7 or 0, c.deck + 7, 10)) end
-	local wake = V.part({ Size = V3(u.c.half * 2.6 * k, .05, (u.c.z1 - u.c.z0) * 3 * k), Color = Color3.fromRGB(190, 210, 218), Transparency = .72, Material = Enum.Material.SmoothPlastic, Parent = f }); wake.CFrame = V.cf(u.at, u.at.Position) * CFrame.new(0, .12, (u.c.z1 - u.c.z0) * k); f.Parent = root
+	local wake = V.part({ Size = V3(u.c.half * 2.6 * k, .05, (u.c.z1 - u.c.z0) * 3 * k), Color = Color3.fromRGB(190, 210, 218), Transparency = .72, Material = Enum.Material.SmoothPlastic, Parent = f }); wake.CFrame = V.cf(u.at, u.at.Position) * CFrame.new(0, .06, (u.c.z1 - u.c.z0) * k); f.Parent = root
 	return { update = function(_, q) local at = V.cf(q.at, q.at.Position) * CFrame.new(0, -q.down * 60 * S, 0) * CFrame.Angles(q.down * .12, 0, q.down * .4); for _, e in ipairs(list) do V.move(e[1], at * e[2]) end; if not q.alive then wake.Transparency = 1 end end, destroy = function() f:Destroy() end }
 end
 function V.unit(u)
@@ -106,29 +107,50 @@ local function triangle(a, b, c, color, parent) -- two wedges, for the plain lan
 	ab, ac, bc = b - a, c - a, c - b; local right = ac:Cross(ab).Unit; local up = bc:Cross(right).Unit; local back = bc.Unit; local h = math.abs(ab:Dot(up))
 	for _, w in ipairs({ { ab, V3(.2, h, math.abs(ab:Dot(back))), CFrame.fromMatrix((a + b) / 2, right, up, back) }, { ac, V3(.2, h, math.abs(ac:Dot(back))), CFrame.fromMatrix((a + c) / 2, -right, up, -back) } }) do if w[2].Y > .05 and w[2].Z > .05 then local p = Instance.new("WedgePart"); p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false; p.CastShadow = false; p.Material = Enum.Material.Grass; p.Color = color; p.Size = w[2]; p.CFrame = w[3]; p.Parent = parent end end
 end
-local sets, ice, season = {}, nil, nil; local clumps, spot = {}, {}; local lastI, lastJ, parked
+local sets, ice, season = {}, nil, nil; local dressLandLater = function() end; local clumps, spot = {}, {}; local lastI, lastJ, parked
 --- Lays out the land of one season. Each keeps its own folder, and only the one in use is in the world.
 local function build(which, tick)
 	local f = Instance.new("Folder"); f.Name = "Land_" .. which; local files, have = {}, false; for k in pairs(Meta[which] or {}) do files[#files + 1] = k end; table.sort(files)
-	for _, key in ipairs(files) do local model = V.imported:FindFirstChild(key); local by, base; if model then by, base = measure(model) end; if by then have = true; for name, info in pairs(Meta[which][key]) do local p, turn = take(by, base, name, info, 16 * S); if p then p.CFrame = CFrame.new(v(info.c) * 16 * S) * turn; p.CastShadow = true; p.Name = name; p.Parent = f end end end; if tick then tick() end end; return have and f or nil
+	for _, key in ipairs(files) do local model = V.imported:FindFirstChild(key); local by, base; if model then by, base = measure(model) end; if by then have = true; for name, info in pairs(Meta[which][key]) do local p, turn = take(by, base, name, info, 16 * K * S, KV / K); if p then p.CFrame = CFrame.new(v(info.c) * V3(1, KV / K, 1) * 16 * K * S) * turn; p.CastShadow = true; p.Name = name; p.Parent = f end end end; if tick then tick() end end; return have and f or nil
 end
 local function floes()
-	local f = Instance.new("Folder"); f.Name = "Ice"; for _, q in ipairs(Data.ice or {}) do local t = V.shape("ice", "ice" .. q[3]); if t then local k = 10 * S; local p, turn = V.copy(t, t.size * k); p.CFrame = CFrame.new(q[1] * S, 0, q[2] * S) * CFrame.Angles(0, q[4], 0) * CFrame.new(t.mid * k) * turn; p.Parent = f end end; return f
+	local f = Instance.new("Folder"); f.Name = "Ice"; for _, q in ipairs(Data.ice or {}) do local t = V.shape("ice", "ice" .. q[3]); if t then local k = 16 * S; local p, turn = V.copy(t, t.size * k); p.CFrame = CFrame.new(q[1] * K * S, 0, q[2] * K * S) * CFrame.Angles(0, q[4], 0) * CFrame.new(t.mid * k) * turn; p.Parent = f end end; return f
 end
 function V.season(which, tick)
 	if sets[which] == nil then sets[which] = build(which, tick) or false end; if not sets[which] then return season ~= nil end; if season and sets[season] then sets[season].Parent = nil end; season = which; sets[which].Parent = root
-	if which == "snow" and not ice then ice = floes() end; if ice then ice.Parent = which == "snow" and root or nil end; V.clearTrees(which); return true
+	if which == "snow" and not ice then ice = floes() end; if ice then ice.Parent = which == "snow" and root or nil end; V.clearTrees(which); dressLandLater(); return true
+end
+-- ---------- the fine layer: rock cracks, tree crowns, tussocks and snow ripples, only where the camera is close (roblox/tools/grain.py) ----------
+local quilt, lookT, NEAR, WHITE, FARTHER = nil, 0, 9500, Color3.new(1, 1, 1), Color3.fromRGB(236, 236, 236) -- the layer darkens what it covers a little, so the land without it is toned down as much
+local function picture(kind) return V.img(kind == "open" and (season == "snow" and "grain_snow" or "grain_field") or "grain_" .. kind) end
+local function tone(id, near) local t = sets[season] and sets[season]:FindFirstChild("t" .. id); if not t then return end; local skin = t:FindFirstChildOfClass("SurfaceAppearance"); if skin then skin.Color = near and WHITE or FARTHER end; t.RenderFidelity = near and Enum.RenderFidelity.Precise or Enum.RenderFidelity.Automatic end -- both layers need the same shape, or one pokes through the other
+local function sew()
+	quilt = {}; if V.img("grain_rock") == "" then return end; local wide = World.SIZE / 16
+	for key, l in pairs(Meta.grain or {}) do local model = V.imported:FindFirstChild(key); local by, base; if model then by, base = measure(model) end
+		if by then for name, info in pairs(l) do local id, kind = string.match(name, "^g(%d%d%d%d)_(%a+)"); local q = quilt[id]; if not q then q = { x = -World.HALF + (tonumber(string.sub(id, 1, 2)) + .5) * wide, z = -World.HALF + (tonumber(string.sub(id, 3, 4)) + .5) * wide, half = wide / 2, l = {} }; quilt[id] = q end; table.insert(q.l, { by = by, base = base, name = name, info = info, kind = kind }) end end
+	end
+end
+dressLandLater = function() if not quilt or not next(quilt) then return end; for id, q in pairs(quilt) do tone(id, q.on); for _, e in ipairs(q.l) do if e.part then e.part.TextureID = picture(e.kind) end end end end
+function V.detail(cam)
+	if not quilt then if not season then return end; sew(); dressLandLater() end; local now_ = os.clock(); if now_ < lookT then return end; lookT = now_ + .1; local high = cam.Y - World.surfaceAt(cam.X, cam.Z) > 8000; local made = 0
+	for id, q in pairs(quilt) do
+		local far = math.max(math.abs(cam.X - q.x), math.abs(cam.Z - q.z)) - q.half; local want = not high and far < (q.on and NEAR + 1500 or NEAR)
+		if want and not q.on then
+			local ready = true; for _, e in ipairs(q.l) do if not e.part then if made < 2 then made = made + 1; local p, turn = take(e.by, e.base, e.name, e.info, 16 * K * S, KV / K); for _, c in ipairs(p:GetChildren()) do c:Destroy() end; p.Name = "Grain"; p.Material = Enum.Material.SmoothPlastic; p.CastShadow = false; p.Transparency = .02; p.RenderFidelity = Enum.RenderFidelity.Precise; p.TextureID = picture(e.kind); p.CFrame = CFrame.new(v(e.info.c) * V3(1, KV / K, 1) * 16 * K * S) * turn; e.part = p else ready = false end end end
+			if ready then q.on = true; for _, e in ipairs(q.l) do e.part.Parent = root end; tone(id, true) end
+		elseif q.on and not want then q.on = false; for _, e in ipairs(q.l) do e.part.Parent = nil end; tone(id, false) end
+	end
 end
 function V.land(which, tick)
 	local have = V.season(which, tick) or V.season(which == "snow" and "land" or "snow", tick)
 	if have then return true end; local f = Instance.new("Folder"); f.Name = "PlainLand"; local n = 48; local st = World.SIZE / n; local function at(i, j) local x, z = -World.HALF + i * st, -World.HALF + j * st; return V3(x, World.heightAt(math.min(x, World.HALF - 1), math.min(z, World.HALF - 1)), z) * S end
-	for j = 0, n - 1 do for i = 0, n - 1 do local a, b, c, d = at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1); local top = math.max(a.Y, b.Y, c.Y, d.Y) / S; if top > 0 then local col = top > 2000 and Color3.fromRGB(225, 228, 232) or top > 1300 and Color3.fromRGB(116, 108, 98) or Color3.fromRGB(78, 98, 56); triangle(a, c, b, col, f); triangle(b, c, d, col, f) end end; if j % 4 == 0 then tick() end end; f.Parent = root; return false
+	for j = 0, n - 1 do for i = 0, n - 1 do local a, b, c, d = at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1); local top = math.max(a.Y, b.Y, c.Y, d.Y) / S / KV; if top > 0 then local col = top > 2000 and Color3.fromRGB(225, 228, 232) or top > 1300 and Color3.fromRGB(116, 108, 98) or Color3.fromRGB(78, 98, 56); triangle(a, c, b, col, f); triangle(b, c, d, col, f) end end; if j % 4 == 0 then tick() end end; f.Parent = root; return false
 end
 local sea = {}
 function V.sea()
 	local pic = V.img("water"); for j = -4, 4 do for i = -4, 4 do
 		local p = V.part({ Name = "Sea", Size = V3(2048, 1, 2048), Color = Color3.fromRGB(38, 122, 146), Material = Enum.Material.SmoothPlastic, Reflectance = .1 })
-		if pic ~= "" then for k = 1, 2 do local t = Instance.new("Texture"); t.Face = Enum.NormalId.Top; t.Texture = pic; t.StudsPerTileU = k == 1 and 128 or 512; t.StudsPerTileV = t.StudsPerTileU; t.Transparency = k == 1 and .72 or .68; t.ZIndex = k; t.Parent = p end end; table.insert(sea, { p, i * 2048, j * 2048 })
+		if pic ~= "" then for k = 1, 2 do local t = Instance.new("Texture"); t.Face = Enum.NormalId.Top; t.Texture = pic; t.StudsPerTileU = k == 1 and 56 or 330; t.StudsPerTileV = t.StudsPerTileU; t.Transparency = k == 1 and .72 or .68; t.ZIndex = k; t.Parent = p end end; table.insert(sea, { p, i * 2048, j * 2048 })
 	end end
 end
 local sx, sz
@@ -137,19 +159,19 @@ local houses = {}
 local PLAIN = { [11] = { Enum.Material.Metal, 180, 60, 52 }, [17] = { Enum.Material.Metal, 150, 96, 70 } }
 local function shapeOf(b) -- which drawn building stands for this one
 	local t, v = b.type, math.floor(b.shade * 997) % 6; if PLAIN[t] then return nil end
-	if t == 12 or t == 0 then return "house" .. v % 4 elseif t == 13 then return "barn" elseif t == 6 or t == 18 then return "hall" elseif t == 7 then return "tank", true elseif t == 8 then return "bunker" elseif t == 10 then return "stack", true elseif t == 5 or t == 4 then return "round" .. v % 3, true elseif t == 2 or t == 15 then return "glass" .. v % 3 elseif t == 3 then return "stone" .. v % 3 elseif t == 9 and b.h < 7 then return "block" end
-	if b.h > 60 then return "stone" .. v % 3 end; return (b.h > 17 and "mid" or "low") .. v
+	if t == 12 or t == 0 then return "house" .. v % 4 elseif t == 13 then return "barn" elseif t == 6 or t == 18 then return "hall" elseif t == 7 then return "tank", true elseif t == 8 then return "bunker" elseif t == 10 then return "stack", true elseif t == 5 or t == 4 then return "round" .. v % 3, true elseif t == 2 or t == 15 then return "glass" .. v % 3 elseif t == 3 then return "stone" .. v % 3 elseif t == 9 and b.tall < 7 then return "block" end
+	if b.tall > 60 then return "stone" .. v % 3 end; return (b.tall > 17 and "mid" or "low") .. v
 end
 function V.city(tick)
 	local f = Instance.new("Folder"); f.Name = "City"
 	for i, b in ipairs(World.buildings) do
-		local name, round = shapeOf(b); local h = b.h + 4; local at = CFrame.new(V3(b.x, b.y + b.h / 2 - 2, b.z) * S) * CFrame.Angles(0, b.rot, 0); local t = name and V.shape("city", name); local p
+		local name, round = shapeOf(b); local h = b.h + 10; local at = CFrame.new(V3(b.x, b.y + b.h / 2 - 5, b.z) * S) * CFrame.Angles(0, b.rot, 0); local t = name and V.shape("city", name); local p
 		if t then local turn; p, turn = V.copy(t, V3(b.w, h, round and b.w or b.d) * S); p.CFrame = at * turn
 		else local l = PLAIN[b.type] or { Enum.Material.Concrete, 186, 182, 174 }; local k = .72 + .42 * b.shade; p = Instance.new("Part"); p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false; p.Material = l[1]; p.Color = Color3.fromRGB(math.min(255, l[2] * k), math.min(255, l[3] * k), math.min(255, l[4] * k)); p.Size = V3(b.w, h, b.d) * S; p.CFrame = at end
-		p.CastShadow = b.h > 9; p.Parent = f; houses[b] = { part = p, at = at, size = V3(b.w, h, b.d) * S, name = t and name, wide = V3(b.w, h, round and b.w or b.d) * S }; if i % 300 == 0 then tick() end
+		p.CastShadow = b.tall > 9; p.Parent = f; houses[b] = { part = p, at = at, size = V3(b.w, h, b.d) * S, name = t and name, wide = V3(b.w, h, round and b.w or b.d) * S }; if i % 300 == 0 then tick() end
 	end; f.Parent = root; V.cityFolder = f
 end
-workspace.Gravity = 9 -- real gravity at this scale; only loose pieces feel it
+workspace.Gravity = 9 * Q -- real gravity at this scale; only loose pieces feel it
 local loose = {}
 --- Throws solid pieces that tumble, hit the ground and each other. at, spread: studs.
 function V.rubble(at, count, size, push, color, material, life)
@@ -163,7 +185,7 @@ function V.rubble(at, count, size, push, color, material, life)
 end
 --- A pressure wave throws the loose pieces. at, reach: studs; push: studs a second.
 function V.push(at, from, to, push) for _, p in ipairs(loose) do if p.Parent and not p.Anchored then local d = p.Position - at; local r = d.Magnitude; if r >= from and r < to and r > .5 then p.AssemblyLinearVelocity = p.AssemblyLinearVelocity + (d / r + V3(0, .5, 0)) * push end end end end
-function V.wreck(b) local h = houses[b]; if not h or h.ruin then return end; h.part.Parent = nil; if h.glow then h.glow.Parent = nil end; h.ruin = V.part({ Size = V3(h.size.X, h.size.Y * .3, h.size.Z), CFrame = h.at * CFrame.new(0, -h.size.Y * .35, 0) * CFrame.Angles(.05, 0, .04), Color = Color3.fromRGB(38, 34, 32), Material = Enum.Material.Slate, CastShadow = true }); V.rubble(h.at.Position, 14, math.clamp(h.size.Magnitude * .12, .5, 3.4), math.clamp(h.size.Magnitude * .5, 5, 16), Color3.fromRGB(122, 114, 104), nil, 9) end
+function V.wreck(b) local h = houses[b]; if not h or h.ruin then return end; h.part.Parent = nil; if h.glow then h.glow.Parent = nil end; h.ruin = V.part({ Size = V3(h.size.X, h.size.Y * .3, h.size.Z), CFrame = h.at * CFrame.new(0, -h.size.Y * .35, 0) * CFrame.Angles(.05, 0, .04), Color = Color3.fromRGB(38, 34, 32), Material = Enum.Material.Slate, CastShadow = true }); V.rubble(h.at.Position, 14, math.clamp(h.size.Magnitude * .07, .5 * Q, 3.4 * Q), math.clamp(h.size.Magnitude * .5, 5 * Q, 16 * Q), Color3.fromRGB(122, 114, 104), nil, 9) end
 function V.restore() for _, h in pairs(houses) do if h.ruin then h.ruin:Destroy(); h.ruin = nil; h.part.Parent = V.cityFolder; if h.glow then h.glow.Parent = V.glowFolder end end end end
 --- Lit windows: their own glowing shapes, made the first time night falls.
 function V.cityLights(on)
@@ -172,19 +194,19 @@ function V.cityLights(on)
 	if V.glowFolder then V.glowFolder.Parent = on and root or nil end
 end
 -- ---------- trees: clumps around the camera, only where the picture of the ground shows a wood ----------
-local STEP, RING = 64, 24 -- metres between clumps, clumps across
+local STEP, RING, TREE = 102, 28, 16 -- metres between clumps, clumps across
 local winter = false; function V.clearTrees(which) winter = which == "snow"; V.winter = winter; for k, p in pairs(clumps) do p[1]:Destroy(); clumps[k] = nil end; spot = {}; lastI = nil end
 local function hash(i, j, k) local v = math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - math.floor(v) end
 function V.trees(cam)
-	if not World.woods then return end; local low = cam.Y - World.surfaceAt(cam.X, cam.Z) < 1300
+	if not World.woods then return end; local low = cam.Y - World.surfaceAt(cam.X, cam.Z) < 2400
 	if not low then if not parked then parked = true; lastI = nil; for k, p in pairs(clumps) do p[1].CFrame = CFrame.new(0, -8000, 0); spot[k] = nil end end; return end
 	parked = false; local ci, cj = math.floor(cam.X / STEP), math.floor(cam.Z / STEP); if ci == lastI and cj == lastJ then return end; lastI, lastJ = ci, cj; local moved, where = {}, {}
 	for j = cj - RING / 2, cj + RING / 2 - 1 do for i = ci - RING / 2, ci + RING / 2 - 1 do
 		local k = (j % RING) * RING + i % RING; local id = j * 4096 + i
 		if spot[k] ~= id then
 			spot[k] = id; local x, z = (i + .15 + hash(i, j, 1) * .7) * STEP, (j + .15 + hash(i, j, 2) * .7) * STEP; local cf
-			if hash(i, j, 3) < World.woods(x, z) * 1.5 then local y = World.heightAt(x, z); if y > 4 and math.abs(World.heightAt(x + 20, z) - y) < 9 and math.abs(World.heightAt(x, z + 20) - y) < 9 then cf = CFrame.new(V3(x, y, z) * S) * CFrame.Angles(0, hash(i, j, 4) * 6.28, 0) end end
-			local p = clumps[k]; if cf and not p then local t = V.shape("props", (winter and "wtrees" or "trees") .. k % 3); if t then local q, turn = V.copy(t, t.size * 10 * S); local skin = q:FindFirstChildOfClass("SurfaceAppearance"); q.CastShadow = true; if skin and winter then skin.Color = Color3.fromRGB(150, 176, 176) end; q.Parent = root; p = { q, CFrame.new(t.mid * 10 * S) * turn }; clumps[k] = p end end
+			if hash(i, j, 3) < World.woods(x, z) * 1.5 then local y = World.heightAt(x, z); if y > 4 and math.abs(World.heightAt(x + 32, z) - y) < 18 and math.abs(World.heightAt(x, z + 32) - y) < 18 then cf = CFrame.new(V3(x, y, z) * S) * CFrame.Angles(0, hash(i, j, 4) * 6.28, 0) end end
+			local p = clumps[k]; if cf and not p then local t = V.shape("props", (winter and "wtrees" or "trees") .. k % 3); if t then local q, turn = V.copy(t, t.size * TREE * S); local skin = q:FindFirstChildOfClass("SurfaceAppearance"); q.CastShadow = true; if skin and winter then skin.Color = Color3.fromRGB(150, 176, 176) end; q.Parent = root; p = { q, CFrame.new(t.mid * TREE * S) * turn }; clumps[k] = p end end
 			if p then moved[#moved + 1] = p[1]; where[#where + 1] = cf and cf * p[2] or CFrame.new(0, -8000, 0) end
 		end
 	end end
@@ -193,10 +215,10 @@ end
 --- A clean runway on top of the photo, which is too coarse to roll on.
 function V.runway(r)
 	local len = r.len + 120; local mid = r.pos + r.dir * (r.len / 2 - 60); local y = -1e9; for d = -60, r.len, 60 do local q = r.pos + r.dir * d; y = math.max(y, World.surfaceAt(q.X, q.Z)) end; local M = Enum.Material.SmoothPlastic; local pic = V.img("tarmac"); local white = Color3.fromRGB(206, 206, 200)
-	for d = -60, r.len - 60, 120 do
-		local a, b = r.pos + r.dir * d, r.pos + r.dir * (d + 120); a = V3(a.X, World.surfaceAt(a.X, a.Z), a.Z); b = V3(b.X, World.surfaceAt(b.X, b.Z), b.Z); local cf = CFrame.lookAt((a + b) / 2 * S, b * S); local L = (b - a).Magnitude * S + .1
+	for d = -60, r.len - 60, 240 do
+		local a, b = r.pos + r.dir * d, r.pos + r.dir * (d + 240); a = V3(a.X, World.surfaceAt(a.X, a.Z), a.Z); b = V3(b.X, World.surfaceAt(b.X, b.Z), b.Z); local cf = CFrame.lookAt((a + b) / 2 * S, b * S); local L = (b - a).Magnitude * S + .1
 		local slab = V.part({ Name = "Runway", Size = V3(r.half * 2 * S, .1, L), CFrame = cf * CFrame.new(0, .03, 0), Color = Color3.fromRGB(56, 57, 60), Material = M }); if pic ~= "" then local t = Instance.new("Texture"); t.Face = Enum.NormalId.Top; t.Texture = pic; t.StudsPerTileU = r.half * 2 * S; t.StudsPerTileV = r.half * 2 * S; t.Parent = slab end
-		V.part({ Size = V3(.55 * S, .1, 36 * S), CFrame = cf * CFrame.new(0, .045, -L * .25), Color = white, Material = M }); V.part({ Size = V3(.55 * S, .1, 36 * S), CFrame = cf * CFrame.new(0, .045, L * .25), Color = white, Material = M })
+		V.part({ Size = V3(.55 * S, .1, 66 * S), CFrame = cf * CFrame.new(0, .045, -L * .25), Color = white, Material = M }); V.part({ Size = V3(.55 * S, .1, 66 * S), CFrame = cf * CFrame.new(0, .045, L * .25), Color = white, Material = M })
 		if d < 700 or d > r.len - 700 then for q = -1, 1, 2 do V.part({ Size = V3(3.4 * S, .1, L), CFrame = cf * CFrame.new(q * 3.6 * S, .038, 0), Color = Color3.fromRGB(16, 16, 18), Transparency = .62, Material = M }) end end -- rubber
 		for q = -1, 1, 2 do V.part({ Size = V3(.7 * S, .1, L), CFrame = cf * CFrame.new(q * (r.half - 2) * S, .045, 0), Color = white, Material = M }); for e = 0, 1 do V.part({ Name = "Lamp", Shape = Enum.PartType.Ball, Size = V3(.55, .55, .55) * S, CFrame = cf * CFrame.new(q * (r.half + 1.5) * S, .07, (e - .25) * L * .5), Color = Color3.fromRGB(226, 190, 128), Material = Enum.Material.Neon }) end end
 	end
@@ -225,21 +247,21 @@ local function raise(deg, clock)
 end
 function V.sky(name)
 	local s = SKY[name] or SKY.day; now = s; if s.sun then raise(s.sun, s.clock) else Lighting.ClockTime = s.clock end; local d = Lighting:GetSunDirection(); if d.Magnitude > .5 then sunDir = d end
-	Lighting.Brightness = s.bright; Lighting.ExposureCompensation = s.expose; Lighting.OutdoorAmbient = s.shade; Lighting.Ambient = RGB(14, 17, 24); Lighting.ColorShift_Top = s.top; Lighting.EnvironmentDiffuseScale = .85; Lighting.EnvironmentSpecularScale = 1; air.Density = s.density; air.Haze = s.haze; air.Glare = s.glare; air.Color = s.air; air.Decay = s.decay; air.Offset = .15
+	Lighting.Brightness = s.bright; Lighting.ExposureCompensation = s.expose; Lighting.OutdoorAmbient = s.shade; Lighting.Ambient = RGB(14, 17, 24); Lighting.ColorShift_Top = s.top; Lighting.EnvironmentDiffuseScale = .85; Lighting.EnvironmentSpecularScale = 1; air.Density = s.density; air.Haze = s.haze; air.Glare = s.glare; air.Color = s.air; air.Decay = s.decay; air.Offset = .15; pcall(function() air.StartDistance = 60 end)
 	mood.TintColor = s.tint; mood.Saturation = s.color; mood.Contrast = s.contrast; clouds.Enabled = name == "storm" and not domes.storm; clouds.Color = RGB(112, 117, 124); G.night = s.night; V.weather = name; for k, q in pairs(domes) do q.Parent = k == name and Lighting or nil end; for _, t in ipairs(sea) do t[1].Color = s.sea; t[1].Reflectance = s.shine end
 end
 -- ---------- clouds: drawn pictures that always turn towards you ----------
-local puffs = {}
+local puffs, WIDE = {}, 130000 -- metres; they come round again after this
 function V.clouds()
 	if V.img("cloud0") == "" then return end; local r = Random.new(11)
 	for i = 1, 96 do
-		local big = i <= 30; local w = (big and r:NextNumber(3600, 6400) or r:NextNumber(900, 2300)) * S; local p = V.part({ Name = "Cloud", Size = V3(w, w / 2, .1), Transparency = 1 }); local g = Instance.new("SurfaceGui"); g.Face = Enum.NormalId.Front; g.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize; g.CanvasSize = Vector2.new(1024, 512); g.LightInfluence = 0; g.MaxDistance = 0; g.Parent = p
-		local im = Instance.new("ImageLabel"); im.BackgroundTransparency = 1; im.Size = UDim2.fromScale(1, 1); im.Image = V.img("cloud" .. i % 4); im.Parent = g; local a, d = i * 2.399963, math.sqrt(i * 7 % 96 / 96 + .004) * 36000; table.insert(puffs, { p = p, im = im, w = w, rank = (i * 5 % 96) / 96, at = V3(math.cos(a) * d, big and r:NextNumber(3300, 4300) or r:NextNumber(2500, 3700), math.sin(a) * d) * S })
+		local big = i <= 30; local w = (big and r:NextNumber(7000, 13000) or r:NextNumber(2000, 5200)) * S; local p = V.part({ Name = "Cloud", Size = V3(w, w / 2, .1), Transparency = 1 }); local g = Instance.new("SurfaceGui"); g.Face = Enum.NormalId.Front; g.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize; g.CanvasSize = Vector2.new(1024, 512); g.LightInfluence = 0; g.MaxDistance = 0; g.Parent = p
+		local im = Instance.new("ImageLabel"); im.BackgroundTransparency = 1; im.Size = UDim2.fromScale(1, 1); im.Image = V.img("cloud" .. i % 4); im.Parent = g; local a, d = i * 2.399963, math.sqrt(i * 7 % 96 / 96 + .004) * WIDE / 2; table.insert(puffs, { p = p, im = im, w = w, rank = (i * 5 % 96) / 96, at = V3(math.cos(a) * d, big and r:NextNumber(5600, 8200) or r:NextNumber(3800, 6800), math.sin(a) * d) * S })
 	end
 end
 local wind = 0
 function V.driftClouds(eye, dt)
-	wind = (wind + dt * 9 * S) % (72000 * S); local wide = 72000 * S; local e = eye * S
+	wind = (wind + dt * 14 * S) % (WIDE * S); local wide = WIDE * S; local e = eye * S
 	for _, c in ipairs(puffs) do
 		local x = (c.at.X + wind - e.X + wide / 2) % wide - wide / 2 + e.X; local z = (c.at.Z - e.Z + wide / 2) % wide - wide / 2 + e.Z; local pos = V3(x, c.at.Y, z); local to = e - pos; local d = to.Magnitude; local flat = V3(to.X, math.clamp(to.Y, -d * .45, d * .45), to.Z)
 		if flat.Magnitude > .1 and math.abs(flat.X) + math.abs(flat.Z) > .01 then V.move(c.p, CFrame.lookAt(pos, pos + flat)) end

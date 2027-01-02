@@ -123,7 +123,7 @@ function ask.vote(person, i) if (B.phase == "map" or B.phase == "mode") and type
 function B.message(player, op, ...) local person = B.people[player]; if person and type(op) == "string" and ask[op] then ask[op](person, ...) end end
 function B.report(player, s) -- where his jet is, twenty times a second
 	local person = B.people[player]; local p = person and person.ac; if not p or not p.alive then return end; local ok, q = pcall(Net.readPilot, type(s) == "buffer" and buffer.tostring(s) or s); if not ok or not q then return end
-	local x = q.pos; if math.abs(x.X) > 60000 or math.abs(x.Z) > 60000 or x.Y > 40000 or x.Y < -200 then return end
+	local x = q.pos; if math.abs(x.X) > World.SIZE or math.abs(x.Z) > World.SIZE or x.Y > 60000 or x.Y < -200 then return end
 	p.pos, p.vel, p.rot = q.pos, q.vel, q.rot; p:axes(); local was = p.quietT; local f = Net.apply(p, q); if was > .5 then p.quietT = was end; p.speed = math.max(q.vel.Magnitude, .01); p.still = 0; p.lockOn = q.lock; p.tgt = find(q.key); p.rwy = nil; p.dying = f.falling and 9 or 0
 end
 --- Somebody presses PLAY ONLINE, or leaves again.

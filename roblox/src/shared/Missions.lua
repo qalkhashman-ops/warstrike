@@ -14,7 +14,7 @@ local function round(x) return floor(x + .5) end
 local function clock(t) t = max(t, 0); return string.format("%d:%02d", floor(t / 60), floor(t % 60)) end
 local PAY = { air = { 420, 130 }, cruise = { 260, 80 }, ballistic = { 700, 220 }, sam = { 320, 90 }, sam2 = { 520, 150 }, tel = { 600, 180 }, radar = { 380, 110 }, building = { 340, 100 }, msl = { 45, 18 }, carrier = { 2600, 850 }, warship = { 620, 190 } }
 --- The home base, looking along the runway.
-local function runway() local b, at = siteById("saqr"), 1080; local x, z = World.siteWorld(b, at, -260); local x1, z1 = World.siteWorld(b, at - 1000, -260); return { pos = V3(x, surfaceAt(x, z), z), dir = unit(V3(x1 - x, 0, z1 - z)), len = at + 1830, half = 29 } end
+local function runway() local b, at = siteById("saqr"), 1080; local x, z = World.siteWorld(b, at, -260); local x1, z1 = World.siteWorld(b, at - 1000, -260); return { pos = V3(x, surfaceAt(x, z), z), dir = unit(V3(x1 - x, 0, z1 - z)), len = (at + 1830) * World.K, half = World.K > 1 and 46 or 29 } end
 local Base = {}; Base.__index = Base
 local function class() local c = setmetatable({}, { __index = Base }); c.__index = c; return c end
 function Base:start() AI.clear(); Ground.clear(); World.restore(); G.fx.restore(); if self.map.group then local g = self.map.group; Ground.battleGroup(g.x, g.z, 2.5, 1, 2, 0) end; self:begin(); self.air = self.at; if self.rwy then self.at = { rwy = runway() } end; if self.escort then local p = self.rwy and self.at.rwy.pos or self.at.pos; self:wingmen(2, p.X, p.Z, self.rwy and 700 or 1500); say("TWO FIGHTERS ARE COVERING YOU", "good") end end
@@ -57,7 +57,7 @@ function Base:defence(x, z, sams, big, spread) for i = 0, sams + big - 1 do for 
 local Intercept = class() -- cruise missiles hug the terrain towards the coast; stop them before they arrive
 function Intercept:size(i) return 3 + round(self.tier * .7) + floor(i / 2) end
 function Intercept:begin()
-	self.at = { pos = self:spot(-400, rand(-900, 900), 800), dir = unit(Maps.dir(self.map) + V3(0, .08, 0)), speed = 245 }; self.waves = min(4, 2 + floor(self.tier / 3)) + (self.online and 1 or 0); self.wave = 0; self.next = self.online and 6 or 2; self.down = 0; self.total = 0; self.live = {}; self.hit = (14 + 2 * self.tier) / (self.online and self.n * 1.9 or 1); for i = 0, self.waves - 1 do self.total = self.total + self:more(self:size(i)) end
+	self.at = { pos = self:spot(-400, rand(-900, 900), 800), dir = unit(Maps.dir(self.map) + V3(0, .08, 0)), speed = 245 }; self.waves = min(4, 2 + floor(self.tier / 3)) + (self.online and 1 or 0); self.wave = 0; self.next = self.online and 6 or 2; self.down = 0; self.total = 0; self.live = {}; self.hit = (14 + 2 * self.tier) / (self.online and self.n * 3.6 or 1); for i = 0, self.waves - 1 do self.total = self.total + self:more(self:size(i)) end
 	if self.tier > 2 then self:wingmen(self.tier > 4 and 2 or 1, self.at.pos.X, self.at.pos.Z, 900) end; say("CRUISE MISSILES INBOUND, STAY LOW AND LOOK AHEAD", "warn")
 end
 function Intercept:think(dt)
@@ -74,7 +74,7 @@ function Intercept:goals() local eta = 1e9; for _, m in ipairs(self.live) do eta
 local Barrage = class() -- ballistic missiles out of the mountains: big, fast, and the city is under them
 function Barrage:plan(i) return min(4, 1 + floor((self.tier + i) / 3)) end -- how many come in wave i
 function Barrage:begin()
-	self.at = { pos = self:spot(1400, rand(-600, 600), 2600), dir = unit(Maps.dir(self.map) + V3(0, .10, 0)), speed = 270 }; local x, z = self.at.pos.X, self.at.pos.Z; self.home = V3(x, 0, z); self.waves = 3 + floor(self.tier / 3) + (self.online and 1 or 0); self.wave = 0; self.next = self.online and 7 or 4; self.queue = {}; self.live = {}; self.down = 0; self.total = 0; self.hit = (10 + 1.5 * self.tier) / (self.online and self.n * 1.5 or 1); self.soft = self.online and .74 / self.n or 1
+	self.at = { pos = self:spot(1400, rand(-600, 600), 2600), dir = unit(Maps.dir(self.map) + V3(0, .10, 0)), speed = 270 }; local x, z = self.at.pos.X, self.at.pos.Z; self.home = V3(x, 0, z); self.waves = 3 + floor(self.tier / 3) + (self.online and 1 or 0); self.wave = 0; self.next = self.online and 7 or 4; self.queue = {}; self.live = {}; self.down = 0; self.total = 0; self.hit = (10 + 1.5 * self.tier) / (self.online and self.n * 1.5 or 1); self.soft = self.online and .35 / self.n or 1
 	self.sites = self.map.pads; for i = 0, self.waves - 1 do self.total = self.total + self:more(self:plan(i)) + (self:cruises(i) > 0 and self:more(self:cruises(i)) or 0) end
 	if self.tier > 2 then self:wingmen(self.tier > 4 and 2 or 1, x, z, 2400) end; say(self:orders(), "warn")
 end
@@ -109,7 +109,7 @@ local Strike = class() -- hit marked buildings inside a defended weapons plant
 function Strike:begin()
 	local s = siteById(self.solo and self.map.id == "alder" and pick(self.rwy and { "forge", "works" } or { "forge", "works", "depot" }) or self.map.plant); self.site = s; local all, want, list = {}, self:more((3 + self.tier) * (self.online and 1.5 or 1)), {}; for _, t in ipairs(World.targets) do if t.site == s.id then all[#all + 1] = t end end; shuffle(all)
 	for _, k in ipairs({ "factory", "fuel farm", self.tier > 2 and "command bunker" or "warehouse" }) do for i, t in ipairs(all) do if t.kind == k then list[#list + 1] = table.remove(all, i); break end end end; while #list < want and #all > 0 do list[#list + 1] = table.remove(all) end
-	self.targets = {}; for i, t in ipairs(list) do self.targets[i] = Ground.addStrike(t) end; self.home = V3(s.x, 0, s.z); self:defence(s.x, s.z, self:more(1 + round(self.tier * .7)), self.tier > 3 and 1 or 0, 3600); if self.tier > 1 then Ground.addUnit("radar", 1, s.x + 1500, s.z - 1300, 0) end
+	self.targets = {}; for i, t in ipairs(list) do self.targets[i] = Ground.addStrike(t) end; self.home = V3(s.x, 0, s.z); self:defence(s.x, s.z, self:more(1 + round(self.tier * .7)), self.tier > 3 and 1 or 0, World.K > 1 and 5600 or 3600); if self.tier > 1 then Ground.addUnit("radar", 1, s.x + 1500, s.z - 1300, 0) end
 	local d = unit(V3(self.map.home[1] - s.x, 0, self.map.home[2] - s.z)); d = unit(d + V3(-d.Z, 0, d.X) * rand(-.35, .35)); local away = self.online and 13000 or 17000; local px, pz = s.x + d.X * away, s.z + d.Z * away; self.at = { pos = V3(px, max(surfaceAt(px, pz) + 1500, s.h + 1400), pz), dir = -d, speed = 265 }; self:jets((self.tier > 1 or self.online) and 1 + floor(self.tier / 2) or 0, function(i) return s.x - 2000 + i * 600, s.z + (i % 2 == 1 and 1 or -1) * 2500, 2200 end, { home = self.home }); if self.tier > 2 then self:wingmen(1, px, pz, 1500) end; say("TARGET: " .. s.name, "warn")
 end
 local function dead(l) local n = 0; for _, t in ipairs(l) do if not t.alive then n = n + 1 end end return n end
@@ -118,7 +118,7 @@ function Strike:goals() return "DESTROY MARKED BUILDINGS  " .. dead(self.targets
 
 local Hunt = class() -- find launchers before their countdown ends; they move after every shot
 function Hunt:begin()
-	self.pads = shuffle(copy(self.solo and self.map.id == "alder" and World.pads or self.map.pads)); local nt = min(self:more(2 + floor(self.tier / 2)), #self.pads - 2); local ns = self:more(2 + self.tier); self.tels = {}; self.moves = {}; local P = self.pads
+	self.pads = shuffle(copy(self.map.pads)); local nt = min(self:more(2 + floor(self.tier / 2)), #self.pads - 2); local ns = self:more(2 + self.tier); self.tels = {}; self.moves = {}; local P = self.pads
 	for i = 0, nt - 1 do local p = P[i + 1]; local u = Ground.addUnit("tel", 1, p.x - 30, p.z, rand(6)); u.cool = 80 + i * 32 - self.tier * 4; u.pad = i + 1; self.tels[i + 1] = u end; for i = 0, ns - 1 do local p = P[i % min(#P, nt + 2) + 1]; Ground.addUnit(i > 3 and i % 3 == 0 and "sam2" or "sam", 1, p.x + 70 * math.cos(i * 2.1), p.z + 80 * math.sin(i * 2.1 + 1), rand(6)) end
 	local r = P[nt + 1]; self.radars = { Ground.addUnit("radar", 1, r.x, r.z - 60, 0) }; if self.tier > 3 and P[nt + 2] then local q = P[nt + 2]; self.radars[2] = Ground.addUnit("radar", 1, q.x, q.z - 60, 0) end
 	local cx, cz = 0, 0; for _, u in ipairs(self.tels) do cx = cx + u.pos.X / nt; cz = cz + u.pos.Z / nt end; self.home = V3(cx, 0, cz); local d = unit(V3(self.map.home[1] - cx, 0, self.map.home[2] - cz)); local px, pz = cx + d.X * 13000, cz + d.Z * 13000; self.at = { pos = V3(px, max(surfaceAt(px, pz) + 900, 1500), pz), dir = -d, speed = 265 }; self.hit = 30
@@ -159,7 +159,7 @@ function Fleet:goals() return "SINK THE CARRIER  " .. (self.flag.alive and math.
 
 local Insanity = class() -- everything at the same time, until the clock runs out
 function Insanity:begin()
-	local m, t = self.map, self.tier; local f = m.fleet; self.limit = self.online and 330 or 300; self.timeWins = true; self.at = { pos = self:spot(600, rand(-500, 500), 1900), dir = unit(Maps.dir(m) + V3(0, .06, 0)), speed = 270 }; self.home = self:spot(m.far * .5, 0); self.hit = (9 + t) / (self.online and self.n * 1.6 or 1.5); self.soft = self.online and .23 / self.n or .36
+	local m, t = self.map, self.tier; local f = m.fleet; self.limit = self.online and 330 or 300; self.timeWins = true; self.at = { pos = self:spot(600, rand(-500, 500), 1900), dir = unit(Maps.dir(m) + V3(0, .06, 0)), speed = 270 }; self.home = self:spot(m.far * .5, 0); self.hit = (9 + t) / (self.online and self.n * 1.6 or 1.5); self.soft = self.online and .2 / self.n or .36
 	self.ships = f and Ground.battleGroup(f[1], f[2], f[3], 1 + floor(t / 3), 2 + floor(t / 3)) or {}; self.flag = self.ships[1]; self.sites = m.pads; self.queue = {}; self.live = {}; self.cruiseT = 9; self.bigT = 22; self.jetT = 5; self.aceT = 80; self.deckT = 40; self.down = 0; self.tels = {}
 	if not m.group then local P = shuffle(copy(m.pads)); for i = 1, min(3 + floor(t / 2), #P) do local p = P[i]; self.tels[i] = Ground.addUnit(i % 3 == 0 and "radar" or i % 3 == 1 and "tel" or "sam", 1, p.x, p.z, rand(6)) end end
 	if m.plant then local l = {}; for _, q in ipairs(World.targets) do if q.site == m.plant then l[#l + 1] = q end end; shuffle(l); for i = 1, min(5, #l) do Ground.addStrike(l[i]) end end
@@ -197,12 +197,12 @@ function Duel:goals() return "FREE FOR ALL  TO " .. self.need, clock(self.limit 
 
 local Theater = class() -- sandbox only: the whole war at once, without an end
 function Theater:begin()
-	local f = World.MAP.fleet; self.at = { pos = self:spot(0, 0, 900), dir = Maps.dir(self.map), speed = 260 }; local x, z = self.at.pos.X, self.at.pos.Z; self.home = V3(6000, 0, 0); self.next = 20; self.raid = 45; self.ships = Ground.battleGroup(f[1], f[2], f[3], 2, 2)
-	for i, p in ipairs(World.pads) do local k = i - 1; Ground.addUnit(k % 3 == 0 and "tel" or k % 3 == 1 and "radar" or "sam", 1, p.x, p.z, k); if k % 2 == 1 then Ground.addUnit(k % 4 == 1 and "sam2" or "sam", 1, p.x + 90, p.z + 70, k) end end; for _, t in ipairs(World.targets) do Ground.addStrike(t) end; self:wingmen(2, x, z, 900)
+	local f = self.map.fleet; self.at = { pos = self:spot(0, 0, 900), dir = Maps.dir(self.map), speed = 260 }; local x, z = self.at.pos.X, self.at.pos.Z; self.home = self:spot(self.map.far * .7, 0); self.next = 20; self.raid = 45; self.ships = f and Ground.battleGroup(f[1], f[2], f[3], 2, 2) or {}
+	for i, p in ipairs(self.map.pads) do local k = i - 1; Ground.addUnit(k % 3 == 0 and "tel" or k % 3 == 1 and "radar" or "sam", 1, p.x, p.z, k); if k % 2 == 1 then Ground.addUnit(k % 4 == 1 and "sam2" or "sam", 1, p.x + 90, p.z + 70, k) end end; for _, t in ipairs(World.targets) do if self.map.plant == t.site or self.map.id == "alder" then Ground.addStrike(t) end end; self:wingmen(2, x, z, 900)
 end
 function Theater:think(dt)
-	self.city = 100; self.next = self.next - dt; if self.next < 0 then self.next = 22; if self:bandits() < 3 + self.tier then self:jets(1, function() return rand(8000, 20000), rand(-15000, 18000), rand(1500, 3500) end, { home = self.home, range = 12000 }) end end
-	self.raid = self.raid - dt; if self.raid < 0 then self.raid = 80; local z = rand(-9000, 16000); for i = 0, 1 + self.tier do Ground.cruise(above(rand(10000, 14000), z + i * 800, 90), Ground.aimAt(pick({ siteById("marsa"), siteById("salim"), siteById("saqr") }), .5), 235) end; say("CRUISE MISSILE RAID", "warn") end
+	self.city = 100; self.next = self.next - dt; if self.next < 0 then self.next = 22; if self:bandits() < 3 + self.tier then self:jets(1, function() local p = self:spot(self.map.far * rand(.8, 1.1), rand(-12000, 12000)); return p.X, p.Z, rand(1500, 3500) end, { home = self.home, range = 12000 }) end end
+	self.raid = self.raid - dt; if self.raid < 0 then self.raid = 80; local c0 = rand(-7000, 7000); for i = 0, 1 + self.tier do Ground.cruise(self:spot(self.map.far * rand(.9, 1.1), c0 + i * 800, 90), Ground.aimAt(self:town(), .5), 235) end; say("CRUISE MISSILE RAID", "warn") end
 end
 function Theater:goals() local s, n = 0, 0; for _, g in ipairs(G.ground) do if g.alive then if g.ship then s = s + 1 else n = n + 1 end end end; return "OPEN THEATER", self:bandits() .. " BANDITS  " .. s .. " SHIPS  " .. n .. " GROUND TARGETS" end
 

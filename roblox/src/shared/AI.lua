@@ -83,7 +83,7 @@ function P:update(dt)
 	elseif b and b.alive and not b.rwy then -- in formation, a little ahead and to the side
 		local s = self.slot or 1; self.lock = 0; local at = b.pos + b.right * (s * 42) + b.fwd * 74; local gap, to = (at - p.pos):Dot(b.fwd), at + b.up * 7 + b.vel * .9 - p.pos; dir = Core.toward(unit(to), b.fwd, clamp(1 - to.Magnitude / 900, 0, .82)); c.speed = b:ias() + clamp(gap * .22, -60, 170); c.boost = gap > 320 or b:ias() > p.spec.vmil * .97; c.brake = gap < -140
 	else self.lock = 0; self.wayT = self.wayT - dt; if self.wayT < 0 or (p.pos - self.way).Magnitude < 900 then self:pickWay() end; dir = unit(self.way - p.pos); c.boost = false end
-	if World.reach(p.pos) > Data.WORLD.limit then dir = unit(V3(-p.pos.X, 0, -p.pos.Z)) end; if p.pos.Y > 9000 then dir = V3(dir.X, min(dir.Y, -.15), dir.Z) end
+	if World.reach(p.pos) > Data.WORLD.limit then dir = unit(V3(-p.pos.X, 0, -p.pos.Z)) end; if p.pos.Y > World.TOP then dir = V3(dir.X, min(dir.Y, -.15), dir.Z) end
 	local need, far = -1e9, clamp(.85 / max(p.bend, .01), 1, 3); for _, k in ipairs({ 1, 2.4, 4.4, 7 }) do local w = p.pos + p.vel * (k * far); need = max(need, max(surfaceAt(w.X, w.Z), World.roofAt(w.X, w.Z, 40)) + 150 + k * 14 - w.Y) end -- the ground always gets the last word
 	if need > 0 then local k = clamp(need / 260, .15, 1); local f = unit(V3(p.fwd.X, 0, p.fwd.Z)); dir = dir + (f - dir) * (k * .6); dir = unit(V3(dir.X, max(dir.Y, .25 + k * .9), dir.Z)); gain = 1.3; c.brake = false; if k > .6 then c.boost = true end end
 	Air.steer(p, dir, gain); if c.pitch > .9 and self.skill < .85 then c.pitch = .9 end

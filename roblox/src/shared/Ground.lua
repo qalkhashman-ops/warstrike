@@ -18,7 +18,7 @@ function S:damage(n, src)
 	Weapons.blast(self.pos, big and (self.rv and 48 or 82) or 26, o); mission("killed", self, src); return true
 end
 function S:hit(size)
-	self.alive = false; local big = self.type == "ballistic"; Weapons.blast(self.pos, size, { ground = true, doom = big and "ground" or nil, reach = big and (self.rv and 1700 or 3000) or 750, power = big and (self.rv and 75 or 115) or 46, flatten = big and (self.rv and 190 or 340) or 70, hit = true }); G.fx.column(self.pos, big and 26 or 14, 60)
+	self.alive = false; local big = self.type == "ballistic"; Weapons.blast(self.pos, size, { ground = true, doom = big and "ground" or nil, reach = big and (self.rv and 1700 or 3000) or 750, power = big and (self.rv and 75 or 115) or 46, flatten = (big and (self.rv and 190 or 340) or 70) * (World.K > 1 and 1.7 or 1), hit = true }); G.fx.column(self.pos, big and 26 or 14, 60)
 	for _, e in ipairs(Core.enemiesOf(self.team)) do local k = (e.pos - self.pos).Magnitude; if k < size * 2 and e ~= self then e:damage(120 * (1 - k / (size * 2)), self.owner) end end; mission("struck", self)
 end
 function M.cruise(from, aim, speed, launched)
@@ -37,7 +37,7 @@ end
 --- o: hp, fast (1 is normal), split (how many warheads it lets go on the way down), owner
 function M.ballistic(from, aim, o)
 	o = o or {}; local m = strategic("ballistic", o.owner or { team = 1, label = "BALLISTIC MISSILE" }, aim); m.label = "BALLISTIC MSL"; m.hp = o.hp or 60; m.maxHp = m.hp; m.radius = 22; m.split = o.split; m.pos = from; local a = aim.pos; a = V3(a.X, surfaceAt(a.X, a.Z) + 4, a.Z); aim.pos = a; local p = from
-	m.c = { p, p + UP * 7600, V3(a.X * .9 + p.X * .1, 8600, a.Z * .9 + p.Z * .1), a }; m.dur = (27 + (p - a).Magnitude / 1400) / (o.fast or 1); m.eta = m.dur; m.entry = 0; table.insert(G.missiles, m); if G.fx.liftoff then G.fx.liftoff(from) end; return m
+	m.c = { p, p + UP * 7600, V3(a.X * .9 + p.X * .1, World.K > 1 and 11000 or 8600, a.Z * .9 + p.Z * .1), a }; m.dur = (27 + (p - a).Magnitude / (World.K > 1 and 2100 or 1400)) / (o.fast or 1); m.eta = m.dur; m.entry = 0; table.insert(G.missiles, m); if G.fx.liftoff then G.fx.liftoff(from) end; return m
 end
 --- One warhead of a missile that has come apart. It falls faster than the missile did.
 local function warhead(bus, aim, late)
@@ -79,7 +79,7 @@ end
 -- ---------- marked buildings ----------
 local TOUGH = { factory = 460, powerplant = 400, warehouse = 260, depot = 210, bunker = 480, ["command bunker"] = 560, ["fuel farm"] = 280 }; local BLAST = { factory = 72, powerplant = 62, warehouse = 60, depot = 66, bunker = 58, ["command bunker"] = 60, ["fuel farm"] = 84 }
 local K = {}; K.__index = K
-function M.addStrike(t) local s = World.siteById(t.site); local hp = TOUGH[t.kind] or 300; local u = setmetatable({ kind = "ground", type = "building", hard = true, team = 1, t = t, what = t.kind, label = string.upper(t.kind), site = s, pos = V3(t.x, s.h + t.h * .5, t.z), radius = max(t.w, t.d) * .42, hp = hp, maxHp = hp, alive = true, cool = 0, b = World.buildingById(t.b) }, K); table.insert(G.ground, u); return u end
+function M.addStrike(t) local s = World.siteById(t.site); local hp = TOUGH[t.kind] or 300; local u = setmetatable({ kind = "ground", type = "building", hard = true, team = 1, t = t, what = t.kind, label = string.upper(t.kind), site = s, pos = V3(t.x, s.h + t.h * .5, t.z), radius = max(t.w, t.d) * (World.K > 1 and .2 or .42), hp = hp, maxHp = hp, alive = true, cool = 0, b = World.buildingById(t.b) }, K); table.insert(G.ground, u); return u end
 function K:update() end
 function K:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; self.alive = false; local z = BLAST[self.what] or 55; Weapons.blast(self.pos, z, { ground = true, mine = src and src.isPlayer, hit = true }); G.fx.column(self.pos, z * .32, 120); if self.b then self.b.dead = true; G.fx.wreck(self.b) end; mission("killed", self, src); return true end
 -- ---------- ships ----------

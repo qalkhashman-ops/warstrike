@@ -24,3 +24,7 @@ Typhoon, Su-35S and F/A-18F (their models may not be used commercially), the ope
 ## Online battles
 
 `src/server/Battle.lua` runs the round: map vote, mode vote, battle, result. The server flies the bots, missiles, ships and launchers and hands out credits. Each player's device flies his own jet and reports where it is, and decides what a hit does to it. `src/shared/Net.lua` packs positions into small packets. `test/online.lua` plays whole rounds with simulated players. Sandbox and the tutorial run on the player's own device and pay nothing.
+
+## Size
+
+`D.SCALE` in `build.mjs` makes the land 2.5 times wider and 2 times higher than in the web game; `World.lua` applies it to hills, houses and places, `Maps.lua` to the battles. `turn` and `push` make every jet turn and speed up 1.5 times faster without changing top speeds. Jets cover ground 1.53 times faster than real ones, so the instruments show metres divided by that. `View.S` is the number of studs per metre; `View.Q` scales sizes written in studs. `tools/grain.py` adds the fine layer of rock, trees and snow near the camera. The parity test switches all of this off.

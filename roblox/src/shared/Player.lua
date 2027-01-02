@@ -35,20 +35,19 @@ function P:steerInput(dt, a)
 	local manual = a.pitch ~= 0 or a.roll ~= 0; if p.off < 5 and p.dying <= 0 then if stick or a.drag or mouse or manual then if p.off > .5 then self.climb = false end elseif p.off < .1 then self.climb = true end else self.climb = false end -- hands off after take-off: climb away straight ahead
 	if self.climb then self.aim = toward(self.aim, unit(flat(p.fwd) + UP * .20), damp(5, dt)); read()
 	elseif stick then self.ox = a.stickX * CIRCLE; self.oy = -a.stickY * CIRCLE; place()
-	elseif a.drag then if not self.dragging then read() end; self.ox = self.ox + a.dx * k * 1.5; self.oy = self.oy - a.dy * k * 1.5; place()
-	elseif mouse then read(); self.ox = self.ox + a.mx * k * .9; self.oy = self.oy - a.my * k * .9; place()
+	elseif a.drag then if not self.dragging then read() end; self.ox = self.ox + a.dx * k * 1.9; self.oy = self.oy - a.dy * k * 1.9; place()
+	elseif mouse then read(); self.ox = self.ox + a.mx * k * 1.15; self.oy = self.oy - a.my * k * 1.15; place()
 	elseif sx and sx.dir then read() -- the circle waits where you were going
 	else local an, mx = angle(self.aim, p.fwd), touch and LET_GO or .95; if an > mx then self.aim = toward(self.aim, p.fwd, (1 - mx / an) * (touch and damp(17, dt) or 1)) end; read() end
 	self.dragging = a.drag
 	if manual then c.over = a.pitch > .5 and 1 or 0; c.pitch = c.pitch + (a.pitch - c.pitch) * damp(10, dt); c.roll = c.roll + (a.roll - c.roll) * damp(10, dt); if not (sx and sx.dir) then self.aim = toward(self.aim, p.fwd, damp(9, dt)) end else self:assist(dt, a); Air.steer(p, self.aim, 1.12) end
 	if a.yaw ~= 0 then c.yaw = a.yaw elseif manual then c.yaw = 0 end
-	if G.settings.gcas ~= false and self.sink < .35 and p.dying <= 0 and not sx then local w = unit(flat(p.fwd) + UP * .75); Air.steer(p, w, 1.5); c.over = 1; self.saveT = .5; self.aim = toward(self.aim, w, damp(6, dt)) else self.saveT = max(0, self.saveT - dt) end -- automatic pull-up
 end
---- Gun help: once the gun circle shows, the nose drifts onto it by itself, harder while the trigger is held, and lets go when you steer elsewhere.
+--- Gun help, and only a little: while you hold the trigger and are nearly there yourself, the nose leans towards the gun circle. Steering always wins.
 function P:assist(dt, a)
-	local p, L = self.p, self.lead; local t, q = self.gunT or (a.gun and self.target or nil), G.settings.aim or .6; if q == 0 or not L or not t or p.special or (t.kind == "ground" and (not a.gun or self.sink < 1.4)) then self.asT = nil; self.asK = 0; return end
-	if self.asT ~= t then self.asT = t; self.asL = L; self.asR = V3() end; if dt > 0 then self.asR = self.asR + ((L - self.asL) / dt - self.asR) * damp(9, dt); self.asL = L end; local v = unit(L + self.asR * .17) -- where the circle will be when the nose gets there
-	local hold = a.gun and 1 or .62; local reach = (.20 + .34 * hold) * min(1.25, q); local want = min(.94, q * hold) * clamp((reach - angle(v, p.fwd)) / (reach * .5), 0, 1) * clamp((.60 - angle(v, self.aim)) / .28, 0, 1); self.asK = self.asK + (want - self.asK) * damp(9, dt); if self.asK > .01 then self.aim = toward(self.aim, v, self.asK) end
+	local p, L, t = self.p, self.lead, self.gunT; if not a.gun or not L or not t or p.special or t.kind == "ground" then self.asT = nil; self.asK = 0; return end; if self.asT ~= t then self.asT = t; self.asK = 0 end
+	local near = clamp((.11 - angle(L, p.fwd)) / .05, 0, 1) * clamp((.15 - angle(L, self.aim)) / .07, 0, 1); local moving = a.drag and (abs(a.dx) + abs(a.dy)) > .5 or abs(a.mx) + abs(a.my) > .5 or a.stickX ~= 0 or a.stickY ~= 0
+	self.asK = self.asK + (near * (moving and .5 or 1.3) - self.asK) * damp(5, dt); if self.asK > .01 then self.aim = toward(self.aim, L, damp(self.asK, dt)) end
 end
 local function why(self, text, t) self.why = text; self.noLock = t or .8; G.audio.no() end
 function P:update(dt, a)
@@ -60,7 +59,7 @@ function P:update(dt, a)
 	if Air.outOfBounds(p.pos, p.spec.hyper) then self.oob = self.oob + dt; if self.oob > 6 then local hi = p.pos.Y > Data.WORLD.ceiling; self.aim = toward(self.aim, unit(flat(-p.pos) + UP * (hi and -.4 or 0)), damp(1.6, dt)) end else self.oob = 0 end
 	local n = #p.weapons; if a.slot and a.slot <= n then if a.slot == self.slot then self:smartLock() else self:swap(a.slot) end end; if a.next then self:swap(self.slot % n + 1) end; if a.target then self:smartLock() end
 	self:track(dt); local w = self:weapon(); self:gunSight()
-	if a.gun and armed then if not p.spec.gun then why(self, "THIS JET HAS NO GUN") else local aim; if self.lead and angle(self.lead, p.fwd) < .034 + .066 * (G.settings.aim or .6) then aim = self.lead end; Weapons.gun(p, dt, aim) end end
+	if a.gun and armed then if not p.spec.gun then why(self, "THIS JET HAS NO GUN") else local aim; if self.lead and angle(self.lead, p.fwd) < (a.touch and .030 or .020) then aim = self.lead end; Weapons.gun(p, dt, aim) end end
 	self:fall(w); local salvo = p.spec.salvo and w.kind == "air"; local multi, locked = w.multi or salvo or (p.spec.multi and w.type == "bomb"), self.lock >= 1 and self.target ~= nil; self.noLock = max(0, self.noLock - dt)
 	if armed then
 		if w.dumb then if a.fire then Weapons.fire(p, self.slot, w.g > 0 and locked and self.target or nil) end
@@ -101,7 +100,7 @@ function P:smartLock() local p, w, t = self.p, self:weapon(), self:nearest(true)
 function P:ripple(w) local p, busy, b, t = self.p, {}, 1e9, nil; for _, m in ipairs(G.missiles) do if m.owner == p and m.target then busy[m.target] = true end end; for _, e in ipairs(enemiesOf(0, w.kind)) do local r = e.pos - p.pos; if not busy[e] and r.Magnitude < w.range and angle(r, p.fwd) < w.cone and (w.kind ~= "air" or ((e.dying or 0) <= 0 and knows(0, e))) then local k = (e.pos - self.target.pos).Magnitude; if k < b then b = k; t = e end end end; if t then self.target = t end end
 function P:chased(t) for _, m in ipairs(G.missiles) do if m.alive and m.target == t and m.owner == self.p then return true end end return false end
 function P:track(dt)
-	local p, w, t = self.p, self:weapon(), self.target; self.flashT = max(0, self.flashT - dt); if t and (not t.alive or not knows(0, t) or (t.pos - p.pos).Magnitude > 48000) then self.target = nil; self.lock = 0 end; if not self.target then self.findT = self.findT - dt; if self.findT < 0 then self.findT = .4; self.target = self:nearest(true) end end
+	local p, w, t = self.p, self:weapon(), self.target; self.flashT = max(0, self.flashT - dt); if t and (not t.alive or not knows(0, t) or (t.pos - p.pos).Magnitude > 64000) then self.target = nil; self.lock = 0 end; if not self.target then self.findT = self.findT - dt; if self.findT < 0 then self.findT = .4; self.target = self:nearest(true) end end
 	t = self.target; if not t or w.lock == 0 then self.lock = 0; self.inRange = t ~= nil and (t.pos - p.pos).Magnitude < w.range; return end; local r = t.pos - p.pos; self.reach = lockRange(p, w, t); self.dist = r.Magnitude; self.inRange = self.dist < self.reach; self.losT = self.losT - dt; if self.losT < 0 or self.sightOf ~= t then self.losT = .25; self.sightOf = t; self.sight = World.lineOfSight(p.pos, t.pos, 5) end
 	local ok = self.inRange and self.sight and angle(r, p.fwd) < w.cone; self.lock = clamp(self.lock + (ok and dt / w.lock * (p.spec.track or 1) * (p.scanT > 0 and 1.8 or 1) or -dt * (self.sight and 1.2 or 2.5)), 0, 1)
 end

@@ -2,7 +2,7 @@
 dofile("roblox/test/mock.lua"); math.randomseed(tonumber(arg and arg[1]) or 7)
 local M = load_module; local Core, Data, World, Air, Weapons, AI, Ground, Missions, Career, Player = M "Core", M "Data", M "World", M "Aircraft", M "Weapons", M "AI", M "Ground", M "Missions", M "Career", M "Player"
 local G, V3 = Core.G, Vector3.new; local function finite(v) return v.X == v.X and math.abs(v.X) < 1e6 and math.abs(v.Y) < 1e6 and math.abs(v.Z) < 1e6 end
-print(("ground at the air base %.0f m (site says 139), buildings %d"):format(World.heightAt(-9300, 14300), #World.buildings))
+print(("ground at the air base %.0f m (site says 277), buildings %d"):format(World.heightAt(-9300 * World.K, 14300 * World.K), #World.buildings))
 local function read(o) local a = { height = 400, touch = false, dx = 0, dy = 0, mx = 0, my = 0, stickX = 0, stickY = 0, pitch = 0, roll = 0, yaw = 0, thr = 0 }; for k, v in pairs(o or {}) do a[k] = v end return a end
 -- 1. flight: top speed and the best turn each jet can hold, against the numbers in the web game
 print("jet      top speed m/s (spec)   hard turn deg/s  speed after 8 s")

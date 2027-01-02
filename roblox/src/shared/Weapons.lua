@@ -1,7 +1,7 @@
 -- Missiles, bombs, guns, flares. Port of js/entities/weapons.js.
 local Core = require(script.Parent.Core)
 local Data = require(script.Parent.Data)
-local World = require(script.Parent.World)
+local World = require(script.Parent.World); local AGILE = Data.SCALE and 1 + ((Data.SCALE.turn or 1) - 1) * .7 or 1 -- missiles keep up with the quicker jets
 local Sensors = require(script.Parent.Sensors)
 local G, clamp, damp, smooth, rand, say, unit, enemiesOf, angle = Core.G, Core.clamp, Core.damp, Core.smooth, Core.rand, Core.say, Core.unit, Core.enemiesOf, Core.angle
 local V3, UP = Vector3.new, Vector3.new(0, 1, 0); local min, max, sqrt, exp, abs = math.min, math.max, math.sqrt, math.exp, math.abs
@@ -74,7 +74,7 @@ function Mi:update(dt)
 		if w.type == "bomb" then local v = self.vel - UP * (9.8 * dt); local s = v.Magnitude; if s > w.speed then v = v * ((s + (w.speed - s) * dt) / s) end; self.vel = v
 		elseif w.type == "glide" then local v = self.vel - UP * (1.6 * dt); local s = v.Magnitude; self.vel = v * ((s + (w.speed - s) * dt * .5) / s)
 		elseif w.type == "missile" then -- motor, then a coast that slowly runs out of energy
-			self.burning = self.t - self.drop < self.burn; local rho = exp(-max(self.pos.Y, 0) / 9300)
+			self.burning = self.t - self.drop < self.burn; local rho = exp(-max(self.pos.Y, 0) * World.REAL / 9300)
 			if self.burning then self.sp = min(self.sp + w.accel * dt, self.vmax) else self.sp = self.sp - (self.sp / 1600) ^ 2 * 100 * rho * dt end
 			self.vel = unit(self.vel) * self.sp; if not self.burning and self.sp < 380 and w.kind == "air" then self.alive = false; return end
 		else self.sp = self.sp + (w.speed - self.sp) * dt * 1.8; self.vel = unit(self.vel) * self.sp; self.burning = true end
@@ -114,7 +114,7 @@ function Mi:guide(dt)
 	aim = unit(aim - self.pos); local ang = angle(self.vel, aim); if w.kind == "air" and ang > (w.cls == "ir" and 1.5 or 1.15) and self.t > 2.6 then self.lostT = self.lostT + dt; if self.lostT > .35 then self.target = nil; self.decoy = nil end; return end
 	-- fins need speed; while the motor burns, its exhaust steers as well
 	local full = w.type == "missile" and w.speed * .85 or cs; local vane = w.type == "missile" and self.t - self.drop < self.burn and (w.cls == "ir" and .62 or .42) or .12
-	local k = w.g * 9.81 * Data.PACE.missile * 1.3 * clamp((cs / full) ^ 2, vane, 1) / cs * dt * clamp((self.t - self.drop) * 2.2, .15, 1); if ang > 1e-4 then self.vel = Core.toward(unit(self.vel), aim, min(1, k / ang)) * self.vel.Magnitude end
+	local k = w.g * 9.81 * Data.PACE.missile * 1.3 * AGILE * clamp((cs / full) ^ 2, vane, 1) / cs * dt * clamp((self.t - self.drop) * 2.2, .15, 1); if ang > 1e-4 then self.vel = Core.toward(unit(self.vel), aim, min(1, k / ang)) * self.vel.Magnitude end
 	if w.type == "missile" and not self.decoy then self.sp = self.sp - min(ang, k) * self.sp * .16 end -- hard turning costs the missile speed too
 	if w.cls == "ir" and jet and t.spec.dircm and not self.jammed and d < 1300 then self.jammed = true; if math.random() < t.spec.dircm then self:lose(nil, "MISSILE JAMMED BY LASER") end end
 end

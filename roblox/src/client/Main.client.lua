@@ -50,7 +50,7 @@ Online.onEarned = function(won, c, x) local r = Menu.result(); if r then r.credi
 Online.onGo = function(jet, loadout, at) local o = G.mission; takeOff(); local map = Online.map; Show.dress(map); G.mission = o; runMission = nil; if not G.feed then G.feed = {} end; Input.start(true); player:deploy(jet, loadout, at); player.thr = 1; Input.burner = true; calm() end
 local function battleMenu() paused = true; Input.start(false); Menu.ask("Battle menu", "The battle goes on while this is open.", { { "BACK TO THE FIGHT", function() Menu.close(); paused = false; local t = player.thr; Input.start(true); player.thr = t end }, { "CHANGE JET", function() Menu.pickJet(Online.mode, function(id) Menu.jet = id; paused = false; Online.fly(id, Menu.weapons()) end) end }, { "LEAVE THE BATTLE", leave } }) end
 -- ---------- drawing ----------
-local function scene(dt, speed) View.driftClouds(G.camPos, dt); View.flush(); View.trees(G.camPos); View.followSea(G.camPos); return Weather.update(dt, cam.CFrame, speed) end
+local function scene(dt, speed) View.driftClouds(G.camPos, dt); View.flush(); View.trees(G.camPos); View.detail(G.camPos); View.followSea(G.camPos); return Weather.update(dt, cam.CFrame, speed) end
 local function draw(dt)
 	G.frame = G.frame + 1; local p = player.p
 	for _, a in ipairs(G.aircraft) do if a.alive and not a.fresh then local v = jets[a]; if not v then v = View.jet(a.id, a.isPlayer); jets[a] = v end; v.seen = G.frame; v:update(a, dt, (a.pos - G.camPos).Magnitude < 3000); if a.isPlayer then v:show(player.view ~= 2 or a.dying > 0) end end end; for a, v in pairs(jets) do if v.seen ~= G.frame then v:leave(); jets[a] = nil end end

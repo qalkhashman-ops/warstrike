@@ -1,5 +1,5 @@
 -- node roblox/test/parity.mjs > /tmp/a.txt; texlua roblox/test/parity.lua /tmp/a.txt
-dofile("roblox/test/mock.lua"); local Air, V3 = load_module "Aircraft", Vector3.new; local W = load_module "World"; math.random = function() return .25 end
+dofile("roblox/test/mock.lua"); load_module("Data").SCALE = nil; local Air, V3 = load_module "Aircraft", Vector3.new; local W = load_module "World"; math.random = function() return .25 end
 local plans = { pull = function() return 1, 0, 0, true, 1 end, weave = function(t) return .6 * math.sin(t), math.sin(t * .7), .3 * math.cos(t), t > 4, .8 end, climb = function(t) return t < 2 and .5 or .02, t < 1 and .3 or 0, 0, false, 1 end, dodge = function() return 0, 0, 0, false, .9 end }
 local worst, n = 0, 0; local OFF = -25000 -- over the sea west of the coast, where the ground is at zero like in the other half of this test
 for line in io.lines(arg[1]) do local w = {}; for x in line:gmatch("%S+") do w[#w + 1] = x end

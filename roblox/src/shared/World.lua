@@ -3,7 +3,12 @@
 local Core = require(script.Parent.Core)
 local Data = require(script.Parent.Data)
 local clamp, floor = Core.clamp, math.floor
-local W = { sites = Data.sites, pads = Data.pads, targets = Data.targets, buildings = {}, SIZE = 61440, HALF = 30720, N = Data.heightN }
+local SC = Data.SCALE or { map = 1, up = 1, real = 1 }; local K, KV = SC.map, SC.up -- how much wider and higher the land is than in the files
+local W = { sites = Data.sites, pads = Data.pads, targets = Data.targets, buildings = {}, SIZE = 61440 * K, HALF = 30720 * K, N = Data.heightN, K = K, KV = KV, REAL = SC.real, TOP = K > 1 and 14000 or 9000 }
+if K ~= 1 then
+	for _, l in ipairs({ W.sites, W.pads, W.targets }) do for _, s in ipairs(l) do s.x = s.x * K; s.z = s.z * K; if s.h then s.h = s.h * KV end; if s.r then s.r = s.r * K end; if s.w then s.w = s.w * K end; if s.d then s.d = s.d * K end end end
+	Data.WORLD.limit = Data.WORLD.limit * K; Data.WORLD.ceiling = Data.WORLD.ceiling * 1.55
+end
 local CELL, N1 = W.SIZE / W.N, W.N + 1
 local H = {}
 do -- unpack: one character per point where the land is smooth, three where it jumps (see tools/assets.py)
@@ -17,7 +22,7 @@ do -- unpack: one character per point where the land is smooth, three where it j
 		for _ = 1, N1 do
 			local v = value[string.byte(s, p)]
 			if v == 89 then prev = value[string.byte(s, p + 1)] * 90 + value[string.byte(s, p + 2)]; p = p + 3 else prev = prev + v - 44; p = p + 1 end
-			H[#H + 1] = prev / 2 - 60
+			H[#H + 1] = (prev / 2 - 60) * KV
 		end
 	end
 end
@@ -39,19 +44,19 @@ function W.lineOfSight(a, b, margin)
 	margin = margin or 0; local d = (a - b).Magnitude; local n = math.min(48, math.ceil(d / 260))
 	for i = 1, n - 1 do
 		local t = i / n; local y = a.Y + (b.Y - a.Y) * t
-		if y < 2850 and surfaceAt(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t) > y + margin then return false end
+		if y < 2850 * KV and surfaceAt(a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t) > y + margin then return false end
 	end
 	return true
 end
 function W.siteById(id) for _, s in ipairs(W.sites) do if s.id == id then return s end end end
-function W.siteWorld(s, u, v) local c, n = math.cos(s.ang), math.sin(s.ang); return s.x + u * c - v * n, s.z + u * n + v * c end
+function W.siteWorld(s, u, v) u = u * K; v = v * K; local c, n = math.cos(s.ang), math.sin(s.ang); return s.x + u * c - v * n, s.z + u * n + v * c end
 -- ---------- buildings: a spatial hash, so a jet only tests what stands next to it ----------
-local CS, hash = 160, {}
+local CS, hash = 160 * K, {}
 local function key(cx, cz) return cx * 4096 + cz end
 for i = 1, Data.buildingParts do
 	for row in string.gmatch(require(script.Parent["Buildings" .. i]), "[^;]+") do
 		local v = {}; for n in string.gmatch(row, "[^,]+") do v[#v + 1] = tonumber(n) end
-		local b = { id = v[1], type = v[2], tint = v[3], shade = v[4] / 255, x = v[5], z = v[6], y = v[7], w = v[8], d = v[9], h = v[10], rot = v[11] }
+		local b = { id = v[1], type = v[2], tint = v[3], shade = v[4] / 255, x = v[5] * K, z = v[6] * K, y = v[7] * KV, w = v[8] * K, d = v[9] * K, h = v[10] * KV, rot = v[11], tall = v[10] }
 		b.top = b.y + b.h; b.c = math.cos(b.rot); b.s = math.sin(b.rot); W.buildings[#W.buildings + 1] = b
 		local r = math.sqrt(b.w * b.w + b.d * b.d) / 2
 		for cz = floor((b.z - r) / CS), floor((b.z + r) / CS) do for cx = floor((b.x - r) / CS), floor((b.x + r) / CS) do
@@ -75,8 +80,8 @@ function W.roofAt(x, z, m)
 end
 function W.restore() for _, b in ipairs(W.buildings) do b.dead = false end end
 -- ---------- the theatre: the sea west of the highlands belongs to it ----------
-W.MAP = { x = 0, z = 0, west = 14000, fleet = { -31000, 1500, -2.9 } }
+W.MAP = { x = 0, z = 0, west = 14000 * K }
 function W.reach(p) return math.max(p.X, -p.X - W.MAP.west, math.abs(p.Z)) end
 --- How much of the ground here is wood, from 0 to 1.
-if Data.woods then W.woods = function(x, z) local i, j = floor((x + W.HALF) / 240), floor((z + W.HALF) / 240); if i < 0 or j < 0 or i > 255 or j > 255 then return 0 end; return (string.byte(Data.woods, j * 256 + i + 1) - 48) / 9 end end
+if Data.woods then W.woods = function(x, z) local i, j = floor((x + W.HALF) / (240 * K)), floor((z + W.HALF) / (240 * K)); if i < 0 or j < 0 or i > 255 or j > 255 then return 0 end; return (string.byte(Data.woods, j * 256 + i + 1) - 48) / 9 end end
 return W

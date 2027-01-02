@@ -9,7 +9,7 @@ function N.angles(rot) local f, r, u = rot.LookVector, rot.RightVector, rot.UpVe
 local A, M, U, S = "<I1I2i3i3i3i2i2i2i2i2i2I1I1I1I1I1", "<I2I1i3i3i3i2i2i2", "<I1I1I1i2i2", "<di3i3i3i2i2i2i2i2i2I1I1I1I2I1I2I1"
 N.SIZE = { a = string.packsize(A), m = string.packsize(M), g = string.packsize(U) }
 local function place(p) return int(p.X * 20, -8388600, 8388600), int(p.Y * 20, -8388600, 8388600), int(p.Z * 20, -8388600, 8388600) end
-local function fast(v) return int(v.X * 8, -32767, 32767), int(v.Y * 8, -32767, 32767), int(v.Z * 8, -32767, 32767) end
+local function fast(v) return int(v.X * 6, -32767, 32767), int(v.Y * 6, -32767, 32767), int(v.Z * 6, -32767, 32767) end
 local function turn(rot) local p, y, r = N.angles(rot); return int(p * 10000, -32767, 32767), int(y * 10000, -32767, 32767), int(r * 10000, -32767, 32767) end
 --- The yes-or-no facts about a jet, in one number.
 local BITS = { "alive", "boost", "brake", "gunOn", "falling", "stall", "gear", "hovering", "wingL", "wingR", "safe", "silent", "quiet", "bay", "jam", "scan" }
@@ -31,8 +31,8 @@ end
 function N.read(s, air, missile, unit)
 	local kind, t, n, at = string.unpack("<c1dI1", s)
 	for _ = 1, n do
-		if kind == "a" then local id, fl, x, y, z, a, b, c, u, v, w, heat, hp, hyp, tgt, mix; id, fl, x, y, z, a, b, c, u, v, w, heat, hp, hyp, tgt, mix, at = string.unpack(A, s, at); air(id, t, { flags = fl, pos = V3(x / 20, y / 20, z / 20), rot = CFrame.fromEulerAnglesYXZ(a / 10000, b / 10000, c / 10000), vel = V3(u / 8, v / 8, w / 8), heat = heat / 255, hp = hp / 255, hyp = hyp / 255, tgt = tgt, lock = floor(mix / 16) / 15, sweep = mix % 16 / 15 })
-		elseif kind == "m" then local id, fl, x, y, z, u, v, w; id, fl, x, y, z, u, v, w, at = string.unpack(M, s, at); missile(id, t, fl, V3(x / 20, y / 20, z / 20), V3(u / 8, v / 8, w / 8))
+		if kind == "a" then local id, fl, x, y, z, a, b, c, u, v, w, heat, hp, hyp, tgt, mix; id, fl, x, y, z, a, b, c, u, v, w, heat, hp, hyp, tgt, mix, at = string.unpack(A, s, at); air(id, t, { flags = fl, pos = V3(x / 20, y / 20, z / 20), rot = CFrame.fromEulerAnglesYXZ(a / 10000, b / 10000, c / 10000), vel = V3(u / 6, v / 6, w / 6), heat = heat / 255, hp = hp / 255, hyp = hyp / 255, tgt = tgt, lock = floor(mix / 16) / 15, sweep = mix % 16 / 15 })
+		elseif kind == "m" then local id, fl, x, y, z, u, v, w; id, fl, x, y, z, u, v, w, at = string.unpack(M, s, at); missile(id, t, fl, V3(x / 20, y / 20, z / 20), V3(u / 6, v / 6, w / 6))
 		else local id, tgt, k, yaw, tilt; id, tgt, k, yaw, tilt, at = string.unpack(U, s, at); unit(id, tgt, k / 255, yaw / 10000, tilt / 10000) end
 	end
 	return t
@@ -42,7 +42,7 @@ local KIND = { air = 1, msl = 2, ground = 3 }; local BACK = { "a", "m", "g" }
 function N.packPilot(p, t, target, lock) local x, y, z = place(p.pos); local a, b, c = turn(p.rot); local u, v, w = fast(p.vel); return string.pack(S, t, x, y, z, a, b, c, u, v, w, byte(p.heat), byte(p.hp / p.maxHp), byte(p.hyp), N.flags(p), target and target.net and KIND[target.kind] or 0, target and target.net or 0, int(lock * 15, 0, 15) * 16 + int(p.sweep * 15, 0, 15)) end
 function N.readPilot(s)
 	if type(s) ~= "string" or #s ~= string.packsize(S) then return nil end; local t, x, y, z, a, b, c, u, v, w, heat, hp, hyp, fl, tk, tid, mix = string.unpack(S, s)
-	return { t = t, pos = V3(x / 20, y / 20, z / 20), rot = CFrame.fromEulerAnglesYXZ(a / 10000, b / 10000, c / 10000), vel = V3(u / 8, v / 8, w / 8), heat = heat / 255, hp = hp / 255, hyp = hyp / 255, flags = fl, key = BACK[tk] and BACK[tk] .. tid or nil, lock = floor(mix / 16) / 15, sweep = mix % 16 / 15 }
+	return { t = t, pos = V3(x / 20, y / 20, z / 20), rot = CFrame.fromEulerAnglesYXZ(a / 10000, b / 10000, c / 10000), vel = V3(u / 6, v / 6, w / 6), heat = heat / 255, hp = hp / 255, hyp = hyp / 255, flags = fl, key = BACK[tk] and BACK[tk] .. tid or nil, lock = floor(mix / 16) / 15, sweep = mix % 16 / 15 }
 end
 --- Short name of anything that can be shot at: "a12" a jet, "m7" a missile, "g3" something on the ground.
 function N.key(e) return e and e.net and BACK[KIND[e.kind] or 0] and BACK[KIND[e.kind]] .. e.net or nil end

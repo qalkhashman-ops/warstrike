@@ -31,6 +31,7 @@ jobs:
           python3 roblox/tools/fx.py
           python3 roblox/tools/sky.py
       - run: python3 roblox/tools/raid.py # the ballistic missile: quick, so always
+      - run: python3 roblox/tools/grain.py # the fine layer on the land: quick too
       - name: Check that the jets fly exactly like the web game
         continue-on-error: true # a difference is worth knowing, but it does not stop the game from being published
         run: |

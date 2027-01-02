@@ -7,7 +7,7 @@ local Sensors = require(script.Parent.Sensors)
 local G, clamp, damp, lerp, smooth, rand, say, unit = Core.G, Core.clamp, Core.damp, Core.lerp, Core.smooth, Core.rand, Core.say, Core.unit
 local V3, UP, ZERO = Vector3.new, Vector3.new(0, 1, 0), Vector3.new(0, 0, 0)
 local sin, cos, abs, sqrt, exp, atan2, min, max = math.sin, math.cos, math.abs, math.sqrt, math.exp, math.atan2, math.min, math.max
-local GRAV, MACH, PS, WORLD = 9.81, Data.MACH, Data.PACE.speed, Data.WORLD
+local GRAV, MACH, PS, WORLD = 9.81, Data.MACH, Data.PACE.speed, Data.WORLD; local REAL, TURN, PUSH = Data.SCALE and Data.SCALE.real or 1, Data.SCALE and Data.SCALE.turn or 1, Data.SCALE and Data.SCALE.push or 1 -- what a metre here is worth on the instruments
 local surfaceAt, heightAt, waterAt = World.surfaceAt, World.heightAt, World.waterAt
 local function cross(a, b) return a:Cross(b) end
 local A = {}; A.__index = A
@@ -49,7 +49,7 @@ function A:taxi(dt)
 	local r, s, c = self.rwy, self.spec, self.ctl; local left, need = r.len - r.s, r.vr * r.vr / (2 * s.ab * PS)
 	if left < need * 1.15 and r.v < r.vr and r.v > 12 then c.boost = true; c.brake = false end -- never runs out of runway
 	local ab = c.boost and not c.brake; local push = c.brake and 0 or ab and s.ab * 1.18 or self.mil * (c.thr or 0) * 1.05
-	r.v = max(0, r.v + (push * PS - (push > .4 and .3 or 1.2) - (c.brake and 24 or 0) - r.v * r.v * 2.2e-5 * (1 + r.th * 6)) * dt); self.acc = push * PS; local fast = r.v > r.vr
+	r.v = max(0, r.v + (push * PS * PUSH - (push > .4 and .3 or 1.2) - (c.brake and 24 or 0) - r.v * r.v * 2.2e-5 * (1 + r.th * 6)) * dt); self.acc = push * PS; local fast = r.v > r.vr
 	local steer, grip = clamp(c.steer or 0, -1, 1), 1 / (1 + (r.v / 45) ^ 2); local want = steer * (.42 * grip + .035) - (steer ~= 0 and 0 or clamp(r.q * .012, -.05, .05)); local edge = clamp((abs(r.q) - r.half * .55) / (r.half * .4), 0, 1)
 	if edge > 0 and Core.sign(want) == Core.sign(r.q) then want = want * (1 - edge) end; if edge >= 1 then want = -Core.sign(r.q) * .06 end
 	r.psi = r.psi + (want - r.psi) * damp(3, dt) * clamp(r.v / 3, 0, 1); r.s = r.s + cos(r.psi) * r.v * dt; r.q = r.q + sin(r.psi) * r.v * dt; r.over = fast and r.over + dt or 0
@@ -62,13 +62,13 @@ function A:taxi(dt)
 end
 --- Speed as the wing feels it: the real aircraft's number, before PACE stretches the world.
 function A:ias() return self.speed / PS end
-function A:mach() return self.speed / (MACH * (1 - min(self.pos.Y, 11000) * 1.2e-5)) end
+function A:mach() return self.speed * REAL / (MACH * (1 - min(self.pos.Y * REAL, 11000) * 1.2e-5)) end
 --- Signature manoeuvre or system. Returns a reason if it cannot run now, or nil on success.
 function A:useAbility()
 	local a, sp = self.spec.ability, self:ias(); if not self.alive or self.dying > 0 then return "" end; if self.abilityCd > 0 then return a.name .. " RECHARGING" end
 	local id = a.id
 	if id == "snap" then if sp < 85 then return "TOO SLOW" end; self.special = { id = "snap", t = 1.35 }
-	elseif id == "vtol" then if not self.hovering and sp > 150 then return "SLOW DOWN TO 800 KM/H TO HOVER" end; self.hovering = not self.hovering; if self.hovering then self.hoverHead = atan2(-self.fwd.X, -self.fwd.Z) end
+	elseif id == "vtol" then if not self.hovering and sp > 150 then return "SLOW DOWN TO 540 KM/H TO HOVER" end; self.hovering = not self.hovering; if self.hovering then self.hoverHead = atan2(-self.fwd.X, -self.fwd.Z) end
 	elseif id == "dash" then if sp < 100 then return "TOO SLOW" end; self.special = { id = "dash", t = 9, cm = 0 }
 	elseif id == "ambush" then self.quietT = 11
 	elseif id == "ghost" then
@@ -97,10 +97,10 @@ function A:dodge()
 end
 function A:physics(dt)
 	local you, s, c, v = self.isPlayer, self.spec, self.ctl, self.vel; local real = max(v.Magnitude, 1); local sp = real / PS
-	local rho = exp(-max(self.pos.Y, 0) / 9300); local qd, Mn, sx = rho * (sp / 250) ^ 2, sp / MACH, self.special; local sid = sx and sx.id
+	local rho = exp(-max(self.pos.Y, 0) * REAL / 9300); local qd, Mn, sx = rho * (sp / 250) ^ 2, sp / MACH, self.special; local sid = sx and sx.id
 	local post, snap, dash, sw, dying, vector = sid == "dodge", sid == "snap", sid == "dash", self.sweep, self.dying > 0, s.tvc > .5
 	local CL = s.clA * (1 - (1 - (s.swing or 1)) * 4 * sw); local L = self.rot:VectorToObjectSpace(v) -- airflow in body axes
-	local aoa = post and atan2(-L.Y, -L.Z) or atan2(-L.Y, max(-L.Z, .001)); local aabs, beta, aMax = abs(aoa), atan2(L.X, max(-L.Z, .001)), snap and .85 or s.aMax; local vs = sqrt(GRAV / (CL * aMax * rho)) * 250 -- vs: 1 g stall speed
+	local aoa = post and atan2(-L.Y, -L.Z) or atan2(-L.Y, max(-L.Z, .001)); local aabs, beta, aMax = abs(aoa), atan2(L.X, max(-L.Z, .001)), snap and .85 or s.aMax; local vs = sqrt(GRAV / (CL * TURN * aMax * rho)) * 250 -- vs: 1 g stall speed
 	-- the limiter. Fly-by-wire holds the wing just short of its stall. Keep hauling against it when slow and it gives in.
 	self.ask = clamp(self.ask + ((you and (c.over or 0) > .5 and aabs > aMax * .8 and sp < vs * 1.62 and not post and not snap) and dt or -dt * 2.5), 0, 2.4); local hold = aMax * (s.tame or .96 + .55 * smooth(.9, 1.9, self.ask))
 	-- stalled? Lift collapses, controls go soft, a wing drops and the nose falls until there is speed again.
@@ -110,17 +110,17 @@ function A:physics(dt)
 	local st = self.stall and not dying
 	-- weight. The flight computer carries it with the wings level and in a gentle bank. Past about 35 degrees you have to pull for it.
 	local D = v / real; local low = post and 1 - smooth(160, 420, self.pos.Y - surfaceAt(self.pos.X, self.pos.Z)) or 0; local flat = sqrt(max(1 - D.Y * D.Y, 0)); local cb, slope = clamp(self.up.Y / max(flat, .05), 0, 1), qd * CL
-	local carry = (post or dying) and 0 or flat * smooth(0, .82, cb) / max(cb, .82) * (1 - self.mush * .8); local trim = clamp(GRAV * carry / max(slope, 1), 0, aMax * .7); local held = trim * slope / GRAV
+	local carry = (post or dying) and 0 or flat * smooth(0, .82, cb) / max(cb, .82) * (1 - self.mush * .8); local trim = clamp(GRAV * carry / max(slope * TURN, 1), 0, aMax * .7); local held = trim * slope * TURN / GRAV
 	local N = self.up * held - UP; N = (N - D * N:Dot(D)) * (GRAV * PS); self.sag = N -- what is left over bends the path by this much
 	-- rotation. The stick asks for G: limited by the structure when fast, by the wing's stall angle when slow.
-	local bite = clamp(sqrt(qd) / .62, s.tvc * .8, 1) * (st and (vector and .7 or .34) or 1); local gl = (snap and 15 or lerp(s.gsafe, s.gpeak, smooth(.86, 1, c.pitch))) * (1 - .45 * self.hyp); local stiff = (1 - .28 * smooth(1.05, 1.9, Mn)) * (1 - .55 * self.hyp); local quick = s.pitch * bite * (snap and 1.9 or 1)
-	local ask, full = clamp(c.pitch, -.45, 1) * gl * GRAV / max(slope, 1), hold * .97 - trim; local angle = clamp(ask, -aMax * .4, max(full, .02)); local path = clamp(slope * aoa, -gl * GRAV * .4, gl * GRAV) / max(sp, 70)
-	self.turnA = min(gl * GRAV, slope * aMax * .97) * PS; self.bend = self.turnA / max(real, 100)
-	local R = c.roll * s.roll * (you and 1.15 or 1) * (1 - .5 * clamp(aabs / aMax, 0, 1)) * bite * stiff -- the roll is about the flight path, so a rolling jet at high alpha does not skid
+	local bite = clamp(sqrt(qd) / .62, s.tvc * .8, 1) * (st and (vector and .7 or .34) or 1); local gl = (snap and 15 or lerp(s.gsafe, s.gpeak, smooth(.86, 1, c.pitch))) * (1 - .45 * self.hyp); local stiff = (1 - .28 * smooth(1.05, 1.9, Mn)) * (1 - .55 * self.hyp); local quick = s.pitch * TURN * bite * (snap and 1.9 or 1)
+	local ask, full = clamp(c.pitch, -.45, 1) * gl * GRAV / max(slope, 1), hold * .97 - trim; local angle = clamp(ask, -aMax * .4, max(full, .02)); local path = clamp(slope * aoa, -gl * GRAV * .4, gl * GRAV) * TURN / max(sp, 70)
+	self.turnA = min(gl * GRAV, slope * aMax * .97) * PS * TURN; self.bend = self.turnA / max(real, 100)
+	local R = c.roll * s.roll * TURN * (you and 1.15 or 1) * (1 - .5 * clamp(aabs / aMax, 0, 1)) * bite * stiff -- the roll is about the flight path, so a rolling jet at high alpha does not skid
 	local wx, wy, wz; local torn = self.wing ~= 0
 	if dying then wx = torn and .35 * sin(self.age * 1.7) - .3 or -.18; wz = -self.spin * bite; wy = torn and -self.wing * .55 + self.tumble or -c.yaw * s.yaw * bite
-	else wx = clamp(path + (angle - aoa) * min(3.4, s.resp * .42), -quick * .8, quick); wz = -R * cos(aoa); wy = -c.yaw * s.yaw * bite - R * sin(clamp(aoa, -.7, .7)) * .8 end
-	local resp = snap and 13 or s.resp * (you and 1.35 or 1) * (1 - .62 * self.hyp); local rollResp = resp + 1.5
+	else wx = clamp(path + (angle - aoa) * min(3.4, s.resp * .42) * TURN, -quick * .8, quick); wz = -R * cos(aoa); wy = -c.yaw * s.yaw * bite - R * sin(clamp(aoa, -.7, .7)) * .8 end
+	local resp = snap and 13 or s.resp * TURN * (you and 1.35 or 1) * (1 - .62 * self.hyp); local rollResp = resp + 1.5
 	if not post and not dying and self.off > 5 then local x = cross(D, N) / real; local m = x.Magnitude; if m > .55 then x = x * (.55 / m) end; x = self.rot:VectorToObjectSpace(x); wx = wx + x.X; wy = wy + x.Y end
 	if st then
 		local k, t = vector and .35 or 1, self.stallT; wx = wx * (vector and .75 or .3) - (vector and .18 or .42) * clamp(.35 + aabs / aMax, 0, 1.4) * (self.up.Y > -.2 and 1 or .4)
@@ -144,7 +144,7 @@ function A:physics(dt)
 	local al = aoa + trim; local aa = abs(al); if not post and aa > aMax then al = Core.sign(al) * aMax * max(.26, 1 - (aa - aMax) * 2.6) end; if st then al = al * .72 end
 	local gm = (snap and 15 or s.gpeak * 1.03) * GRAV; local plate = post and min(qd * 105, gm) * sin(aoa) or 0; local drop = post and sx.phase == 2 and .4 * smooth(0, .4, sx.pt) * (1 - low) or 0
 	local lift = post and plate * cos(aoa) * (.42 - drop) or clamp(slope * al, -gm * .4, gm) * (torn and .10 or dying and .45 or 1 - self.mush * .7); local n, load = lift / GRAV, smooth(.70, 1, aa / aMax)
-	local acc = unit(cross(self.right, D)) * (lift * PS) - self.right * (clamp(beta * slope * .45, -40, 40) * PS)
+	local acc = unit(cross(self.right, D)) * (lift * PS * TURN) - self.right * (clamp(beta * slope * .45, -40, 40) * PS)
 	local wave = lerp(lerp(.6, self.peak, smooth(.88, 1.05, Mn)), 1, smooth(1.2, s.vmax / MACH, Mn)); local induced = s.ki * .6 * n * n / max(qd, .14) * (snap and .4 or 1) * (1 + 1.6 * load) -- the price of lift
 	local drag = self.cd0 * wave * (s.swing and 1 + .55 * (1 - sw) * smooth(.4, .75, Mn) or 1) * qd + induced + ((not post and aa > aMax) and 60 * qd * (aa - aMax) or 0) + (c.brake and 7 * qd + 1 or 0) + (torn and 3.4 * qd or 0)
 	if post and sp > 78 then acc = acc - D * (plate * sin(aoa) * PS * .5 + real * .78 * sin(aoa) ^ 2) end
@@ -154,10 +154,11 @@ function A:physics(dt)
 	if s.hyper then
 		local hy, c0 = s.hyper, real / max(self:mach(), .01); local m0, m1, lit = hy.from * c0, hy.top * c0, ab and not post and not self.stall
 		self.ram = clamp(self.ram + ((lit and real > hy.on * c0) and dt / 1.1 or -dt * 2), 0, 1); self.hyp = dying and 0 or clamp((real - m0) / (m1 - m0), 0, 1); local over = max(self.ram, smooth(m0, m0 * 1.06, real)); free = 1 - over
-		if over > 0 then acc = acc + D * (over * (lit and (m1 - m0) / 9 * self.ram * clamp((m1 - real) / (60 * c0 / 330) / 3, -1, 1) or -max(real - m0, 0) * (c.brake and .62 or .40) - (real > m0 and 22 or 0))) end
+		if over > 0 then acc = acc + D * (over * (lit and (m1 - m0) / 9 * PUSH * self.ram * clamp((m1 - real) / (60 * c0 / 330) / 3, -1, 1) or -max(real - m0, 0) * (c.brake and .62 or .40) - (real > m0 and 22 or 0))) end
 		if you and (self.hyp > .004 or self.ram > .1) then G.shake = max(G.shake, .16 * self.ram + .62 * smooth(0, .9, self.hyp) * (.55 + .45 * self.ram)) end
 	end
-	acc = acc - D * (drag * PS * free) + self.fwd * (free * thrust * PS * ((s.hyper and ab) and 1.35 or 1) * (dash and 1.7 or (self.quietT > 0 and s.ability.id == "ambush") and 1.3 or 1) * rho ^ .72 * (post and .66 - drop or 1)) - UP * (GRAV * PS) -- height is energy: a climb spends speed, a dive buys it back
+	local pull = free * thrust * ((s.hyper and ab) and 1.35 or 1) * (dash and 1.7 or (self.quietT > 0 and s.ability.id == "ambush") and 1.3 or 1) * rho ^ .72 * (post and .66 - drop or 1); if PUSH > 1 and not post and not dying then acc = acc + D * (max(0, pull * self.fwd:Dot(D) - drag * free) * (PUSH - 1) * PS) end -- only what is left over after the drag counts more, so top speeds stay
+	acc = acc - D * (drag * PS * free) + self.fwd * (pull * PS) - UP * (GRAV * PS) -- height is energy: a climb spends speed, a dive buys it back
 	if dying then local h = exp(-dt * .10); v = V3(v.X * h, v.Y, v.Z * h); if torn and v.Y > -20 then acc = acc - UP * 5 end end
 	self.vel = v + acc * dt; self.pos = self.pos + self.vel * dt
 	self.acc = self.acc + (acc:Dot(D) - self.acc) * damp(4, dt); self.speed = real; self.aoa = aoa; local felt = post and plate / GRAV * .95 + .5 or held + (n - slope * trim / GRAV) * .92; self.g = self.g + (clamp(felt, -9, 16) - self.g) * damp(7, dt)
@@ -232,10 +233,11 @@ function A:destroy(ground)
 end
 
 --- Autopilot shared by the aim circle and the AI: rolls the lift vector onto a world direction and pulls.
+local CRISP, EARLY = TURN > 1 and 1.5 or 1, TURN > 1 and 2 or 1 -- a quicker jet may also be flown with a firmer hand
 function M.steer(p, dir, gain, carry)
-	gain = gain or 1; local L = p.rot:VectorToObjectSpace(dir); local off, c = math.acos(clamp(-L.Z, -1, 1)), p.ctl; local N = p.rot:VectorToObjectSpace(p.sag) * -(carry or 1)
+	gain = (gain or 1) * CRISP; local L = p.rot:VectorToObjectSpace(dir); local off, c = math.acos(clamp(-L.Z, -1, 1)), p.ctl; local N = p.rot:VectorToObjectSpace(p.sag) * -(carry or 1)
 	local want = max(min(1, off * 3.4 * gain) * p.turnA, 1); local k = sqrt(L.X * L.X + L.Y * L.Y) / want -- the lift has to hold the jet up as well as turn it
-	local bank, turn, agg = atan2(p.right.Y, p.up.Y), atan2(L.X + N.X * k, L.Y + N.Y * k + .06 + (L.Y > 0 and .05 or 0)), clamp((off - .015) / .13, 0, 1); local level = abs(p.fwd.Y) > .94 and 0 or bank
+	local bank, turn, agg = atan2(p.right.Y, p.up.Y), atan2(L.X + N.X * k, L.Y + N.Y * k + .06 + (L.Y > 0 and .05 or 0)), clamp((off - .015 / EARLY) / (.13 / EARLY), 0, 1); local level = abs(p.fwd.Y) > .94 and 0 or bank
 	c.roll = clamp((level * (1 - agg) + turn * agg) * 1.8 * gain + p.omega.Z * .17, -1, 1); local el = L.Z < 0 and atan2(L.Y, -L.Z) or 1.5; local align = agg > .6 and clamp(cos(turn) * 1.2, .06, 1) or 1
 	c.over = clamp((el * 3.4 * align * gain - 1.4) / .3, 0, 1); c.pitch = clamp((el * 3.4 * align - p.omega.X * .35) * gain + clamp(N.Y / max(p.turnA, 20), -.1, .5), -.65, 1); c.yaw = clamp(atan2(L.X, max(-L.Z, .2)) * 2.2, -1, 1) * (1 - agg * .6); return off
 end
