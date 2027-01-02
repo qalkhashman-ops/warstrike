@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The F-22 of the Roblox version: packs roblox/models/F22_Raptor.glb (moving flaps, gold canopy, cockpit with pilot, gear doors, weapon bays with missiles).
+"""The F-22 of the Roblox version: packs roblox/models/F22_Raptor.glb (moving flaps, gold-coated canopy, cockpit (the model's pilot stays out: no other jet has one), gear doors, weapon bays with missiles).
 Runs after assets.py and gear.py on every publish and replaces the F-22 they made. Writes roblox/out/hero_f22.glb, jet_f22.glb and their entries in Meta.json.
 
     python3 roblox/tools/f22.py          (needs numpy and Pillow)"""
@@ -34,7 +34,7 @@ def pack(kind, W, base, orm, nrm, screen, parts, at, opened, fix):
     G = A.Glb(); G.reach = 30; hull = G.material('hull', G.image(pc, 91), G.image(J.size_to(pm, half), 86), G.image(J.size_to(pn, half), 91)); gold = G.material('glass', factor=(.89, .55, .2, 1), rough=.1); mfd = G.material('screen', G.image(screen.resize((256, 256)), 92), rough=.3); meta = {}
     def put(name, nodes, mat, pick=lambda mt: mt == 0, **ex):
         ps = [p for n in nodes for p in parts[n] if pick(p[0])]; off = np.cumsum([0] + [len(p[1]) for p in ps[:-1]]); A.put(G, meta, name, fix(np.concatenate([p[1] for p in ps])), np.concatenate([p[2] for p in ps]) @ FLIP, np.concatenate([p[3] for p in ps]), np.concatenate([p[4] + o for p, o in zip(ps, off)]), mat, **ex)
-    put('body', ['Fuselage', 'Cockpit', 'Pilot', 'GearWell_Nose', 'GearWell_Main_L', 'GearWell_Main_R'], hull, n='body'); put('body_screen', ['Cockpit'], mfd, lambda mt: mt == 3, n='body'); put('body_glass', ['Canopy'], gold, lambda mt: mt == 2, n='body', g=2)
+    put('body', ['Fuselage', 'Cockpit', 'GearWell_Nose', 'GearWell_Main_L', 'GearWell_Main_R'], hull, n='body'); put('body_screen', ['Cockpit'], mfd, lambda mt: mt == 3, n='body'); put('body_glass', ['Canopy'], gold, lambda mt: mt == 2, n='body', g=2)
     put('shots', [f'AIM120_{s}{i}' for s in 'LR' for i in (1, 2, 3)], hull, n='shots')
     for s in 'LR':
         for a, short in MOVES.items():
