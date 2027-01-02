@@ -89,7 +89,9 @@
   "img_sunset_up": 89140356178411,
   "snow_n": 126519164684777,
   "img_sun": 133057010837711,
-  "img_tarmac": 136527439196452
+  "img_tarmac": 136527439196452,
+  "raid": 82824978952400,
+  "snd_raid": 125051496856990
  },
  "made": {
   "jet_a10": "2ef068bd4bde2f0bc9a90f86391b685f66225cd3",
@@ -181,6 +183,8 @@
   "img_sunset_up": "b2f30c7af448064962b7b5743c110d960dbbc060",
   "snow_n": "d35f579bffe70c03443743e7b78517b094fda963",
   "img_sun": "2baaac727f04f9cec18e94f192c52dfa37c2e96d",
-  "img_tarmac": "2baaac727f04f9cec18e94f192c52dfa37c2e96d"
+  "img_tarmac": "2baaac727f04f9cec18e94f192c52dfa37c2e96d",
+  "raid": "43441916ccf87d379dd8b71a8187648d1d70e262",
+  "snd_raid": "9c7b6e55c6dfd641e1968389b5f25ccaefe4ef3c"
  }
 }
