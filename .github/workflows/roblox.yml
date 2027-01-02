@@ -37,6 +37,12 @@ jobs:
           node roblox/build.mjs
           node roblox/test/parity.mjs > /tmp/a.txt
           lua5.3 roblox/test/parity.lua /tmp/a.txt
+      - name: Sell some jets for Robux
+        continue-on-error: true
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY || secrets.AZ }}
+          ROBLOX_UNIVERSE_ID: '7390636924'
+        run: node roblox/shop.mjs
       - name: Upload and publish
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY || secrets.AZ }}

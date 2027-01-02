@@ -21,10 +21,26 @@ local function load(player)
 	if careers[player] then return careers[player] end; local c = Career.fresh(); if ok and type(d) == "table" and d.v == 1 then for k in pairs(c) do if d[k] ~= nil then c[k] = d[k] end end end; c.jets[Career.STARTER] = true; careers[player] = c; safe[player] = ok; return c
 end
 local function save(player) local d = careers[player]; if not d or not safe[player] then return false end; local ok, e = pcall(function() store:SetAsync("p" .. player.UserId, d) end); if not ok then warn("WARSTRIKE: save failed: " .. tostring(e)) end; return ok end
+-- ---------- jets for Robux ----------
+local Market = game:GetService("MarketplaceService"); local asked = {}
+--- Asks Roblox which passes this player owns. The maker of the game has them all.
+local function passes(player, only)
+	local d = careers[player]; if not d then return end; d.passes = d.passes or {}; local maker = game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
+	local open = 0; for id, pass in pairs(Data.PASS or {}) do if not d.passes[id] and (not only or only == id) then open = open + 1; task.spawn(function()
+		local first = true; for try = 1, 6 do
+			local ok, own = maker, maker; if not ok then ok, own = pcall(function() return Market:UserOwnsGamePassAsync(player.UserId, pass) end) end
+			if ok and own and careers[player] == d then d.passes[id] = true; for _, w in ipairs(Data.AIRCRAFT[id].brings or {}) do d.weapons[w] = true end end
+			if first then first = false; open = open - 1 end; if ok or careers[player] ~= d then return end; task.wait(try * 2) -- Roblox did not answer: ask again later, the player need not wait for it
+		end
+	end) end end
+	local t = os.clock(); while open > 0 and os.clock() - t < 5 do task.wait(.05) end
+end
+Market.PromptGamePassPurchaseFinished:Connect(function(player, pass, bought) if bought then for id, p in pairs(Data.PASS or {}) do if p == pass then load(player); passes(player, id) end end end end)
 local function number(v, top) return type(v) == "number" and v == v and math.clamp(math.floor(v), 0, top) or 0 end
 remote.OnServerInvoke = function(player, op, a, b, c)
-	local d = load(player)
-	if op == "jet" and type(a) == "string" then if Career.buyJet(d, a) then task.spawn(save, player) end
+	local d = load(player); if not d.passes then passes(player) end
+	if op == "pass" and Data.PASS and Data.PASS[a] and os.clock() > (asked[player] or 0) then asked[player] = os.clock() + .8; passes(player, a)
+	elseif op == "jet" and type(a) == "string" then if Career.buyJet(d, a) then task.spawn(save, player) end
 	elseif op == "weapon" and type(a) == "string" then if Career.buyWeapon(d, a) then task.spawn(save, player) end
 	elseif op == "fly" and Missions[a] then flying[player] = { id = a, tier = math.clamp(number(b, 6), 1, Career.maxTier(d)), at = os.clock() }
 	elseif op == "land" and flying[player] and type(a) == "table" then -- the flight itself runs on the player's device, so the server only accepts what is possible in that time
@@ -33,5 +49,5 @@ remote.OnServerInvoke = function(player, op, a, b, c)
 	return d, safe[player]
 end
 Players.PlayerAdded:Connect(load); for _, p in ipairs(Players:GetPlayers()) do task.spawn(load, p) end
-Players.PlayerRemoving:Connect(function(p) save(p); careers[p] = nil; safe[p] = nil; flying[p] = nil end)
+Players.PlayerRemoving:Connect(function(p) save(p); careers[p] = nil; safe[p] = nil; flying[p] = nil; asked[p] = nil end)
 game:BindToClose(function() local left = 0; for p in pairs(careers) do left = left + 1; task.spawn(function() save(p); left = left - 1 end) end; local t = os.clock(); while left > 0 and os.clock() - t < 20 do task.wait(.1) end end)
