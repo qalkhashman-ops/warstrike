@@ -14,7 +14,7 @@ import { SKY } from '../world/weather.js';
 
 /* Real aircraft models. Each .glb is measured on load and normalised: scaled to `length` metres, centred, nose turned to -Z.
  * Mesh material names pick the surface treatment: skin, metal, dark, store, glass.
- * Node names pick the moving parts: elevL/R, flapL/R, ailL/R, rudL/R (hinged), finL/R (all-moving), pitL/R, nozL/R or noz.
+ * Node names pick the moving parts: elevL/R, flapL/R, ailL/R, slatL/R (front edge of the wing), rudL/R (hinged), finL/R (all-moving), pitL/R, nozL/R or noz.
  * Measurements for each jet are in js/aircraft/. `forward` may be '-z', '+z', '+x' or '-x'. Unknown names still render, they just stay fixed.
  * Every jet loads in its small version, with textures the graphics chip can read as they are (tools/jettex.py); the one you fly is upgraded to the full model when it is picked. */
 const MODEL = Object.fromEntries(Object.values(AIRCRAFT).map(a => [a.id, a.model]));
@@ -194,7 +194,7 @@ export function aircraftModel(id, team = 0, hero = false, paint = null) {
       const at = L.c.wing.root * 1.3, tag = ++tears, wingP = new THREE.Group(); wingP.scale.setScalar(s); this.broken = true;
       const arms = moving.filter(([, n]) => n === (side < 0 ? 'wingL' : 'wingR')); if (arms.length) { for (const [k] of arms) { const w = new THREE.Mesh(k.geometry, k.material); w.position.copy(k.position); w.quaternion.copy(k.quaternion); w.castShadow = true; wingP.add(w); k.visible = false; } far.visible = false; near.visible = true; return { root: wingP, free: null }; } // a swing wing comes off whole
       for (const [k, cls] of bodies) { if (cls === 'glass') continue; const h = hero && (cls === 'skin' || cls === 'metal'), w = new THREE.Mesh(k.geometry, surface(id, team ? 1 : 0, cls, false, L, { id: 'w' + tag, cut: { value: new THREE.Vector4(side, at, -1, 0) } }, liv)); w.castShadow = true; wingP.add(w); k.material = surface(id, team ? 1 : 0, cls, h, L, { id: 'j' + tag, cut: { value: new THREE.Vector4(side, at, 1, 0) } }, liv); if (k.material.userData.heat) heats.push(k.material); }
-      for (const [k, n] of moving) if (/^(flap|ail)/.test(n) && (n.endsWith('L') ? -1 : 1) === side) k.visible = false; far.visible = false; near.visible = true; return { root: wingP, free() { for (const m in mats) if (m.endsWith('#w' + tag) || m.endsWith('#j' + tag)) { mats[m].dispose(); delete mats[m]; } } };
+      for (const [k, n] of moving) if (/^(flap|ail|slat)/.test(n) && (n.endsWith('L') ? -1 : 1) === side) k.visible = false; far.visible = false; near.visible = true; return { root: wingP, free() { for (const m in mats) if (m.endsWith('#w' + tag) || m.endsWith('#j' + tag)) { mats[m].dispose(); delete mats[m]; } } };
     },
     /** c: controls, heat 0-1, aoa in radians, travel: nozzle limits [pitch, yaw], hover 0-1: nozzle swung down for vertical flight, sweep 0-1: swing wings back */
     pose(c, heat, aoa = 0, travel = [0, 0], hover = 0, sweep = 0) {
@@ -205,6 +205,7 @@ export function aircraftModel(id, team = 0, hero = false, paint = null) {
         else if (n.startsWith('can')) k.quaternion.setFromAxisAngle(ax, clamp(c.pitch * .34 - aoa * .5, -.45, .35) + c.roll * .08 * sd); // canards work the other way round, and follow the wind
         else if (n.startsWith('wing')) k.quaternion.setFromAxisAngle(ax, sweep * .916 * sd);
         else if (n.startsWith('flap')) k.quaternion.setFromAxisAngle(ax, flap + c.roll * .22 * sd);
+        else if (n.startsWith('slat')) k.quaternion.setFromAxisAngle(ax, -clamp(aoa * 1.3, 0, .42)); // the front edge of the wing droops when the jet pulls
         else if (n.startsWith('ail')) k.quaternion.setFromAxisAngle(ax, c.roll * .4 * sd);
         else if (n.startsWith('rud') || n.startsWith('fin')) k.quaternion.setFromAxisAngle(ax, c.yaw * (n[0] === 'f' ? .28 : .42) + (c.brake && n !== 'rud' ? .3 * sd : 0));
         else if (n.startsWith('noz')) { k.quaternion.setFromAxisAngle(XA, -tvp + hover * 1.62).premultiply(QY.setFromAxisAngle(Y, tvy)); const o = L.c.noAB ? 1 : .96 + heat * .08; if (id !== 'f22') k.scale.set(o, o, 1); }
