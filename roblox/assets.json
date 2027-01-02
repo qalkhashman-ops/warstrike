@@ -106,7 +106,16 @@
   "img_map_alder": 81200658446481,
   "img_map_iron": 77301477499530,
   "img_map_north": 91886160536930,
-  "img_map_sea": 136693763851931
+  "img_map_sea": 136693763851931,
+  "grain_a": 113448296647444,
+  "grain_b": 97348604657460,
+  "grain_c": 109270324065709,
+  "grain_d": 111060956891909,
+  "grain_e": 92434641214044,
+  "img_grain_field": 137080667242235,
+  "img_grain_rock": 83561305126302,
+  "img_grain_snow": 86427237682465,
+  "img_grain_wood": 133710442988288
  },
  "made": {
   "jet_a10": "2ef068bd4bde2f0bc9a90f86391b685f66225cd3",
@@ -215,7 +224,16 @@
   "img_map_alder": "e6cd4045e3e865565dd88cc11abc5b7e915e169f",
   "img_map_iron": "e2aa6ab67197739719b0838b75ea366f8df2da17",
   "img_map_north": "e49f50f0cdd5865991b1a982b65daac14bc3a8de",
-  "img_map_sea": "8117aea89850d0c5522ed757a4df91b8a2956e24"
+  "img_map_sea": "8117aea89850d0c5522ed757a4df91b8a2956e24",
+  "grain_a": "a1fb17ce20571cba6473d8a3a6ccafeed5244b0f",
+  "grain_b": "a1fb17ce20571cba6473d8a3a6ccafeed5244b0f",
+  "grain_c": "a1fb17ce20571cba6473d8a3a6ccafeed5244b0f",
+  "grain_d": "a1fb17ce20571cba6473d8a3a6ccafeed5244b0f",
+  "grain_e": "a1fb17ce20571cba6473d8a3a6ccafeed5244b0f",
+  "img_grain_field": "ba1a9989d18924d4c24c12413e2978a28fa2fc0e",
+  "img_grain_rock": "3300729aafaf8157405d7ee98f74eaf7b60e83f3",
+  "img_grain_snow": "1e375af38551ff9523573c4ed7cf3064c65b9a69",
+  "img_grain_wood": "428724d34db85fe1636df3f1ff99a543a8ef73e0"
  },
  "passes": {
   "b1b": {
