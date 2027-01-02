@@ -37,4 +37,4 @@ for _, d in ipairs(Missions.LIST) do for _, tier in ipairs({ 1, 4, 6 }) do
 end end
 for _, w in ipairs(wins) do print(w) end; local spent = os.clock() - clock; print(("%.2f ms per step in plain Lua"):format(spent / frames * 1000))
 -- 4. career
-local d = Career.fresh(); assert(Career.maxTier(d) == 1 and not Career.buyJet(d, "f22")); Career.finish(d, "sweep", 1, true, 20000, 20000, 5); d.credits = 95000; assert(Career.rank(d) == 5 and not Career.buyJet(d, "f22")); Career.add(d, "su57", { cruise = 40 }, 50); assert(Career.buyJet(d, "f22") and d.credits == 5000 and not Career.buyJet(d, "f22") and Career.buyWeapon(d, "aim9x") and not Career.buyWeapon(d, "nonsense")); print("career ok")
+local d = Career.fresh(); assert(Career.maxTier(d) == 1 and not Career.buyJet(d, "f22")); Career.finish(d, "sweep", 1, true, 20000, 20000, 5); d.credits = 95000; assert(Career.rank(d) == 5 and not Career.buyJet(d, "f22")); Career.add(d, "f35", { air = 10 }, 50); assert(Career.buyJet(d, "f22") and d.credits == 5000 and not Career.buyJet(d, "f22") and Career.buyWeapon(d, "aim9x") and not Career.buyWeapon(d, "nonsense")); print("career ok")

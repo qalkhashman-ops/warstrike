@@ -1,12 +1,12 @@
 {
- "f35":   { "price": 20000,  "rank": 2, "need": ["a10",   "ground",    35] },
- "f117":  { "price": 30000,  "rank": 2, "need": ["a10",   "ground",    60] },
- "su57":  { "price": 45000,  "rank": 3, "need": ["f35",   "air",       30] },
- "b1b":   { "price": 60000,  "rank": 4, "need": ["f117",  "ground",    50] },
- "j20":   { "price": 70000,  "rank": 4, "need": ["su57",  "air",       45] },
- "f22":   { "price": 90000,  "rank": 4, "need": ["su57",  "cruise",    40] },
- "f15ex": { "price": 120000, "rank": 5, "need": ["f22",   "air",       60] },
- "j36":   { "price": 160000, "rank": 5, "need": ["j20",   "air",       60] },
- "ngf":   { "price": 220000, "rank": 6, "need": ["f15ex", "ballistic", 30] },
- "sr72":  { "price": 300000, "rank": 6, "need": ["ngf",   "air",       80] }
+ "f35":   { "price": 20000,  "rank": 2 },
+ "f117":  { "price": 30000,  "rank": 2 },
+ "su57":  { "price": 45000,  "rank": 3 },
+ "b1b":   { "price": 60000,  "rank": 4 },
+ "j20":   { "price": 70000,  "rank": 4 },
+ "f22":   { "price": 90000,  "rank": 4, "need": ["f35",   "air",       10] },
+ "f15ex": { "price": 120000, "rank": 5 },
+ "j36":   { "price": 160000, "rank": 5, "need": ["j20",   "air",       12] },
+ "ngf":   { "price": 220000, "rank": 6, "need": ["f15ex", "ballistic",  6] },
+ "sr72":  { "price": 300000, "rank": 6, "need": ["f22",   "cruise",    12] }
 }
