@@ -161,6 +161,8 @@ function V.rubble(at, count, size, push, color, material, life)
 	end
 	task.delay(life, function() for i = #loose, 1, -1 do if loose[i].Parent == nil then table.remove(loose, i) end end end); for i = #loose - count + 1, #loose do if loose[i] then game:GetService("Debris"):AddItem(loose[i], life * (.7 + math.random() * .3)) end end
 end
+--- A pressure wave throws the loose pieces. at, reach: studs; push: studs a second.
+function V.push(at, from, to, push) for _, p in ipairs(loose) do if p.Parent and not p.Anchored then local d = p.Position - at; local r = d.Magnitude; if r >= from and r < to and r > .5 then p.AssemblyLinearVelocity = p.AssemblyLinearVelocity + (d / r + V3(0, .5, 0)) * push end end end end
 function V.wreck(b) local h = houses[b]; if not h or h.ruin then return end; h.part.Parent = nil; if h.glow then h.glow.Parent = nil end; h.ruin = V.part({ Size = V3(h.size.X, h.size.Y * .3, h.size.Z), CFrame = h.at * CFrame.new(0, -h.size.Y * .35, 0) * CFrame.Angles(.05, 0, .04), Color = Color3.fromRGB(38, 34, 32), Material = Enum.Material.Slate, CastShadow = true }); V.rubble(h.at.Position, 14, math.clamp(h.size.Magnitude * .12, .5, 3.4), math.clamp(h.size.Magnitude * .5, 5, 16), Color3.fromRGB(122, 114, 104), nil, 9) end
 function V.restore() for _, h in pairs(houses) do if h.ruin then h.ruin:Destroy(); h.ruin = nil; h.part.Parent = V.cityFolder; if h.glow then h.glow.Parent = V.glowFolder end end end end
 --- Lit windows: their own glowing shapes, made the first time night falls.

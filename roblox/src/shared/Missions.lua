@@ -22,11 +22,11 @@ function Base:back() local p = self.air.pos; return { pos = V3(p.X, max(p.Y, sur
 function Base:pay(kind, n, text) local p = PAY[kind] or { 100, 30 }; n = n or 1; local c, x = round(p[1] * self.k * n), round(p[2] * self.k * n); self.credits = self.credits + c; self.xp = self.xp + x; G.score = G.score + x * 4; if text then say(text .. "  +" .. c, "good") end end
 --- Anything destroyed ends up here. `src` is who did it.
 function Base:killed(e, src)
-	if e.isPlayer then return end; if src and src.isPlayer then G.kills = G.kills + 1; if e.kind == "air" then self:pay("air", e.ace and 2.5 or 1, "SPLASH " .. e.label) elseif e.kind == "msl" then self:pay(e.type, 1, e.label .. " INTERCEPTED") else self:pay(e.type, (e.what == "command bunker" or e.what == "fuel farm") and 1.5 or 1, e.label .. (e.ship and " SUNK" or " DESTROYED")) end end
+	if e.isPlayer then return end; if src and src.isPlayer then G.kills = G.kills + 1; if e.kind == "air" then self:pay("air", e.ace and 2.5 or 1, "SPLASH " .. e.label) elseif e.kind == "msl" then self:pay(e.type, e.rv and .5 or 1, e.label .. " INTERCEPTED") else self:pay(e.type, (e.what == "command bunker" or e.what == "fuel farm") and 1.5 or 1, e.label .. (e.ship and " SUNK" or " DESTROYED")) end end
 	if self.lost then self:lost(e, src) end
 end
 function Base:dodged(_, shot) self:pay("msl", shot and 1.5 or 1) end
-function Base:struck(m) local s = m.aim.site; if m.team ~= 1 or not s or s.team ~= 0 or (m.pos - m.aim.pos).Magnitude > 1500 then return end; self.city = max(0, self.city - (m.type == "ballistic" and 34 or self.hit or 22)); say(s.name .. " HIT", "bad") end
+function Base:struck(m) local s = m.aim.site; if m.team ~= 1 or not s or s.team ~= 0 or (m.pos - m.aim.pos).Magnitude > 1500 then return end; self.city = max(0, self.city - (m.type == "ballistic" and (18 + 1.7 * self.tier) * (m.rv and .5 or 1) or self.hit or 22)); say(s.name .. " HIT", "bad") end
 function Base:erecting() say("LAUNCHER IS RAISING ITS MISSILE", "warn") end
 function Base:launched() say("LAUNCH DETECTED", "bad") end
 function Base:finish(win) if self.over ~= nil then return end; self.over = win; self.overT = 3.2; say(win and "MISSION COMPLETE" or "MISSION FAILED", win and "good" or "bad"); if win then self.credits = self.credits + round(1100 * self.k); self.xp = self.xp + round(420 * self.k) end end
@@ -54,6 +54,40 @@ function Intercept:think(dt)
 end
 function Intercept:lost(e) if e.kind == "msl" and e.strategic then self.down = self.down + 1 end end
 function Intercept:goals() local eta = 1e9; for _, m in ipairs(self.live) do eta = min(eta, (m.pos - m.aim.pos).Magnitude / max(m.speed or 230, 100)) end; return "STOP THE CRUISE MISSILES  " .. self.down .. "/" .. self.total, eta < 1e9 and "FIRST IMPACT IN " .. clock(eta) or "NEXT WAVE FORMING" end
+
+local Barrage = class() -- ballistic missiles out of the mountains: big, fast, and the city is under them
+function Barrage:plan(i) return min(4, 1 + floor((self.tier + i) / 3)) end -- how many come in wave i
+function Barrage:begin()
+	self.home = V3(-9000, 0, 5000); local x, z = -7600, 5200; self.at = { pos = V3(x, surfaceAt(x, z) + 2600, z), dir = unit(V3(1, .10, -.06)), speed = 270 }; self.waves = 3 + floor(self.tier / 3); self.wave = 0; self.next = 4; self.queue = {}; self.live = {}; self.down = 0; self.total = 0; self.hit = 10 + 1.5 * self.tier
+	self.sites = {}; for _, p in ipairs(World.pads) do if p.x > 9000 and math.abs(p.z) < 18000 then self.sites[#self.sites + 1] = p end end; for i = 0, self.waves - 1 do self.total = self.total + self:plan(i) + self:cruises(i) end
+	if self.tier > 2 then self:wingmen(self.tier > 4 and 2 or 1, x, z, 2400) end; say(self:orders(), "warn")
+end
+function Barrage:cruises() return 0 end
+function Barrage:orders() return "BALLISTIC MISSILES ARE BEING FUELLED, CLIMB AND LOOK EAST" end
+function Barrage:shoot()
+	local p, t = pick(self.sites), self.tier; local city = siteById(pick({ "marsa", "marsa", "saqr" })); local hp = t < 3 and 60 or t < 5 and 90 or 120; local split = t > 2 and math.random() < .25 + .12 * (t - 3) and (t > 4 and 3 or 2) or nil; if split then hp = min(hp, 100) end
+	local m = Ground.ballistic(V3(p.x, surfaceAt(p.x, p.z) + 24, p.z), Ground.aimAt(city, .45), { hp = hp, split = split, fast = .86 + .03 * t }); G.audio.launch(m.pos, { type = "ballistic" }); self.live[#self.live + 1] = m; say("BALLISTIC LAUNCH, TARGET " .. city.name, "bad")
+end
+function Barrage:think(dt)
+	self.live = {}; for _, m in ipairs(G.missiles) do if m.alive and m.strategic and m.team == 1 then self.live[#self.live + 1] = m end end
+	for i = #self.queue, 1, -1 do self.queue[i] = self.queue[i] - dt; if self.queue[i] < 0 then table.remove(self.queue, i); self:shoot() end end; self.next = self.next - dt
+	if self.next < 0 and self.wave < self.waves then
+		local i = self.wave; for k = 0, self:plan(i) - 1 do self.queue[#self.queue + 1] = k * rand(4.5, 8.5) end; local n = self:cruises(i); if n > 0 then local z0 = rand(-4000, 12000); for k = 0, n - 1 do local x, z = rand(7500, 11000), z0 + (k - n / 2) * 900 + rand(-300, 300); Ground.cruise(above(x, z, 90), Ground.aimAt(siteById(pick({ "marsa", "marsa", "saqr" })), .5), 215 + self.tier * 9 + rand(-8, 8)) end end
+		if self.tier > 1 and i % 2 == 1 then self:jets(min(3, floor(self.tier / 2)), function(q) return rand(5000, 9000), rand(-3000, 9000) + q * 600, rand(2500, 4500) end, { home = V3(0, 0, 5000), range = 9000 }); say("FIGHTERS ARE COVERING THE RAID", "warn") end
+		self.wave = i + 1; if i > 0 then say("WAVE " .. self.wave .. " OF " .. self.waves, "warn") end; self.next = 74 - self.tier * 4; if G.audio.siren then G.audio.siren() end
+	end
+	if #self.live == 0 and #self.queue == 0 then if self.wave >= self.waves and self.t > 12 then self:finish(true) elseif self.wave < self.waves then self.next = min(self.next, 6) end end
+end
+function Barrage:split(_, n) self.total = self.total + n - 1 end
+function Barrage:lost(e) if e.kind == "msl" and e.strategic then self.down = self.down + 1 end end
+function Barrage:clock() local eta = 1e9; for _, m in ipairs(self.live) do eta = min(eta, m.eta or (m.pos - m.aim.pos).Magnitude / max(m.speed or 230, 100)) end; return eta < 1e9 and "FIRST IMPACT IN " .. clock(eta) or "NEXT LAUNCH ANY SECOND" end
+function Barrage:goals() return "STOP THE BALLISTIC MISSILES  " .. self.down .. "/" .. self.total, self:clock() end
+
+local Both = setmetatable({}, { __index = Barrage }); Both.__index = Both -- the same, with cruise missiles sneaking in underneath
+function Both:plan(i) return max(1, Barrage.plan(self, i) - (self.tier > 2 and 1 or 0)) end
+function Both:cruises(i) return 2 + floor((self.tier + i) / 3) end
+function Both:orders() return "TWO RAIDS AT ONCE: CRUISE MISSILES LOW, BALLISTIC MISSILES HIGH" end
+function Both:goals() local b, c = 0, 0; for _, m in ipairs(self.live) do if m.type == "ballistic" then b = b + 1 else c = c + 1 end end; return "STOP EVERYTHING  " .. self.down .. "/" .. self.total, (b + c > 0 and b .. " HIGH  " .. c .. " LOW  " or "") .. self:clock() end
 
 local Strike = class() -- hit marked buildings inside a defended weapons plant
 function Strike:begin()
@@ -131,6 +165,8 @@ function Range:goals() return "TEST RANGE", self.shot .. " TARGETS DESTROYED" en
 local M = { runway = runway }
 M.LIST = {
 	{ id = "intercept", needs = "air", name = "CRUISE MISSILE INTERCEPT", cls = Intercept, text = "Scramble. Low-flying cruise missiles are heading for the coast. Stop them before they reach the city and the air base." },
+	{ id = "ballistic", needs = "air", name = "BALLISTIC MISSILE DEFENCE", cls = Barrage, text = "They arc up and fall on the city at huge speed. Hit them early and stay clear of the blast. From level 3 some split into warheads." },
+	{ id = "raid", needs = "air", name = "DOUBLE RAID", cls = Both, text = "Everything at once. Cruise missiles slip in between the hills while ballistic missiles come down from above. Choose what you stop first." },
 	{ id = "sweep", needs = "air", name = "AIR SUPERIORITY", cls = Sweep, text = "Clear the mountains of enemy fighters. Their ace shows up last." },
 	{ id = "strike", needs = "ground", name = "FACTORY STRIKE", cls = Strike, text = "Break into a defended weapons plant. Flatten the marked factories, depots and bunkers." },
 	{ id = "hunt", needs = "ground", name = "LAUNCHER HUNT", cls = Hunt, text = "Mobile launchers are counting down under a SAM umbrella. Kill the radars, find the launchers, do it before they fire." },

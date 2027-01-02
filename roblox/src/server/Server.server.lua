@@ -1,6 +1,6 @@
 -- Loads the uploaded models once for everybody, and keeps each player's rank, credits, jets and weapons.
 local InsertService, DataStoreService, Players, RS = game:GetService("InsertService"), game:GetService("DataStoreService"), game:GetService("Players"), game:GetService("ReplicatedStorage")
-local WS = RS:WaitForChild("WS"); local Meta, Data, Career, Missions = require(WS.Meta), require(WS.Data), require(WS.Career), { intercept = true, sweep = true, strike = true, hunt = true, fleet = true, ffa = true, open = true }
+local WS = RS:WaitForChild("WS"); local Meta, Data, Career, Missions = require(WS.Meta), require(WS.Data), require(WS.Career), { intercept = true, ballistic = true, raid = true, sweep = true, strike = true, hunt = true, fleet = true, ffa = true, open = true }
 local folder = RS:WaitForChild("Imported"); local remote = Instance.new("RemoteFunction"); remote.Name = "CareerCall"; remote.Parent = RS
 -- ---------- models ----------
 local want, done, loaded = 0, 0, 0; for name in pairs(Meta.assets) do if string.sub(name, 1, 4) ~= "snd_" and string.sub(name, 1, 4) ~= "img_" then want = want + 1 end end; folder:SetAttribute("Want", want); folder:SetAttribute("Done", 0)

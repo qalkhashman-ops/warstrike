@@ -228,7 +228,7 @@ function A:crash(y)
 	if not self.credited and (self.wasHit > 0 or not self.isPlayer) then self:credit() end; self:destroy(true)
 end
 function A:destroy(ground)
-	if not self.alive then return end; self.alive = false; self.hp = 0; G.fx.explode(self.pos, ground and 34 or 25, { vel = not ground and self.vel or nil, ground = ground, jet = true, mine = self.hitBy and self.hitBy.isPlayer or self.isPlayer }); if ground then G.fx.column(self.pos, 12, 40) end; if self.isPlayer and G.onPlayerDown then G.onPlayerDown() end
+	if not self.alive then return end; self.alive = false; self.hp = 0; (G.blast or G.fx.explode)(self.pos, ground and 34 or 25, { vel = not ground and self.vel or nil, ground = ground, jet = true, mine = self.hitBy and self.hitBy.isPlayer or self.isPlayer }); if ground then G.fx.column(self.pos, 12, 40) end; if self.isPlayer and G.onPlayerDown then G.onPlayerDown() end
 end
 
 --- Autopilot shared by the aim circle and the AI: rolls the lift vector onto a world direction and pulls.

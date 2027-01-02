@@ -12,8 +12,15 @@ local function mission(name, ...) local m = G.mission; if m and m[name] then ret
 function M.aimAt(s, spread) local a, r = rand(6.283), math.sqrt(math.random()) * s.r * (spread or .4); return { pos = V3(s.x + cos(a) * r, s.h, s.z + sin(a) * r), site = s } end
 local S = {}; S.__index = S -- cruise and ballistic missiles
 local function strategic(type, owner, aim) return setmetatable({ kind = "msl", strategic = true, type = type, owner = owner, team = owner.team, aim = aim, alive = true, t = 0, vel = UP, dir = UP, w = {}, radius = 7 }, S) end
-function S:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; self.alive = false; G.fx.explode(self.pos, self.type == "ballistic" and 34 or 22, { vel = self.vel }); mission("killed", self, src); return true end
-function S:hit(size) self.alive = false; G.fx.explode(self.pos, size, { ground = true }); G.fx.column(self.pos, 14, 50); for _, e in ipairs(Core.enemiesOf(self.team)) do local k = (e.pos - self.pos).Magnitude; if k < size * 2 and e ~= self then e:damage(120 * (1 - k / (size * 2)), self.owner) end end; mission("struck", self) end
+function S:damage(n, src)
+	if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then if self.type == "ballistic" and not self.burnt then self.burnt = true; if src and src.isPlayer then say("HIT, BUT IT IS STILL COMING", "warn") end end; return true end
+	self.alive = false; local big, you = self.type == "ballistic", src and src.isPlayer; local o = { vel = self.vel * (big and .25 or 1), mine = you, hit = true, doom = big and "sky" or nil }; if big then o.reach = self.rv and 800 or 1500; o.power = self.rv and 62 or 92 else o.reach = 420; o.power = 34 end -- close to a warhead you had better not be
+	Weapons.blast(self.pos, big and (self.rv and 48 or 82) or 26, o); mission("killed", self, src); return true
+end
+function S:hit(size)
+	self.alive = false; local big = self.type == "ballistic"; Weapons.blast(self.pos, size, { ground = true, doom = big and "ground" or nil, reach = big and (self.rv and 1700 or 3000) or 750, power = big and (self.rv and 75 or 115) or 46, flatten = big and (self.rv and 190 or 340) or 70, hit = true }); G.fx.column(self.pos, big and 26 or 14, 60)
+	for _, e in ipairs(Core.enemiesOf(self.team)) do local k = (e.pos - self.pos).Magnitude; if k < size * 2 and e ~= self then e:damage(120 * (1 - k / (size * 2)), self.owner) end end; mission("struck", self)
+end
 function M.cruise(from, aim, speed, launched)
 	local m = strategic("cruise", launched or { team = 1, label = "CRUISE MISSILE" }, aim); m.label = "CRUISE MSL"; m.hp = 40; m.maxHp = 40; m.pos = from + UP * 14; m.top = (speed or 240) * 1.35; m.speed = launched and 120 or speed; m.t = launched and 0 or 3; m.head = atan2(aim.pos.X - from.X, aim.pos.Z - from.Z); m.vel = V3(sin(m.head) * 120, 70, cos(m.head) * 120); m.dodge = 0; m.look = 0; table.insert(G.missiles, m); return m
 end
@@ -26,13 +33,24 @@ function S:flyCruise(dt)
 	local alt = d < 520 and a.Y + d * .12 or top + 42; local climb = clamp((alt - p.Y) * 1.6, -90, 150); self.vel = V3(sin(self.head) * sp, self.vel.Y + (climb - self.vel.Y) * damp(3, dt), cos(self.head) * sp); self.pos = p + self.vel * dt; self.dir = unit(self.vel)
 	if d < 30 or self.pos.Y < surfaceAt(self.pos.X, self.pos.Z) + 1 or World.hitsBuilding(self.pos) then self:hit(52) elseif self.t > 420 then self.alive = false end
 end
-local function ballistic(owner, aim)
-	local m = strategic("ballistic", owner, aim); m.label = "BALLISTIC MSL"; m.hp = 60; m.maxHp = 60; m.radius = 18; local p = owner.pos + UP * 24; m.pos = p; local a = aim.pos; a = V3(a.X, surfaceAt(a.X, a.Z) + 4, a.Z); aim.pos = a
-	m.c = { p, p + UP * 6200, V3(a.X * .9 + p.X * .1, 6400, a.Z * .9 + p.Z * .1), a }; m.dur = 27 + (p - a).Magnitude / 1400; table.insert(G.missiles, m); return m
+--- A big one: straight up out of the mountains, over the top and down on its target.
+--- o: hp, fast (1 is normal), split (how many warheads it lets go on the way down), owner
+function M.ballistic(from, aim, o)
+	o = o or {}; local m = strategic("ballistic", o.owner or { team = 1, label = "BALLISTIC MISSILE" }, aim); m.label = "BALLISTIC MSL"; m.hp = o.hp or 60; m.maxHp = m.hp; m.radius = 22; m.split = o.split; m.pos = from; local a = aim.pos; a = V3(a.X, surfaceAt(a.X, a.Z) + 4, a.Z); aim.pos = a; local p = from
+	m.c = { p, p + UP * 7600, V3(a.X * .9 + p.X * .1, 8600, a.Z * .9 + p.Z * .1), a }; m.dur = (27 + (p - a).Magnitude / 1400) / (o.fast or 1); m.eta = m.dur; m.entry = 0; table.insert(G.missiles, m); if G.fx.liftoff then G.fx.liftoff(from) end; return m
+end
+--- One warhead of a missile that has come apart. It falls faster than the missile did.
+local function warhead(bus, aim, late)
+	local m = strategic("ballistic", bus.owner, aim); m.rv = true; m.label = "WARHEAD"; m.hp = 40; m.maxHp = 40; m.radius = 15; m.pos = bus.pos; m.vel = bus.vel; m.dir = bus.dir; local a = aim.pos; a = V3(a.X, surfaceAt(a.X, a.Z) + 4, a.Z); aim.pos = a; local p = bus.pos; m.dur = max(8, bus.dur - bus.t) * late; m.eta = m.dur; m.entry = bus.entry
+	m.c = { p, p + bus.vel * (m.dur / 3) + V3(rand(-500, 500), rand(-200, 300), rand(-500, 500)), V3(a.X * .9 + p.X * .1, max(p.Y * .72, 3000), a.Z * .9 + p.Z * .1), a }; table.insert(G.missiles, m); return m
 end
 function S:flyBallistic(dt)
-	local k = self.t / self.dur; local u = k < .25 and k * k * 2 or .125 + (k - .25) * (1 + (k - .25) * .2222); self.burning = k < .42; if u >= 1 then self.pos = self.aim.pos; return self:hit(85) end
+	local k = self.t / self.dur; local u = self.rv and k or k < .25 and k * k * 2 or .125 + (k - .25) * (1 + (k - .25) * .2222); self.burning = not self.rv and k < .40; self.eta = self.dur - self.t; if u >= 1 then self.pos = self.aim.pos; return self:hit(self.rv and 68 or 110) end
 	local c, i, old = self.c, 1 - u, self.pos; self.pos = c[1] * (i * i * i) + c[2] * (3 * i * i * u) + c[3] * (3 * i * u * u) + c[4] * (u * u * u); self.vel = (self.pos - old) / max(dt, 1e-4); if self.vel.Magnitude > .5 then self.dir = unit(self.vel) end
+	self.entry = self.rv and min(1, self.entry + dt * .5) or smooth(.55, .72, k) -- how hot it glows on the way down
+	if self.split and k > .54 then
+		local n = self.split; self.split = nil; local s = self.aim.site; self.alive = false; G.fx.explode(self.pos, 16, { vel = self.vel }); say("IT SPLIT INTO " .. n .. " WARHEADS", "bad"); for q = 1, n do warhead(self, q == 1 and self.aim or M.aimAt(s, .7), q == 1 and 1 or rand(.94, 1.16)) end; mission("split", self, n)
+	end
 end
 function S:update(dt) self.t = self.t + dt; if self.type == "cruise" then self:flyCruise(dt) else self:flyBallistic(dt) end end
 -- ---------- vehicles and radars ----------
@@ -42,12 +60,12 @@ function M.addUnit(type, team, x, z, face)
 	local u = setmetatable({ kind = "ground", type = type, team = team, label = NAME[type], pos = V3(x, World.heightAt(x, z) + (type == "radar" and 24 or 6), z), radius = type == "radar" and 24 or 17, hp = HP[type], maxHp = HP[type], w = type, alive = true, lock = 0, raise = 0, face = face or 0, yaw = 0, tilt = 0, scan = 0, scanR = ({ radar = 55000, sam = 16000, sam2 = 30000 })[type] or 0,
 		cool = type == "sam" and rand(3, 9) or type == "sam2" and rand(5, 12) or type == "tel" and rand(55, 100) or type == "cruise" and rand(20, 45) or 0 }, U); table.insert(G.ground, u); return u
 end
-function U:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; self.alive = false; local big = self.type == "tel"; G.fx.explode(self.pos, big and 48 or 34, { ground = true }); G.fx.column(self.pos, big and 13 or 9, 60); mission("killed", self, src); return true end
+function U:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; self.alive = false; local big = self.type == "tel"; Weapons.blast(self.pos, big and 52 or 34, { ground = true, mine = src and src.isPlayer, hit = true }); G.fx.column(self.pos, big and 13 or 9, 60); mission("killed", self, src); return true end
 function U:relocate(x, z) self.pos = V3(x, World.heightAt(x, z) + 6, z); self.raise = 0 end
 function U:update(dt)
 	if not self.alive then return end; self.cool = self.cool - dt; if self.type == "radar" then self.yaw = self.yaw + dt * 1.1; return end; if self.scanR > 0 then return self:sam(dt) end
 	local near = self.cool < 22; self.raise = self.raise + ((near and 1 or 0) - self.raise) * damp(near and .35 or .6, dt); if near and not self.told then self.told = true; mission("erecting", self) end
-	if self.cool <= 0 then local city = {}; for _, s in ipairs(World.sites) do if s.type == "city" then city[#city + 1] = s end end; local aim = M.aimAt(Core.pick(city)); local m = self.type == "tel" and ballistic(self, aim) or M.cruise(self.pos, aim, 240, self); self.cool = rand(70, 110); self.told = false; G.audio.launch(self.pos, { type = "ballistic" }); G.fx.dust(self.pos); mission("launched", self, m) end
+	if self.cool <= 0 then local city = {}; for _, s in ipairs(World.sites) do if s.type == "city" then city[#city + 1] = s end end; local aim = M.aimAt(Core.pick(city)); local m = self.type == "tel" and M.ballistic(self.pos + UP * 24, aim, { owner = self, hp = 60 }) or M.cruise(self.pos, aim, 240, self); self.cool = rand(70, 110); self.told = false; G.audio.launch(self.pos, { type = "ballistic" }); G.fx.dust(self.pos); mission("launched", self, m) end
 end
 local function aimedAt(t) local n = 0; for _, m in ipairs(G.missiles) do if m.target == t and m.w.sam then n = n + 1 end end return n end
 function U:sam(dt) -- SAMs share one network: a working radar lets every launcher reach further, and hills hide you from all of them
@@ -61,7 +79,7 @@ local TOUGH = { factory = 460, powerplant = 400, warehouse = 260, depot = 210, b
 local K = {}; K.__index = K
 function M.addStrike(t) local s = World.siteById(t.site); local hp = TOUGH[t.kind] or 300; local u = setmetatable({ kind = "ground", type = "building", hard = true, team = 1, t = t, what = t.kind, label = string.upper(t.kind), site = s, pos = V3(t.x, s.h + t.h * .5, t.z), radius = max(t.w, t.d) * .42, hp = hp, maxHp = hp, alive = true, cool = 0, b = World.buildingById(t.b) }, K); table.insert(G.ground, u); return u end
 function K:update() end
-function K:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; self.alive = false; local z = BLAST[self.what] or 55; G.fx.explode(self.pos, z, { ground = true }); G.fx.column(self.pos, z * .32, 120); if self.b then self.b.dead = true; G.fx.wreck(self.b) end; mission("killed", self, src); return true end
+function K:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; self.alive = false; local z = BLAST[self.what] or 55; Weapons.blast(self.pos, z, { ground = true, mine = src and src.isPlayer, hit = true }); G.fx.column(self.pos, z * .32, 120); if self.b then self.b.dead = true; G.fx.wreck(self.b) end; mission("killed", self, src); return true end
 -- ---------- ships ----------
 local UPSIZE = 1.2; local CLASS = { cvk = { label = "AIRCRAFT CARRIER", type = "carrier", hp = 2100, sam = "sam", reach = 7600, every = 11, half = 36, deck = 21, z0 = -152, z1 = 150 }, ddg = { label = "DESTROYER", type = "warship", hp = 640, sam = "sam2", reach = 16000, every = 12, half = 9.8, deck = 14, z0 = -77, z1 = 78 }, ffg = { label = "FRIGATE", type = "warship", hp = 390, sam = "sam", reach = 9500, every = 9, half = 6.9, deck = 10, z0 = -56, z1 = 56 } }
 local NAMES = { cvk = { "CARRIER TYRANT", "CARRIER VORAX" }, ddg = { "DESTROYER HALVARD", "DESTROYER KRESS", "DESTROYER MORN" }, ffg = { "FRIGATE SKARN", "FRIGATE ODIL", "FRIGATE BRANT", "FRIGATE ULFAR" } }
@@ -72,7 +90,7 @@ function H:solid(p, m) local q, c = self.at:PointToObjectSpace(p) / UPSIZE, self
 function H:gap(p) local q, c = self.at:PointToObjectSpace(p) / UPSIZE, self.c; local x, y, z = max(math.abs(q.X) - c.half, 0), max(q.Y - c.deck, 0), max(c.z0 - q.Z, q.Z - c.z1, 0); return math.sqrt(x * x + y * y + z * z) * UPSIZE end
 function H:touch(a, b) local n = min(12, math.ceil((a - b).Magnitude / 6)); for i = 1, n do if self:solid(a + (b - a) * (i / n), 2.5) then return true end end return false end
 function H:spot() local c = self.c; return self:world(rand(-.4, .4) * c.half, c.deck * rand(.55, 1.05), rand(c.z0 * .62, c.z1 * .62)) end
-function H:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if n > 60 then G.fx.column(self:spot(), 6, 60) end; if self.hp > 0 then if src and src.isPlayer and n > 60 then say(self.label .. " HIT  " .. max(1, math.floor(self.hp / self.maxHp * 100 + .5)) .. "%", "good") end; return true end; self.alive = false; local big = self.type == "carrier"; G.fx.explode(self.pos, big and 74 or 52, {}); G.fx.column(self.pos, big and 20 or 13, 60); mission("killed", self, src); return true end
+function H:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if n > 60 then G.fx.column(self:spot(), 6, 60) end; if self.hp > 0 then if src and src.isPlayer and n > 60 then say(self.label .. " HIT  " .. max(1, math.floor(self.hp / self.maxHp * 100 + .5)) .. "%", "good") end; return true end; self.alive = false; local big = self.type == "carrier"; Weapons.blast(self.pos, big and 84 or 54, { mine = src and src.isPlayer, hit = true }); G.fx.column(self.pos, big and 20 or 13, 60); mission("killed", self, src); return true end
 function H:update(dt)
 	if not self.alive then self.t = self.t + dt; self.down = clamp((self.t - 2.5) / (self.type == "carrier" and 62 or 40), 0, 1); return end; self.cool = self.cool - dt; self.scan = self.scan - dt; local c = self.c
 	if not (self.target and self.target.alive) or self.scan < 0 then self.scan = 1; local b = 1e9; self.target = nil; for _, a in ipairs(G.aircraft) do if a.alive and a.dying <= 0 and a.team ~= self.team and not a.rwy then local d, low = (a.pos - self.pos).Magnitude, .42 + .58 * smooth(35, 260, a.pos.Y); if d < c.reach * low * min(1.1, Sensors.signature(a, self.pos) * 1.3) and d < b then b = d; self.target = a end end end end -- the sea hides whatever flies close to it

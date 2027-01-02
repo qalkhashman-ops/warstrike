@@ -34,6 +34,29 @@ local function strike(e, m)
 	if (miss < 5 and r < .6) or (miss >= 5 and r < .25) then e.hp = 0; e:credit(); if o and o.isPlayer then say("DIRECT HIT", "good") end; if you then e:hurtBy(1, o) end; e:destroy()
 	elseif r < .8 then if e:loseWing(side, o) and o and o.isPlayer then say("WING OFF, HE IS GOING DOWN", "good") end else e:fall(o) end
 end
+-- ---------- blasts ----------
+W.waves = {}; local SPEED = 480 -- metres a second: how fast a pressure wave spreads
+--- Every explosion goes through here: the fireball, and a pressure wave that travels outwards and throws about whatever it reaches.
+--- o: reach (metres), power (metres a second at the centre), flatten (buildings fall inside this radius), ground, vel, mine, hit, big
+function W.blast(pos, size, o)
+	o = o or {}; G.fx.explode(pos, size, o); if size < 12 then return end; local reach, power = o.reach or size * 11, o.power or size * 1.05; local w = { pos = pos, r = 0, reach = reach, power = power, done = {}, mine = o.mine, size = size }
+	if o.flatten then local l = {}; for _, b in ipairs(World.buildings) do if not b.dead then local d = sqrt((b.x - pos.X) ^ 2 + (b.z - pos.Z) ^ 2); if d < o.flatten and math.random() > (d / o.flatten) ^ 3 * .8 then l[#l + 1] = { b = b, d = d } end end end; table.sort(l, function(x, y) return x.d < y.d end); w.fall = l; w.next = 1 end
+	table.insert(W.waves, w); if G.fx.shock then G.fx.shock(pos, reach, SPEED, power, o.ground) end
+end
+G.blast = W.blast
+local function shove(a, w, d) -- d: how far the jet is from the centre
+	local k = (1 - d / w.reach) ^ 1.5; local push = w.power * k; if push < .6 or a.rwy or a.shield > 0 then return end
+	local dir = d > 1 and (a.pos - w.pos) / d or UP; a.vel = a.vel + dir * push; local L = a.rot:VectorToObjectSpace(dir); local spin = min(push * .045, 2.6); a.omega = a.omega + V3(L.Y * spin * .5, -L.X * spin * .4, (L.X + rand(-.35, .35)) * spin * 1.3) -- it pushes, and it rolls you away from the blast
+	if a.isPlayer then G.shake = max(G.shake, min(2.8, push / 17)); if G.audio.shock then G.audio.shock(clamp(push / 45, .12, 1)) end; if push > 34 then a:damage((push - 34) * 1.1, nil); say("SHOCKWAVE", "bad") end elseif push > 55 and a.dying <= 0 then a:damage((push - 55) * 1.2, nil) end
+end
+local function waves(dt)
+	for i = #W.waves, 1, -1 do
+		local w = W.waves[i]; w.r = w.r + SPEED * dt; for _, a in ipairs(G.aircraft) do if a.alive and not w.done[a] then local d = (a.pos - w.pos).Magnitude; if d < w.r then w.done[a] = true; if d < w.reach then shove(a, w, d) end end end end
+		for _, f in ipairs(W.flares) do if not w.done[f] then local v = f.pos - w.pos; local d = v.Magnitude; if d < w.r then w.done[f] = true; if d < w.reach and d > 1 then f.vel = f.vel + v / d * (w.power * (1 - d / w.reach)) end end end end
+		if w.fall then local n = 0; while w.next <= #w.fall and w.fall[w.next].d < w.r and n < 5 do local b = w.fall[w.next].b; w.next = w.next + 1; n = n + 1; if not b.dead and w.next < 72 then b.dead = true; G.fx.wreck(b) end end end
+		if w.r > w.reach and not (w.fall and w.next <= #w.fall and w.next < 72) then table.remove(W.waves, i) end
+	end
+end
 -- ---------- missiles ----------
 local Mi = {}; Mi.__index = Mi
 local function newMissile(w, owner, target, pos, vel)
@@ -98,13 +121,13 @@ function Mi:jam(t, d) local j = t.spec.jam; if not j or self.jammed or d > 7500 
 --- The seeker lets go. First message for a player who was the target, second for a player who fired it.
 function Mi:lose(victim, shooter) if victim and self.target and self.target.isPlayer then say(victim, "good"); mission("dodged", self) elseif shooter and self.owner.isPlayer then say(shooter, "warn") end; self.target = nil; self.decoy = nil end
 function Mi:detonate(direct, ground)
-	local w = self.w; local r = w.blast; G.fx.explode(self.pos, w.kind == "air" and 13 or clamp(r * .5, 15, 74), { ground = ground }); if ground and r > 40 then G.fx.column(self.pos, clamp(r * .1, 4, 12), 18) end
+	local w = self.w; local r = w.blast; W.blast(self.pos, w.kind == "air" and (w.heavy and 17 or 14) or clamp(r * .5, 15, 74), { ground = ground, mine = self.owner.isPlayer, hit = direct ~= nil or ground and self.owner.isPlayer }); if ground and r > 40 then G.fx.column(self.pos, clamp(r * .1, 4, 12), 18) end
 	if direct and direct.fwd then strike(direct, self) elseif direct then hurt(direct, w.dmg * power(w, direct), self.owner) end
 	for _, e in ipairs(enemiesOf(self.team, w.kind == "air" and "air" or nil)) do if e ~= direct and (e.slip or 0) <= 0 and e ~= self.past then local d = e.ship and e:gap(self.pos) or (e.pos - self.pos).Magnitude - e.radius * .5; if d < r then hurt(e, w.dmg * power(w, e) * .7 * (1 - max(d, 0) / r), self.owner) end end end
 	self.alive = false
 end
 --- Missiles are targets too: a gun burst or another missile can stop one.
-function Mi:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; G.fx.explode(self.pos, 11, { vel = self.vel }); if src and src.isPlayer then say("MISSILE INTERCEPTED", "good"); mission("dodged", self, true) end; self.alive = false; return true end
+function Mi:damage(n, src) if not self.alive then return false end; self.hp = self.hp - n; if self.hp > 0 then return true end; W.blast(self.pos, 12, { vel = self.vel, mine = src and src.isPlayer, hit = true }); if src and src.isPlayer then say("MISSILE INTERCEPTED", "good"); mission("dodged", self, true) end; self.alive = false; return true end
 -- ---------- guns ----------
 function W.bullet(pos, vel, dmg, owner, size) if #W.bullets < 600 then table.insert(W.bullets, { p = pos, v = vel, t = 2.1, d = dmg, o = owner, s = size }) end end
 local foeList, foeTime = {}, {}
@@ -165,6 +188,7 @@ function W.curtain(p, n)
 	for _, a in ipairs(G.aircraft) do if a.pilot and a.pilot.tgt == p then a.pilot.lock = 0; a.pilot.fireT = max(a.pilot.fireT, 5) end end; for _, g in ipairs(G.ground) do if g.target == p then g.lock = 0; g.cool = max(g.cool, 5) end end
 end
 function W.update(dt)
+	waves(dt)
 	local a = G.missiles; for i = #a, 1, -1 do local m = a[i]; if m.alive then m:update(dt) end; if not m.alive then table.remove(a, i) end end
 	for i = #W.flares, 1, -1 do local f = W.flares[i]; f.t = f.t - dt; f.vel = f.vel * exp(-dt * .9) - UP * (9.8 * dt); f.pos = f.pos + f.vel * dt; if f.t <= 0 then table.remove(W.flares, i) end end
 	local B, n = W.bullets, 0
@@ -179,6 +203,6 @@ function W.update(dt)
 	end
 	for i = #B, n + 1, -1 do B[i] = nil end
 end
-function W.clear() G.missiles = {}; W.bullets = {}; W.beams = {}; W.flares = {} end
+function W.clear() G.missiles = {}; W.bullets = {}; W.beams = {}; W.flares = {}; W.waves = {} end
 G.weapons = W
 return W
