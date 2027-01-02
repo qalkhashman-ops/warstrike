@@ -1,14 +1,17 @@
 name: Roblox sounds and review status
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: 'Names that start with this; empty for all', default: 'snd_' }
 permissions:
   contents: write
 jobs:
   status:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - run: node roblox/publish.mjs sounds; node roblox/grant.mjs; node roblox/status.mjs snd_
+      - run: node roblox/publish.mjs sounds; node roblox/grant.mjs; node roblox/status.mjs "${{ inputs.only }}"
         env:
           ROBLOX_USER_ID: '1193269217'
           ROBLOX_PLACE_ID: '110840960585884'
