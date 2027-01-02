@@ -116,14 +116,28 @@ end
 local function floes()
 	local f = Instance.new("Folder"); f.Name = "Ice"; for _, q in ipairs(Data.ice or {}) do local t = V.shape("ice", "ice" .. q[3]); if t then local k = 16 * S; local p, turn = V.copy(t, t.size * k); p.CFrame = CFrame.new(q[1] * K * S, 0, q[2] * K * S) * CFrame.Angles(0, q[4], 0) * CFrame.new(t.mid * k) * turn; p.Parent = f end end; return f
 end
+--- Builds the land of a season without showing it.
+function V.prepare(which, tick) if sets[which] == nil then sets[which] = build(which, tick) or false end; return sets[which] end
+-- Now and then Roblox does not hand out the picture of a piece of ground. Such a piece is laid again; if that fails too, it gets its plain picture without the relief.
+local lost, stale = {}, { land = {}, snow = {} }; V.mended, V.plain = 0, 0
+local function mend(which, name)
+	local set = sets[which]; local old = set and set:FindFirstChild(name); if not old then return end; local skin = old:FindFirstChildOfClass("SurfaceAppearance")
+	if (lost[which .. name] or 0) < 2 then
+		for key, l in pairs(Meta[which]) do local info, model = l[name], V.imported:FindFirstChild(key); if info and model then local by, base = measure(model); local p = by and take(by, base, name, info, 16 * K * S, KV / K); if p then p.CFrame = old.CFrame; p.CastShadow = true; p.Name = name; local q = p:FindFirstChildOfClass("SurfaceAppearance"); if q and skin then q.Color = skin.Color end; old:Destroy(); p.Parent = set; V.mended = V.mended + 1 end; return end end
+	elseif skin then local ok = pcall(function() local c = skin.ColorMapContent; assert(c.Uri and c.Uri ~= ""); old.TextureContent = c end); if ok then skin:Destroy(); V.plain = V.plain + 1 end end
+end
+game:GetService("LogService").MessageOut:Connect(function(s)
+	local which, name = string.match(s, "Failed to load Workspace%.Warstrike%.Land_(%a+)%.(t%d+)%.SurfaceAppearance"); if not which or not stale[which] then return end
+	local n = (lost[which .. name] or 0) + 1; lost[which .. name] = n; if n > 3 then return end; task.delay(1 + n * 2 + math.random() * 4, function() if season == which then mend(which, name) else stale[which][name] = true end end)
+end)
 function V.season(which, tick)
-	if sets[which] == nil then sets[which] = build(which, tick) or false end; if not sets[which] then return season ~= nil end; if season and sets[season] then sets[season].Parent = nil end; season = which; sets[which].Parent = root
+	if not V.prepare(which, tick) then return season ~= nil end; if season and sets[season] then sets[season].Parent = nil end; season = which; for name in pairs(stale[which]) do mend(which, name) end; stale[which] = {}; sets[which].Parent = root
 	if which == "snow" and not ice then ice = floes() end; if ice then ice.Parent = which == "snow" and root or nil end; V.clearTrees(which); dressLandLater(); return true
 end
 -- ---------- the fine layer: rock cracks, tree crowns, tussocks and snow ripples, only where the camera is close (roblox/tools/grain.py) ----------
 local quilt, lookT, NEAR, WHITE, FARTHER = nil, 0, 9500, Color3.new(1, 1, 1), Color3.fromRGB(236, 236, 236) -- the layer darkens what it covers a little, so the land without it is toned down as much
 local function picture(kind) return V.img(kind == "open" and (season == "snow" and "grain_snow" or "grain_field") or "grain_" .. kind) end
-local function tone(id, near) local t = sets[season] and sets[season]:FindFirstChild("t" .. id); if not t then return end; local skin = t:FindFirstChildOfClass("SurfaceAppearance"); if skin then skin.Color = near and WHITE or FARTHER end; t.RenderFidelity = near and Enum.RenderFidelity.Precise or Enum.RenderFidelity.Automatic end -- both layers need the same shape, or one pokes through the other
+local function tone(id, near) local t = sets[season] and sets[season]:FindFirstChild("t" .. id); if not t then return end; local skin = t:FindFirstChildOfClass("SurfaceAppearance"); if skin then skin.Color = near and WHITE or FARTHER end end
 --- Without its picture the layer would be a grey sheet over the land, so it waits until all four have really arrived.
 local arrived = false; task.spawn(function()
 	local CP, l, ids = game:GetService("ContentProvider"), {}, {}; for _, n in ipairs({ "grain_rock", "grain_wood", "grain_field", "grain_snow" }) do if V.img(n) == "" then return end; local d = Instance.new("Decal"); d.Texture = V.img(n); l[#l + 1] = d; ids[#ids + 1] = string.match(V.img(n), "%d+") end
@@ -138,18 +152,28 @@ local function sew()
 		if by then for name, info in pairs(l) do local id, kind = string.match(name, "^g(%d%d%d%d)_(%a+)"); local q = quilt[id]; if not q then q = { x = -World.HALF + (tonumber(string.sub(id, 1, 2)) + .5) * wide, z = -World.HALF + (tonumber(string.sub(id, 3, 4)) + .5) * wide, half = wide / 2, l = {} }; quilt[id] = q end; table.insert(q.l, { by = by, base = base, name = name, info = info, kind = kind }) end end
 	end
 end
-dressLandLater = function() if not quilt or not next(quilt) then return end; for id, q in pairs(quilt) do tone(id, q.on and not q.rise); for _, e in ipairs(q.l) do if e.part then e.part.TextureID = picture(e.kind) end end end end
+local flaw; local function safely(f, ...) -- if this layer ever fails, the game goes on without it
+	if flaw then return end; local ok, e = pcall(f, ...); if not ok then flaw = tostring(e); for _, o in ipairs(root:GetChildren()) do if o.Name == "Grain" then o.Parent = nil end end; warn("WARSTRIKE: fine ground: " .. flaw) end
+end
+local function dress() if not quilt or not next(quilt) then return end; for id, q in pairs(quilt) do tone(id, q.on and not q.rise); for _, e in ipairs(q.l) do if e.part then e.part.TextureID = picture(e.kind) end end end end
+dressLandLater = function() safely(dress) end
 local function unroll(q, id) q.on = false; q.rise = nil; for _, e in ipairs(q.l) do if e.part then e.part.Parent = nil end end; tone(id, false) end
-function V.detail(cam)
+local function detail(cam)
 	if G.settings.fine == false then if quilt then for id, q in pairs(quilt) do if q.on then unroll(q, id) end end; for _, t in ipairs(sets[season] and sets[season]:GetChildren() or {}) do local skin = t:FindFirstChildOfClass("SurfaceAppearance"); if skin then skin.Color = WHITE end end; quilt = nil end; return end
 	if not arrived then return end; if not quilt then if not season then return end; sew(); dressLandLater() end; local now_ = os.clock(); if now_ < lookT then return end; lookT = now_ + .1; local high = cam.Y - World.surfaceAt(cam.X, cam.Z) > 8000; local made = 0
 	for id, q in pairs(quilt) do
 		local far = math.max(math.abs(cam.X - q.x), math.abs(cam.Z - q.z)) - q.half; local want = not high and far < (q.on and NEAR + 1500 or NEAR)
 		if want and not q.on then
-			local ready = true; for _, e in ipairs(q.l) do if not e.part then if made < 2 then made = made + 1; local p, turn = take(e.by, e.base, e.name, e.info, 16 * K * S, KV / K); for _, c in ipairs(p:GetChildren()) do c:Destroy() end; p.Name = "Grain"; p.Material = Enum.Material.SmoothPlastic; p.CastShadow = false; p.Transparency = .02; p.RenderFidelity = Enum.RenderFidelity.Precise; p.TextureID = picture(e.kind); e.at = CFrame.new(v(e.info.c) * V3(1, KV / K, 1) * 16 * K * S) * turn; e.part = p else ready = false end end end
+			local ready = true; for _, e in ipairs(q.l) do if not e.part then if made < 2 then made = made + 1; local p, turn = take(e.by, e.base, e.name, e.info, 16 * K * S, KV / K); for _, c in ipairs(p:GetChildren()) do c:Destroy() end; p.Name = "Grain"; p.Material = Enum.Material.SmoothPlastic; p.CastShadow = false; p.Transparency = .02; p.TextureID = picture(e.kind); e.at = CFrame.new(v(e.info.c) * V3(1, KV / K, 1) * 16 * K * S + V3(0, .1, 0)) * turn; e.part = p else ready = false end end end
 			if ready then q.on = true; q.rise = now_ + 1; for _, e in ipairs(q.l) do e.part.CFrame = e.at - V3(0, 6, 0); e.part.Parent = root end end -- the first second it lies under the ground, while the phone gets it ready
 		elseif q.on and not want then unroll(q, id) elseif q.rise and now_ > q.rise then q.rise = nil; for _, e in ipairs(q.l) do e.part.CFrame = e.at end; tone(id, true) end
 	end
+end
+function V.detail(cam) safely(detail, cam) end
+--- One line about the ground for the settings page.
+function V.report()
+	local n, t = 0, nil; for _, o in ipairs(root:GetChildren()) do if o.Name == "Grain" then n = n + 1 end end; if season and sets[season] then t = sets[season]:GetChildren()[1] end
+	return "Ground " .. tostring(season) .. (t and ", " .. t.RenderFidelity.Name or "") .. ", fine " .. (flaw and "failed" or not arrived and "pictures not here yet" or n .. " pieces") .. ", laid again " .. V.mended .. ", plain " .. V.plain
 end
 function V.land(which, tick)
 	local have = V.season(which, tick) or V.season(which == "snow" and "land" or "snow", tick)

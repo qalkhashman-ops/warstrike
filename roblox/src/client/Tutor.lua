@@ -25,7 +25,7 @@ local function plan()
 	add({ part = 5, page = "setup", map = "alder", spot = "sky", skies = true, head = "Skies", say = "Five skies: sunrise, day, sunset, northern lights and a thunderstorm. Watch them change. At night and in rain it is harder to be seen." })
 	add({ part = 5, page = "setup", map = "alder", spot = "season", head = "Seasons", say = "Summer or winter. In winter there is snow on the land and ice on the water." })
 	add({ part = 5, page = "setup", map = "alder", spot = "tools", head = "Test tools", say = "In Sandbox you can switch off damage, get endless weapons, or start on the runway." })
-	add({ part = 5, page = "home", spot = "settings", head = "Settings", say = "Steering, music and motion blur. Change the steering first if the jet feels too slow or too nervous." })
+	add({ part = 5, page = "home", spot = "settings", head = "Settings", say = "Swipe sensitivity, music, fine ground and motion blur. Change the sensitivity first if the jet feels too slow or too nervous under your finger. It does not make any jet turn faster." })
 	add({ part = 6, page = "home", head = "Now fly", say = "You get a Su-57 for this flight. Nothing can hurt you, and every step waits until you have done it.", go = "TAKE OFF" })
 	return l
 end

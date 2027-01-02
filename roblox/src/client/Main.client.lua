@@ -5,12 +5,12 @@ local function mine(n) return require(script.Parent:WaitForChild(n)) end; local 
 for _, t in ipairs({ Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.EmotesMenu }) do pcall(function() StarterGui:SetCoreGuiEnabled(t, false) end) end
 pcall(function() game:GetService("GuiService").TouchControlsEnabled = false end)
 local function call(...) local args = { ... }; local ok, d, saved = pcall(function() return remote:InvokeServer(table.unpack(args)) end); if ok and d then G.career = d; G.unsaved = not saved end end
-Menu.call = call
+Menu.call = call; Menu.status2 = function() return "Version " .. game.PlaceVersion .. ". " .. View.report() end
 -- ---------- loading ----------
 Sound.music(true); call("get"); task.spawn(function() local l = {}; for name in pairs(require(WS.Meta).assets) do if string.sub(name, 1, 4) == "img_" then local d = Instance.new("Decal"); d.Texture = View.img(string.sub(name, 5)); l[#l + 1] = d end end; pcall(function() game:GetService("ContentProvider"):PreloadAsync(l) end) end)
 local imported = View.imported; local t0 = os.clock(); while true do local want, done = imported:GetAttribute("Want"), imported:GetAttribute("Done"); if want and done and done >= want and #imported:GetChildren() >= (imported:GetAttribute("Loaded") or 0) or want == 0 or os.clock() - t0 > 75 then break end; Menu.loading("Bringing out the jets, " .. (done or 0) .. " of " .. (want or "?"), .1 + .5 * (done or 0) / math.max(want or 1, 1)); task.wait(.1) end
 task.wait(.5); local step = .6; local function tick_() step = math.min(step + .012, .97); Menu.loading("Raising mountains and cities", step); task.wait() end
-View.sea(); View.land("snow", tick_); View.land("land", tick_); View.city(tick_); local strip = Missions.runway(); View.runway(strip); View.clouds(); local cam = workspace.CurrentCamera; cam.CameraType = Enum.CameraType.Scriptable
+View.sea(); View.prepare("snow", tick_); View.land("land", tick_); View.city(tick_); local strip = Missions.runway(); View.runway(strip); View.clouds(); local cam = workspace.CurrentCamera; cam.CameraType = Enum.CameraType.Scriptable
 local player = Player.new(); local jets, units = {}, {}; local downT, runMission, paused, asked = 0, nil, false, false; G.frame = 0; local HOME = { season = "land", sky = "dawn" }
 Online.start(player); local who = game:GetService("Players").LocalPlayer; Online.myName = string.upper(string.sub(who.DisplayName or who.Name, 1, 16)); Menu.myName = Online.myName
 -- ---------- the jet behind the start menu ----------
