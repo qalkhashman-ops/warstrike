@@ -46,8 +46,9 @@ function V.jet(id, hero)
 	local model = V.imported:FindFirstChild("jet_" .. spec.mesh); local by, base; if model then by, base = measure(model) end
 	if by then for name, info in pairs(Meta.jets[spec.mesh]) do
 		local p, turn = take(by, base, name, info, k); if p then
-			if info.g then p.Material = Enum.Material.Glass; p.Color = Color3.fromRGB(38, 34, 28); p.Transparency = .25; p.Reflectance = .25 end; p.CastShadow = not info.g; p.Parent = f; local hinge = info.p and v(info.p) or nil
-			table.insert(j.list, { part = p, name = info.n, at = CFrame.new((v(info.c) - (hinge or V3())) * k) * turn, hinge = hinge and hinge * k, axis = info.a and v(info.a).Unit, side = string.sub(info.n, -1) == "L" and 1 or -1 })
+			if info.g then p.Material = Enum.Material.Glass; p.Color = info.g == 2 and Color3.fromRGB(214, 142, 52) or Color3.fromRGB(38, 34, 28); p.Transparency = info.g == 2 and .55 or .25; p.Reflectance = .25 end; -- 2: a gold canopy you can see the pilot through
+			if info.n == "body" and not info.g and not j.paint then j.paint = p:FindFirstChildOfClass("SurfaceAppearance") end; p.CastShadow = not info.g; p.Parent = f; local hinge = info.p and v(info.p) or nil
+			table.insert(j.list, { part = p, name = info.n, at = CFrame.new((v(info.c) - (hinge or V3())) * k) * turn, hinge = hinge and hinge * k, axis = info.a and v(info.a).Unit, open = info.o, side = string.sub(info.n, -1) == "L" and 1 or -1 })
 		end
 	end end
 	if #j.list == 0 then simple(function(size, at, c) local p = V.part({ Size = size * S, Color = c, Material = Enum.Material.Metal, CastShadow = true, Parent = f }); table.insert(j.list, { part = p, name = "body", at = CFrame.new(at * S), side = 1 }) end, spec) end
@@ -57,16 +58,43 @@ function V.jet(id, hero)
 		local hot = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 190)), ColorSequenceKeypoint.new(.25, Color3.fromRGB(255, 130, 110)), ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 80, 220)) }); local cool = ColorSequence.new(Color3.fromRGB(255, 120, 70), Color3.fromRGB(110, 90, 230)); local seq = function(a, b) return NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(.5, b), NumberSequenceKeypoint.new(1, 1) }) end
 		for _, e in ipairs(spec.exits) do local a, b, c = attach(hub, e * S - V3(0, 0, r)), attach(hub, e * S), attach(hub, e * S); table.insert(j.flames, { at = e * S, r = r, a = a, core = V.flame(beam(hub, a, b, r * 2.5, r * 1.7, V.img("burner") ~= "" and ColorSequence.new(Color3.new(1, 1, 1)) or hot, NumberSequence.new(.05, .25)), "burner"), sheath = beam(hub, a, c, r * 2.0, r * .9, cool, seq(.82, .93)), b = b, c = c }); local fl = j.flames[#j.flames]; fl.core.Brightness = 1.15; fl.core.LightEmission = .75; fl.sheath.Brightness = .8; fl.sheath.LightEmission = .6 end
 	end
-	local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 150, 90); light.Range = 7 * Q; light.Brightness = 0; light.Parent = attach(hub, (spec.exits[1] or V3()) * S * V3(0, 1, 1) + V3(0, 0, Q)); j.light = light; if hero and spec.gear then j:buildGear() end; f.Parent = root; if V.jetFx then j.fx = V.jetFx.new(j) end; return j
+	local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 150, 90); light.Range = 7 * Q; light.Brightness = 0; light.Parent = attach(hub, (spec.exits[1] or V3()) * S * V3(0, 1, 1) + V3(0, 0, Q)); j.light = light; f.Parent = root; if V.jetFx then j.fx = V.jetFx.new(j) end; return j
 end
-function J:buildGear() -- three legs with wheels; they fold by shrinking into the belly
-	local g, s = self.spec.gear, 1.25; self.gear = {}; local foot = -self.spec.feet; local function leg(x, z, r) local rad = r * s; local top = -self.spec.belly * .45; table.insert(self.gear, { x = x * s, z = z * s, top = top, foot = foot, r = rad, strut = V.part({ Size = V3(.16, 1, .16) * S, Color = Color3.fromRGB(200, 203, 205), Material = Enum.Material.Metal, CastShadow = true, Parent = self.folder }), wheel = V.part({ Shape = Enum.PartType.Cylinder, Size = V3(.32, rad * 2, rad * 2) * S, Color = Color3.fromRGB(24, 24, 26), CastShadow = true, Parent = self.folder }) }) end
-	leg(g.nose[1], g.nose[2], g.nose[3]); leg(g.main[1], g.main[2], g.main[3]); leg(-g.main[1], g.main[2], g.main[3])
+--- The landing gear: three legs with their wheels, the open bays and the doors. Built the first time a jet has it out (roblox/tools/gear.py made the shapes).
+function J:buildGear()
+	self.gear = {}; local id = self.spec.mesh; local info, model = Meta.gear and Meta.gear[id], V.imported:FindFirstChild("gear_" .. id); local by, base; if model then by, base = measure(model) end; if not (info and by) then self.gear = nil; self.noGear = (self.noGear or 0) + 1; return end
+	local k = self.spec.meshScale * S; local f = Instance.new("Folder"); f.Name = "Gear"; self.gearFolder = f
+	local function part(name, cast) local q = info.parts[name]; local p, turn = take(by, base, name, q, k); if not p then return nil end; p.CastShadow = cast and true or false; p.Parent = f; return { part = p, at = CFrame.new(v(q.c) * k) * turn } end
+	for i, l in ipairs(info.legs) do
+		local hinge = v(l.p) * k; local e = { hinge = hinge, aft = l.aft, side = l.side, r = l.r * k, leg = part("leg" .. i, true), wheels = {}, doors = {}, bay = part("bay" .. i) }
+		for _, w in ipairs(l.at) do local q = part(l.wheel, true); if q then q.axle = V3(w[1], -l.len, w[2]) * k; table.insert(e.wheels, q) end end
+		for n, d in ipairs(l.doors) do local inside, skin = part("in" .. i .. n, true), part("skin" .. i .. n, true); if inside and skin then
+			if self.paint then for _, c in ipairs(skin.part:GetChildren()) do if c:IsA("SurfaceAppearance") then c:Destroy() end end; self.paint:Clone().Parent = skin.part end -- the door is a piece of the jet's own painted belly
+			table.insert(e.doors, { parts = { inside, skin }, hinge = V3(d[1], d[2], 0) * k, turn = d[3] }) end end
+		if l.lamp and self.hero then e.lamps = {}; for _, x in ipairs({ -1, 1 }) do table.insert(e.lamps, { part = V.part({ Shape = Enum.PartType.Cylinder, Size = V3(.01 * k, l.lamp[4] * 2 * k, l.lamp[4] * 2 * k), Color = Color3.fromRGB(255, 244, 220), Material = Enum.Material.Neon, Parent = f }), at = CFrame.new(V3(l.lamp[1] * x, l.lamp[2], l.lamp[3]) * k) * CFrame.Angles(0, math.pi / 2, 0) }) end
+			local b = Instance.new("SpotLight"); b.Face = Enum.NormalId.Right; b.Angle = 50; b.Range = 30; b.Brightness = 0; b.Color = Color3.fromRGB(255, 244, 220); b.Parent = e.lamps[1].part; self.beamLight = b end
+		table.insert(self.gear, e)
+	end
+	f.Parent = self.folder
+end
+local function ease(a, b, x) local t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) end
+--- k: 0 up and locked, 1 down and locked. The doors open first, then the legs swing out.
+function J:moveGear(p, dt, cf, k)
+	local A, X, Z = CFrame.fromAxisAngle, V3(1, 0, 0), V3(0, 0, 1); local open, down = ease(0, .3, k), ease(.22, .98, k); self.rolled = ((self.rolled or 0) + (type(p.rwy) == "table" and p.rwy.v or 0) * dt * S) % 1000
+	for _, e in ipairs(self.gear) do
+		local at = cf * CFrame.new(e.hinge); local leg = at * A(Z, (1 - down) * e.side * .1) * A(X, (1 - down) * (e.aft and -1.66 or 1.72)); local out = k > .08
+		if out ~= e.out then e.out = out; if e.leg then e.leg.part.Parent = out and self.gearFolder or nil end; for _, w in ipairs(e.wheels) do w.part.Parent = out and self.gearFolder or nil end; for _, l in ipairs(e.lamps or {}) do l.part.Parent = out and self.gearFolder or nil end end
+		if out then if e.leg then V.move(e.leg.part, leg * e.leg.at) end; for _, w in ipairs(e.wheels) do V.move(w.part, leg * CFrame.new(w.axle) * A(X, -self.rolled / e.r) * w.at) end; for _, l in ipairs(e.lamps or {}) do V.move(l.part, leg * l.at) end end
+		if e.bay then V.move(e.bay.part, at * e.bay.at) end; for _, d in ipairs(e.doors) do local h = at * CFrame.new(d.hinge) * A(Z, d.turn * open); for _, q in ipairs(d.parts) do V.move(q.part, h * q.at) end end
+	end
+	if self.beamLight then local on = k > .8 and (G.night or 0) or 0; self.beamLight.Brightness = on * 3 end
 end
 --- Places the jet. p: the aircraft from the simulation, or a table with the same fields.
 function J:update(p, dt, near)
 	local cf = V.cf(p.rot, p.pos); local c, tv, A = p.ctl, self.spec.tv, CFrame.fromAxisAngle; V.move(self.hub, cf)
 	if near then local m = Core.damp(12, dt); self.flap = self.flap + (clamp(p.aoa * .8, -.05, .3) - self.flap) * Core.damp(7, dt); self.tvp = self.tvp + (clamp(c.pitch, -1, 1) * tv[1] - self.tvp) * m; self.tvy = self.tvy + (clamp(c.yaw + c.roll * .25, -1, 1) * tv[2] - self.tvy) * m end
+	local want = p.gearK or 0; self.gk = self.gk and self.gk + clamp(want - self.gk, -dt / 1.5, dt / 1.5) or want; self.gearOpen = self.spec.gear and ease(0, .3, self.gk) or 0; -- other pilots only report up or down, so it moves here
+	local bay = (p.bayT or 0) > 0 and 1 or 0; self.bay = clamp((self.bay or 0) + clamp(bay - (self.bay or 0), -dt * 1.6, dt * 3.2), 0, 1)
 	for _, q in ipairs(self.list) do
 		if not q.hinge then V.move(q.part, cf * q.at) else
 			local n, sd, turn = q.name, q.side, 0; local first, three = string.sub(n, 1, 1), string.sub(n, 1, 3); local rot
@@ -74,18 +102,18 @@ function J:update(p, dt, near)
 				if first == "e" or first == "p" then turn = -c.pitch * .34 - (first == "e" and c.roll * .15 * sd or 0) elseif three == "can" then turn = clamp(c.pitch * .34 - p.aoa * .5, -.45, .35) + c.roll * .08 * sd elseif string.sub(n, 1, 4) == "flap" then turn = self.flap + c.roll * .22 * sd elseif three == "ail" then turn = c.roll * .4 * sd
 				elseif three == "rud" or three == "fin" then turn = c.yaw * (first == "f" and .28 or .42) + (c.brake and .3 * sd or 0) elseif three == "noz" then rot = A(V3(0, 1, 0), self.tvy) * A(V3(1, 0, 0), -self.tvp + p.hover * 1.62) end
 			end
-			if string.sub(n, 1, 4) == "wing" then turn = p.sweep * .916 * sd end; V.move(q.part, cf * CFrame.new(q.hinge) * (rot or A(q.axis, turn)) * q.at)
+			if string.sub(n, 1, 4) == "wing" then turn = p.sweep * .916 * sd elseif three == "lef" then turn = clamp(p.aoa * 1.3, 0, .4) elseif three == "gdo" then turn = q.open * self.gearOpen elseif three == "bdo" then turn = q.open * self.bay end; V.move(q.part, cf * CFrame.new(q.hinge) * (rot or A(q.axis, turn)) * q.at)
 		end
 	end
 	self.t = self.t + dt; local h = clamp((p.heat - .55) / .45, 0, 1); if not p.alive then h = 0 end
 	for _, f in ipairs(self.flames) do local on = h > .02; f.core.Enabled = on; f.sheath.Enabled = on; if on then local L = f.r * (4 + h * 11 + p.hyp * 20) * (1 + .05 * math.sin(self.t * 61) + .04 * math.sin(self.t * 37)); local d = CFrame.fromEulerAnglesYXZ(-self.tvp, self.tvy, 0):VectorToWorldSpace(V3(0, 0, 1)); f.b.Position = f.at + d * L * 1.15; f.c.Position = f.at + d * L * .8 end end
 	self.light.Brightness = h * 1.2; local warm = p.alive and self.shown and clamp((p.heat - .22) / .5, 0, 1) or 0; for _, q in ipairs(self.rings) do V.move(q.part, cf * q.at); if math.abs((q.w or -1) - warm) > .02 then q.w = warm; q.part.Transparency = 1 - warm * .7; q.part.Color = Color3.fromRGB(150 + 60 * h, 52 + 70 * h, 22 + 46 * h) end end; if self.fx then V.jetFx.update(self, p, dt, cf, h) end
-	if self.gear then local k = p.gearK; for _, l in ipairs(self.gear) do local low = l.top + (l.foot + l.r - l.top) * k; l.strut.Size = V3(.16, math.max(l.top - low, .2), .16) * S; V.move(l.strut, cf * CFrame.new(V3(l.x, (l.top + low) / 2, l.z) * S)); V.move(l.wheel, cf * CFrame.new(V3(l.x, low, l.z) * S)); local hide = (k < .03 or not self.shown) and 1 or 0; l.strut.Transparency = hide; l.wheel.Transparency = hide end end
+	local k = self.spec.gear and p.alive and self.gk or 0; if k > .004 and self.shown and near then if not self.gear and (self.noGear or 0) < 3 then self:buildGear() end; if self.gear then if self.gearFolder.Parent ~= self.folder then self.gearFolder.Parent = self.folder end; self:moveGear(p, dt, cf, k) end elseif self.gear and self.gearFolder.Parent then self.gearFolder.Parent = nil end
 end
 function J:show(on) if self.shown == on then return end; self.shown = on; for _, q in ipairs(self.list) do q.part.LocalTransparencyModifier = on and 0 or 1 end end
-function J:destroy() self.folder:Destroy() end
+function J:destroy() self.folder:Destroy(); if self.gearFolder then self.gearFolder:Destroy() end end
 --- Ends the trails gently instead of cutting them off.
-function J:leave() for _, q in ipairs(self.list) do q.part:Destroy() end; for _, q in ipairs(self.rings) do q.part:Destroy() end; self.light.Brightness = 0; if self.fx then V.jetFx.stop(self) end; task.delay(4, function() self.folder:Destroy() end) end
+function J:leave() if self.gearFolder then self.gearFolder:Destroy(); self.gearFolder = nil; self.gear = nil end; for _, q in ipairs(self.list) do q.part:Destroy() end; for _, q in ipairs(self.rings) do q.part:Destroy() end; self.light.Brightness = 0; if self.fx then V.jetFx.stop(self) end; task.delay(4, function() self.folder:Destroy() end) end
 -- ---------- ships and vehicles ----------
 function V.ship(u)
 	local f = Instance.new("Folder"); local list = {}; local k = 1.2 * S; local model = V.imported:FindFirstChild("ships"); local by, base; if model then by, base = measure(model) end
